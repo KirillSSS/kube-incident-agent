@@ -1,0 +1,6 @@
+**
+!workloads/
+!workloads/**
+**/bin
+**/obj
+workloads/*.md

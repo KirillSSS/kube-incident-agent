@@ -2,3 +2,5 @@
 An agentic AI system for Kubernetes incident diagnosis, root cause analysis, and safe remediation using LLM-driven investigation and evidence-based recommendations.
 
 For the local three-node Kubernetes cluster, see [T01 setup and lifecycle](infra/kind/README.md).
+
+For the experimental HTTP services and optional checkpoint storage, see [T02 workloads](workloads/README.md).
