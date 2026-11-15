@@ -90,3 +90,55 @@ and resource use under future experiment workloads require longer observation.
 WSL command execution and available memory support initial resource feasibility;
 they do not establish those longer-term properties. No machine-wide changes
 are justified by these measurements.
+
+## Readiness-check correction — 15 November 2026
+
+The original `check` printed Pod statuses but did not fail on unhealthy system
+Pods. The earlier healthy snapshots above remain valid observations; the old
+script's exit code alone was insufficient evidence of system-workload readiness.
+
+The corrected `scripts/cluster.sh check` preserves node/API checks and explicit
+kubeconfig/context scoping, and now:
+
+- Requires CoreDNS and local-path-provisioner Deployments plus kindnet and
+  kube-proxy DaemonSets to exist and have nonzero desired instances.
+- Uses [`kubectl rollout status`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_rollout/kubectl_rollout_status/)
+  for those controllers, with a 180-second timeout per controller.
+- Uses [`kubectl wait`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)
+  for Ready on each of the four required control-plane Pods and every non-Job
+  Pod in `kube-system` and `local-path-storage` (180 seconds per resource).
+- Checks Jobs in those namespaces for Complete instead of waiting for their
+  Pods to be Ready. This accepts completed Jobs, including failed retry Pods
+  belonging to a subsequently successful Job. Failed or unfinished Jobs fail
+  within the timeout; orphaned Job Pods cannot silently pass.
+- On failure, preserves the nonzero exit code and prints scoped controller,
+  Job and Pod status, Pod descriptions, and warning Events. Diagnostic requests
+  retain the existing 30-second request timeout and cannot mask failure.
+
+Observed verification:
+
+| Command | Result |
+| --- | --- |
+| `python3 tests/test_cluster_check.py` | Passed two tests covering 13 scenarios: two healthy cases and eleven failure cases |
+| `bash -n scripts/cluster.sh` | Passed |
+| `git diff --check` | Passed |
+| `bash scripts/cluster.sh check` against the existing cluster | Exit 0; all four controller rollouts successful, all four required control-plane Pods and all 13 system Pods Ready, all three nodes Ready, API `ok` |
+
+The live check completed around 17:35 UTC. Pods were approximately 5 hours
+20 minutes old, with zero restarts. There were no Jobs in the live baseline;
+Job handling was verified with mocked kubectl responses only.
+
+The regression test replaces kubectl through a temporary PATH and never contacts
+a cluster. It verifies kubeconfig/context scoping on every call, bounded waits,
+controller rollout calls, Job completion handling, and failure diagnostics.
+Failure scenarios: missing controller, zero Deployment replicas, zero DaemonSet
+desired instances, Deployment rollout timeout, DaemonSet rollout timeout,
+CrashLoopBackOff/Pod readiness timeout, missing control-plane Pod, failed Job,
+unfinished Job, orphaned Job Pod, and API list error. All returned nonzero.
+
+No workload was intentionally damaged; no cluster creation/deletion or lifecycle
+change was performed for this correction. Python 3 is used only for regression
+tests, not by the lifecycle script. These sequential checks are bounded per
+resource rather than by one overall deadline, and remain a point-in-time smoke
+test, not proof of continuous stability. Required names match the pinned T01
+kind baseline; changing that baseline requires reviewing the inventory.
