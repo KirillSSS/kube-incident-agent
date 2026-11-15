@@ -1,6 +1,6 @@
 # Kubernetes Test Environment — Architecture v1
 
-**Status:** Approved design; not implemented or verified.  
+**Status:** Approved design; T01 foundation implemented. Criteria 1–2 smoke-tested; criterion 3 initially feasible, sustained stability unverified. See [T01 verification](T01_VERIFICATION.md).
 **Thesis:** Design and Evaluation of an Agentic AI System for Automated Incident Diagnosis and Safe Remediation  
 **Date:** 14 November 2026
 
@@ -72,7 +72,7 @@ Use version-controlled kind configuration, digest-pinned images, Kubernetes YAML
 6. **Repeatability:** at least one injected fault shows expected symptoms and passes independent recovery/reset checks.
 7. **Isolation:** agent cannot access controller privileges or hidden ground truth.
 
-**T01 acceptance is exclusively criteria 1–3**; criteria 4–7 are verified by later tasks. No criterion is marked complete.
+**T01 acceptance is exclusively criteria 1–3**; criteria 4–7 are verified by later tasks. Criteria 1–2 passed T01 smoke tests; criterion 3 has only initial resource/stability evidence. See [actual results](T01_VERIFICATION.md).
 
 ## 7. Codex Handoff
 
