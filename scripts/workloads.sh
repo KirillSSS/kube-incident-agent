@@ -6,6 +6,11 @@ state="${XDG_STATE_HOME:-$HOME/.local/state}/kube-incident-agent"
 k=(kubectl --kubeconfig "$state/kubeconfig" --context kind-kube-incident-agent --request-timeout=30s)
 export KIND_EXPERIMENTAL_PROVIDER=docker
 
+source_id() {
+  find workloads -type f ! -name '*.md' ! -path '*/bin/*' ! -path '*/obj/*' -print0 |
+    LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
+}
+
 wait_ready() {
   "${k[@]}" -n incident-lab rollout status deployment/api --timeout=180s
   "${k[@]}" -n incident-lab rollout status deployment/backend --timeout=180s
@@ -14,7 +19,7 @@ render() {
   [[ -f .workloads/build-id ]] || { echo 'Run build first.' >&2; exit 1; }
   build_id="$(cat .workloads/build-id)"
   [[ $build_id =~ ^[a-f0-9]{64}$ ]]
-  current_id="$(find workloads -type f ! -name '*.md' ! -path '*/bin/*' ! -path '*/obj/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+  current_id="$(source_id)"
   [[ $build_id == "$current_id" ]] || { echo 'Workload sources changed; run build and load again.' >&2; exit 1; }
   mkdir -p .workloads/manifests
   cp -R infra/workloads/base infra/workloads/storage .workloads/manifests/
@@ -22,13 +27,20 @@ render() {
 }
 
 case "${1:-}" in
+  source-id)
+    source_id
+    ;;
+  render)
+    render
+    ;;
   build)
     mkdir -p .workloads
-    build_id="$(find workloads -type f ! -name '*.md' ! -path '*/bin/*' ! -path '*/obj/*' -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
+    build_id="$(source_id)"
     for service in Api Backend; do
       image="kube-incident-${service,,}:t02-$build_id"
       docker build -f "workloads/$service/Dockerfile" -t "$image" .
-      docker image inspect "$image" --format '{{.RepoTags}} {{.Id}}'
+      image_id="$(docker image inspect "$image" --format '{{.Id}}')"
+      printf '%s %s\n' "$image" "$image_id"
     done | tee .workloads/image-identities.txt
     printf '%s\n' "$build_id" > .workloads/build-id
     render
@@ -85,5 +97,5 @@ case "${1:-}" in
     if [[ -n $pv ]]; then "${k[@]}" wait --for=delete "pv/$pv" --timeout=180s; fi
     "${k[@]}" -n incident-lab delete service/api service/backend configmap/api-config --ignore-not-found
     ;;
-  *) echo 'Usage: bash scripts/workloads.sh {build|test|load|deploy [base|storage]|verify [base|storage]|inspect|storage-off|cleanup}' >&2; exit 2 ;;
+  *) echo 'Usage: bash scripts/workloads.sh {source-id|render|build|test|load|deploy [base|storage]|verify [base|storage]|inspect|storage-off|cleanup}' >&2; exit 2 ;;
 esac

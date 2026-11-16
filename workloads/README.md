@@ -24,6 +24,19 @@ Do not retag different images with an existing build tag. `load` imports the
 images into this project's kind cluster; `imagePullPolicy: Never` prevents
 accidental registry fallback. Source changes require build/load again.
 
+`verify` first calls the same `source-id` command used by build/render and
+requires `.workloads/build-id` to match the current sources (including contract
+tests). It reads the existing image-identity record, requires exact expected
+image references in both Deployment and Pod, and verifies Pod ownership through
+ReplicaSet to Deployment. A healthy older build is rejected. Runtime image IDs
+are reported separately from Docker config IDs: a read-only `crictl inspecti`
+inside the dedicated kind node validates the config-ID/repoDigest relationship
+against the build record. This requires local Docker access and the pinned kind
+node tooling; it does not equate a manifest digest with a config digest or provide
+cryptographic provenance. Missing records/metadata fail rather than weakening
+verification. `source-id` prints the shared hash; `render` refreshes only generated
+manifests and can be used in cluster-free CI after building.
+
 The rendered manifests support ordinary Kustomize operations:
 
 ```bash
@@ -132,7 +145,12 @@ non-root Backend to create its app-owned checkpoint. No privileged initializer
 or ownership repair is installed, and `fsGroup` is not claimed to repair this
 hostPath. This is a non-sensitive academic fixture, not multi-tenant storage.
 `verify storage` inspects class/PVC/PV topology, replaces the Backend Pod, and
-checks the retained claim and marker. Use `storage-off` rather than applying base
+polls for disappearance of the old UID plus a different, non-terminating Ready
+Pod owned by the expected Deployment through a ReplicaSet. The polling window
+is 180 seconds, with the existing per-request kubectl timeout. Image identity is
+rechecked and the checkpoint GET targets that specific replacement Pod, with
+the retained claim UID verified. No fixed sleep or rollout-status shortcut
+stands in for Pod replacement. Use `storage-off` rather than applying base
 alone: plain apply does not prune the old PVC. The deployment helper refuses
 base mode while that claim exists. Removing storage intentionally discards data.
 
@@ -155,3 +173,7 @@ fake HTTP server and real filesystem permission checks are isolated from kind.
 `verify` uses Python's standard library, local port-forwards, and the actual
 cluster. Storage verification replaces only the Backend Pod; base verification
 does not modify resources. See [actual results](../docs/T02_VERIFICATION.md).
+
+See [CI coverage and limitations](../docs/CI.md) for the cluster-free GitHub
+Actions quality gate and local commands. Pod replacement/storage tests remain
+explicit local integration operations; they are not run by CI.

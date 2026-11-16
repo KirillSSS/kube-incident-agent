@@ -89,6 +89,34 @@ try
     fake.DelayMs = 600;
     await Error(facade.Url + "/v1/items/item-1", 504, "UPSTREAM_TIMEOUT");
     await Health(facade);
+    fake.DelayMs = 0;
+    const string validBody = "{\"id\":\"item-1\",\"name\":\"Item One\",\"priceCents\":1250,\"available\":true}";
+    foreach (var size in new[] { 4095, 4096, 4097 })
+    {
+        fake.Body = validBody + new string(' ', size - Encoding.UTF8.GetByteCount(validBody));
+        if (size > 4096) await Error(facade.Url + "/v1/items/item-1", 502, "UPSTREAM_BAD_PAYLOAD");
+        else Check((await http.GetAsync(facade.Url + "/v1/items/item-1")).StatusCode == HttpStatusCode.OK,
+            "Valid response at size boundary rejected");
+    }
+    fake.Body = validBody;
+    fake.BodyDelayMs = 600;
+    var headersBefore = fake.HeadersSent;
+    await Error(facade.Url + "/v1/items/item-1", 504, "UPSTREAM_TIMEOUT");
+    Check(fake.HeadersSent > headersBefore, "Slow-body test did not send headers before timeout");
+    using (var cancellable = await App.Start("api", ("BACKEND_BASE_URL", fake.Url), ("UPSTREAM_TIMEOUT_MS", "3000")))
+    using (var cancellation = new CancellationTokenSource())
+    {
+        headersBefore = fake.HeadersSent;
+        var pending = http.GetAsync(cancellable.Url + "/v1/items/item-1", cancellation.Token);
+        await Poll.UntilAsync(() => fake.HeadersSent > headersBefore, "Upstream request did not reach response body");
+        cancellation.Cancel();
+        try { using var unexpected = await pending; Check(false, "Client cancellation was ignored"); }
+        catch (OperationCanceledException) { Check(cancellation.IsCancellationRequested, "Unexpected cancellation"); }
+        fake.BodyDelayMs = 0;
+        Check((await http.GetAsync(cancellable.Url + "/v1/items/item-1")).StatusCode == HttpStatusCode.OK,
+            "Request following cancellation failed");
+        await Health(cancellable);
+    }
     using var unavailable = await App.Start("api", ("BACKEND_BASE_URL", $"http://127.0.0.1:{App.Port()}"));
     await Health(unavailable);
     await Error(unavailable.Url + "/v1/items/item-1", 502, "UPSTREAM_UNAVAILABLE");
@@ -132,12 +160,30 @@ try
                         "Storage access failure changed catalog");
                 }
                 finally { File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+                Check((await http.PutAsync(replacement.Url + "/internal/v1/storage/checkpoint", null)).StatusCode == HttpStatusCode.NoContent,
+                    "Storage did not recover after restoring permissions");
+                Check((await Json(await http.GetAsync(replacement.Url + "/internal/v1/storage/checkpoint")))
+                    .GetProperty("value").GetString() == "checkpoint-v1", "Recovered checkpoint mismatch");
             }
         }
     }
     finally { Directory.Delete(directory, true); }
-    // Allow asynchronous stdout handlers to collect completed request records.
-    await Task.Delay(100);
+    // Exercise eventual arrival and timeout without assuming a scheduler delay.
+    var polls = 0;
+    await Poll.UntilAsync(() => ++polls >= 3, "Polling did not observe eventual condition");
+    Check(polls == 3, "Polling ignored its condition");
+    try
+    {
+        await Poll.UntilAsync(() => false, "Expected timeout", TimeSpan.FromMilliseconds(40));
+        Check(false, "Polling never timed out");
+    }
+    catch (TimeoutException) { Check(true, "Polling timeout"); }
+    await Poll.UntilAsync(() =>
+        api.Logs.Any(x => x.Contains("contract-test-item-1")) && backend.Logs.Any(x => x.Contains("contract-test-item-1")) &&
+        badDns.Logs.Any(x => x.Contains("\"errorCategory\":\"dns\"")) &&
+        unavailable.Logs.Any(x => x.Contains("\"errorCategory\":\"connection\"")) &&
+        facade.Logs.Any(x => x.Contains("\"errorCategory\":\"timeout\"")),
+        "Expected correlated/category log records did not arrive");
     Check(api.Logs.Any(x => x.Contains("contract-test-item-1")) && backend.Logs.Any(x => x.Contains("contract-test-item-1")),
         "Cross-service correlation logs missing");
     Check(badDns.Logs.Any(x => x.Contains("\"errorCategory\":\"dns\"")), "DNS category not logged");
@@ -211,10 +257,13 @@ sealed class FakeBackend : IDisposable
     readonly HttpListener listener = new();
     readonly Task loop;
     int calls;
+    int headersSent;
     public volatile int Status = 200;
     public volatile int DelayMs;
+    public volatile int BodyDelayMs;
     public string Body = "{}";
     public int Calls => Volatile.Read(ref calls);
+    public int HeadersSent => Volatile.Read(ref headersSent);
     public string Url { get; } = $"http://127.0.0.1:{App.Port()}";
     public FakeBackend()
     {
@@ -231,6 +280,7 @@ sealed class FakeBackend : IDisposable
                 var status = Status;
                 var body = Body;
                 var delay = DelayMs;
+                var bodyDelay = BodyDelayMs;
                 _ = Task.Run(async () =>
                 {
                     try
@@ -239,7 +289,15 @@ sealed class FakeBackend : IDisposable
                         context.Response.StatusCode = status;
                         var bytes = Encoding.UTF8.GetBytes(body);
                         context.Response.ContentLength64 = bytes.Length;
-                        await context.Response.OutputStream.WriteAsync(bytes);
+                        if (bodyDelay > 0 && bytes.Length > 0)
+                        {
+                            await context.Response.OutputStream.WriteAsync(bytes.AsMemory(0, 1));
+                            await context.Response.OutputStream.FlushAsync();
+                            Interlocked.Increment(ref headersSent);
+                            await Task.Delay(bodyDelay);
+                            await context.Response.OutputStream.WriteAsync(bytes.AsMemory(1));
+                        }
+                        else await context.Response.OutputStream.WriteAsync(bytes);
                         context.Response.Close();
                     }
                     catch (Exception ex) when (ex is IOException or HttpListenerException or ObjectDisposedException) { }
@@ -248,4 +306,19 @@ sealed class FakeBackend : IDisposable
         });
     }
     public void Dispose() { listener.Close(); loop.GetAwaiter().GetResult(); }
+}
+
+static class Poll
+{
+    public static async Task UntilAsync(Func<bool> condition, string failure, TimeSpan? timeout = null)
+    {
+        var timer = Stopwatch.StartNew();
+        var limit = timeout ?? TimeSpan.FromSeconds(5);
+        while (!condition())
+        {
+            var remaining = limit - timer.Elapsed;
+            if (remaining <= TimeSpan.Zero) throw new TimeoutException(failure);
+            await Task.Delay(remaining < TimeSpan.FromMilliseconds(20) ? remaining : TimeSpan.FromMilliseconds(20));
+        }
+    }
 }

@@ -1,0 +1,59 @@
+name: T02 quality gate
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feature/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      KUBECONFIG: /dev/null
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Syntax, whitespace and offline regression tests
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          git diff --check HEAD^ HEAD -- . ':!*.md'
+          python3 -m py_compile tests/verify_workloads.py
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Application contracts in pinned .NET container
+        run: bash scripts/workloads.sh test
+      - name: Build workload images and generate deployment manifests
+        run: bash scripts/workloads.sh build
+      - name: Install pinned kubectl for offline Kustomize rendering
+        run: |
+          mkdir -p "$RUNNER_TEMP/kube-cli"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.k8s.io/release/v1.36.1/bin/linux/amd64/kubectl -o "$RUNNER_TEMP/kube-cli/kubectl"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://dl.k8s.io/release/v1.36.1/bin/linux/amd64/kubectl.sha256 -o "$RUNNER_TEMP/kubectl.sha256"
+          printf '%s  %s\n' "$(cat "$RUNNER_TEMP/kubectl.sha256")" "$RUNNER_TEMP/kube-cli/kubectl" | sha256sum --check
+          chmod u+x "$RUNNER_TEMP/kube-cli/kubectl"
+          echo "$RUNNER_TEMP/kube-cli" >> "$GITHUB_PATH"
+      - name: Validate generated base and storage Kustomize configurations
+        run: |
+          kubectl version --client
+          bash scripts/workloads.sh render
+          kubectl kustomize .workloads/manifests/base > "$RUNNER_TEMP/base.yaml"
+          kubectl kustomize .workloads/manifests/storage > "$RUNNER_TEMP/storage.yaml"
+          if grep -q ':build-required' "$RUNNER_TEMP/base.yaml" "$RUNNER_TEMP/storage.yaml"; then
+            echo 'Unresolved workload image placeholder' >&2
+            exit 1
+          fi

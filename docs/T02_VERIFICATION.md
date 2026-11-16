@@ -184,3 +184,96 @@ cluster-loss persistence, and no incident/recovery qualification. T03 owns
 controlled injection/reset, private ground truth and scenario pilots; T04 owns
 agent RBAC/evidence access (including approved storage reads). Agent/Groq and
 remediation integration remain later work. None was started here.
+
+## T02 hardening and CI — 16 November 2026
+
+This section records new review corrections; the 15 November results above are
+historical observations, not evidence that every later source revision was
+deployed. The starting branch was `feature/k8s-test-environment`, with a clean
+working tree. T01/bootstrap and workload manifests/application contracts were
+not changed. No T03 controller, injection framework or Skill was added.
+
+Corrections:
+
+- Build, rendering and verification now share `workloads.sh source-id`; no
+  second source-hash implementation or image metadata file was introduced.
+  Verification requires the existing source/build record, both expected image
+  records, exact Deployment/Pod references, and the Pod → ReplicaSet → Deployment
+  owner chain. Historical and simplified image-record formats are supported.
+- The configured image reference, Docker config ID, and observed Pod imageID
+  are checked/reported separately. Read-only `crictl inspecti` in the dedicated
+  kind node must link the observed config/manifest ID to the recorded Docker
+  ID; missing/mismatched metadata fails. The Docker inspect command is bounded
+  to 30 seconds. This is a check for the pinned local kind/containerd provider,
+  not signed supply-chain provenance or a generic multi-runtime verifier.
+- Storage Pod replacement no longer relies on rollout status immediately after
+  deletion. A bounded poll requires the old UID to disappear and a new,
+  non-terminating Running/Ready Pod with the expected image and controller owner
+  chain. The retained claim is rechecked; persistence GET targets that Pod.
+  The poll has a 180-second window, plus in-flight API requests bounded by the
+  existing kubectl request timeout. No fixed delay substitutes for readiness.
+- The .NET log assertions use a five-second condition poll. Focused tests cover
+  eventual condition arrival and timeout. Added contract coverage exercises
+  headers followed by a slow body, valid JSON padded to 4095/4096/4097 bytes,
+  client cancellation followed by a successful request, and actual filesystem
+  permission restoration followed by successful checkpoint operations.
+
+New verification results:
+
+| Command/check | Actual result |
+| --- | --- |
+| `python3 -m unittest discover -s tests -p 'test_*.py' -v` | Passed 12 test methods: existing T01 regressions and 10 new workload-verifier tests with subcases |
+| `DOCKER_CONFIG=/tmp/t02-docker-config bash scripts/workloads.sh test` | Passed: 225 application contract assertions |
+| Same built contract test image with `docker run --cpus=2 ...` | Passed: 225 assertions; timing-sensitive cases also passed with two CPUs |
+| `bash scripts/workloads.sh build` | Both runtime images built; source tag and actual image IDs recorded; no image loading/deployment |
+| `bash scripts/workloads.sh render` and both generated `kubectl kustomize` configurations | Passed, no unresolved image placeholders |
+| CI's official v1.36.1 CLI download/checksum and render commands | Passed in `/tmp`; client v1.36.1, bundled Kustomize v5.8.1 |
+| Checksum-verified actionlint v1.7.12 | Passed after correcting an unsupported job-level `runner` context in the first workflow draft |
+| Bash syntax, Python compilation, latest-commit non-Markdown whitespace check, working-tree `git diff --check` | Passed |
+
+Offline identity regressions reject changed sources, missing/stale records,
+incorrect Deployment or Pod tags, retagged node images, missing runtime IDs and
+unrelated manifest IDs. Positive cases accept the historical build-record
+format and correctly related config/manifest IDs. Replacement regressions model
+delayed controller creation, old/new Pod overlap, Pending/unready/terminating
+Pods, wrong images, and wrong Pod/ReplicaSet ownership; failures time out without
+real waiting or contacting Kubernetes. No real Pod was deleted for these tests.
+
+Two actual stale-build detections were demonstrated:
+
+1. After modifying contract tests but before rebuilding, `verify base` exited 1
+   with `Workload sources differ from the build record`, before cluster access.
+2. After rebuilding, `verify base` exited 1 because the Deployment still uses
+   the historical `e412b754...` tag rather than expected `d776562a...`.
+
+The new source build ID is
+`d776562ac51c1d7ac4ed3ca82df9b0d32507cd4bb84c7634aba7858cc873dcee`.
+Contract tests are part of the existing source fingerprint, so test changes
+advance this ID even though production app sources are unchanged. Both runtime
+Docker image IDs remained identical to the historical table above; the build
+reference still must match for repeatable evaluation records. Do not bypass
+the identity gate simply because HTTP behavior is healthy.
+
+At approximately **19:32 UTC**, the unchanged historical deployment passed
+separately labelled, read-only health/HTTP/runtime-metadata checks. Both Pods
+remained Ready with zero restarts, on their original workers, and no PVC existed.
+`bash scripts/cluster.sh check` exited 0: three nodes Ready, API ready, all four
+system rollouts and 13 system Pods healthy. The runtime relationship was checked
+against the historical build's known IDs, including the API's distinct import
+manifest digest. This is intentionally **not** a current-source identity pass.
+
+No `load`, `deploy`, `verify storage`, `storage-off`, `cleanup`, Pod deletion,
+PVC removal or cluster recreation was executed for hardening. Current-build
+load/deployment refresh requires approval because it rolls workload Pods; that
+approval was requested but had not been received when these observations were
+recorded. Full persistence/replacement integration remains historical evidence
+plus new offline regression coverage, not a newly executed live test.
+
+The new [CI workflow and coverage](CI.md) run the existing console suite, Python
+regressions, builds and offline rendering without a kind cluster or secrets.
+Actual GitHub-hosted execution and branch-protection enforcement remain pending
+commit/push and maintainer configuration; neither was performed automatically.
+There are no unresolved code defects identified by these checks. Before T03
+trials, refresh the local workload build references with explicit approval and
+obtain a passing current-build verifier result. A repository-specific Codex
+Skill is deferred until T03 establishes a validated experiment lifecycle.

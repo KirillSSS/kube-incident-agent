@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -16,6 +17,7 @@ import urllib.request
 import uuid
 
 STATE = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state'))
+ROOT = Path(__file__).resolve().parents[1]
 K = ['kubectl', '--kubeconfig', str(STATE / 'kube-incident-agent/kubeconfig'),
      '--context', 'kind-kube-incident-agent', '--request-timeout=30s', '-n', 'incident-lab']
 
@@ -26,6 +28,92 @@ def kubectl(*args):
 
 def resource(kind, name=None):
     return json.loads(kubectl('get', kind, *([name] if name else []), '-o', 'json'))
+
+
+def expected_build(root=ROOT):
+    """Reuse the builder's hash and its existing image record; never infer from health."""
+    current = subprocess.check_output(['bash', str(root / 'scripts/workloads.sh'), 'source-id'],
+                                      cwd=root, text=True).strip()
+    recorded = (root / '.workloads/build-id').read_text().strip()
+    if not re.fullmatch('[a-f0-9]{64}', recorded) or current != recorded:
+        raise AssertionError('Workload sources differ from the build record; build, load and deploy before verification.')
+    images = {}
+    for line in (root / '.workloads/image-identities.txt').read_text().splitlines():
+        refs, image_id = line.rsplit(None, 1)
+        if not re.fullmatch('sha256:[a-f0-9]{64}', image_id):
+            raise AssertionError('Invalid Docker image ID in the build record')
+        # Also read historical records produced by docker's {{.RepoTags}} format.
+        for ref in refs.strip('[]').split():
+            if ref in images:
+                raise AssertionError('Duplicate image reference in the build record')
+            images[ref] = image_id
+    expected = {s: f'kube-incident-{s}:t02-{recorded}' for s in ('api', 'backend')}
+    if not all(ref in images for ref in expected.values()):
+        raise AssertionError('Image record does not contain both images for the expected build')
+    print('Expected source build:', recorded)
+    return {s: (ref, images[ref]) for s, ref in expected.items()}
+
+
+def owned_by(obj, kind, uid):
+    return any(o.get('kind') == kind and o.get('uid') == uid and o.get('controller') is True
+               for o in obj['metadata'].get('ownerReferences', []))
+
+
+def workload_pods(deployment, replica_sets, pods):
+    owners = {rs['metadata']['uid'] for rs in replica_sets
+              if owned_by(rs, 'Deployment', deployment['metadata']['uid'])}
+    return [p for p in pods if any(owned_by(p, 'ReplicaSet', uid) for uid in owners)]
+
+
+def verify_image(service, deployment, pod, expected):
+    ref, image_id = expected
+    for spec in (deployment['spec']['template']['spec'], pod['spec']):
+        containers = [c for c in spec['containers'] if c['name'] == service]
+        if len(containers) != 1 or containers[0]['image'] != ref:
+            configured = [c['image'] for c in containers]
+            raise AssertionError(f'{service}: configured image {configured} does not match expected build {ref}')
+    node = pod['spec']['nodeName']
+    if node not in ('kube-incident-agent-worker', 'kube-incident-agent-worker2'):
+        raise AssertionError(f'Unexpected workload node: {node}')
+    status = next(s for s in pod['status']['containerStatuses'] if s['name'] == service)
+    runtime = status.get('imageID', '')
+    if not runtime:
+        raise AssertionError(f'{service}: runtime image ID is missing')
+    # CRI's id is the Docker config ID in the pinned kind/containerd environment.
+    # Pod imageID may instead be a repoDigest: validate that relationship explicitly.
+    cri = json.loads(subprocess.check_output(
+        ['docker', 'exec', node, 'crictl', 'inspecti', ref], text=True, timeout=30))['status']
+    digests = {value.rsplit('@', 1)[-1].removeprefix('containerd://').removeprefix('docker://')
+               .removeprefix('docker-pullable://')
+               for value in [cri['id'], *cri.get('repoDigests', [])]}
+    observed = runtime.rsplit('@', 1)[-1].removeprefix('containerd://').removeprefix('docker://').removeprefix('docker-pullable://')
+    if cri['id'] != image_id or observed not in digests:
+        raise AssertionError(f'{service}: runtime image differs from recorded Docker image {image_id}; observed {runtime}')
+    print(service, 'configured:', ref, 'Docker config:', image_id, 'runtime:', runtime)
+
+
+def wait_replacement(deployment, old_uid, expected_image, timeout=180):
+    deadline = time.monotonic() + timeout
+    last = []
+    while True:
+        pods = resource('pods')['items']
+        replicas = resource('replicasets')['items']
+        selected = [p for p in workload_pods(deployment, replicas, pods)
+                    if p['metadata']['uid'] != old_uid and not p['metadata'].get('deletionTimestamp')]
+        last = [(p['metadata']['name'], p.get('status', {}).get('phase')) for p in selected]
+        if old_uid not in {p['metadata']['uid'] for p in pods} and len(selected) == 1:
+            pod = selected[0]
+            statuses = pod.get('status', {}).get('containerStatuses', [])
+            ready = any(c['type'] == 'Ready' and c['status'] == 'True'
+                        for c in pod.get('status', {}).get('conditions', []))
+            if (pod.get('status', {}).get('phase') == 'Running' and ready and statuses
+                    and all(s['ready'] and 'running' in s.get('state', {}) for s in statuses)
+                    and any(c['name'] == 'backend' and c['image'] == expected_image for c in pod['spec']['containers'])):
+                return pod
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f'Backend replacement did not become Ready; last candidates: {last}')
+        time.sleep(min(0.25, remaining))
 
 
 def request(url, path, status=200, method='GET', request_id=None):
@@ -46,12 +134,12 @@ def request(url, path, status=200, method='GET', request_id=None):
 
 
 @contextmanager
-def forward(service):
+def forward(service, pod_name=None):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     process = subprocess.Popen(K + ['port-forward', '--address=127.0.0.1',
-                                   'svc/' + service, f'{port}:8080'],
+                                   ('pod/' + pod_name) if pod_name else ('svc/' + service), f'{port}:8080'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     url = f'http://127.0.0.1:{port}'
     try:
@@ -80,6 +168,7 @@ def forward(service):
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'base'
     assert mode in ('base', 'storage')
+    expected = expected_build()
     for service, node in [('api', 'kube-incident-agent-worker'), ('backend', 'kube-incident-agent-worker2')]:
         kubectl('rollout', 'status', 'deployment/' + service, '--timeout=180s')
         deploy = resource('deployment', service)
@@ -95,15 +184,16 @@ def main():
         assert container['resources'] == {'requests': {'cpu': '100m', 'memory': '128Mi'},
                                           'limits': {'cpu': '500m', 'memory': '256Mi'}}
         assert container['imagePullPolicy'] == 'Never'
-        assert ':t02-' in container['image']
         for probe, path in [('livenessProbe', '/health/live'), ('readinessProbe', '/health/ready')]:
             assert container[probe]['httpGet'] == {'path': path, 'port': 8080, 'scheme': 'HTTP'}
         pods = resource('pods')['items']
-        selected = [pod for pod in pods if pod['metadata']['labels'].get('app') == service and not pod['metadata'].get('deletionTimestamp')]
+        selected = [pod for pod in workload_pods(deploy, resource('replicasets')['items'], pods)
+                    if not pod['metadata'].get('deletionTimestamp')]
         assert len(selected) == 1
         pod = selected[0]
         assert pod['spec']['nodeName'] == node
         assert all(s['ready'] and s['restartCount'] == 0 for s in pod['status']['containerStatuses'])
+        verify_image(service, deploy, pod, expected[service])
         print(service, pod['metadata']['name'], node, pod['status']['containerStatuses'][0]['imageID'])
         svc = resource('service', service)['spec']
         assert svc['type'] == 'ClusterIP' and svc['selector'] == {'app': service}
@@ -159,14 +249,14 @@ def main():
             assert not spec['containers'][0].get('env')
 
     if mode == 'storage':
-        pods = resource('pods')['items']
-        old = next(p for p in pods if p['metadata']['labels'].get('app') == 'backend')
+        deployment = resource('deployment', 'backend')
+        old, = [p for p in workload_pods(deployment, resource('replicasets')['items'], resource('pods')['items'])
+                if not p['metadata'].get('deletionTimestamp')]
         kubectl('delete', 'pod', old['metadata']['name'], '--wait=true', '--timeout=180s')
-        kubectl('rollout', 'status', 'deployment/backend', '--timeout=180s')
-        new = next(p for p in resource('pods')['items'] if p['metadata']['labels'].get('app') == 'backend')
-        assert new['metadata']['uid'] != old['metadata']['uid']
+        new = wait_replacement(deployment, old['metadata']['uid'], expected['backend'][0])
+        verify_image('backend', deployment, new, expected['backend'])
         assert resource('pvc', 'backend-data')['metadata']['uid'] == claim['metadata']['uid']
-        with forward('backend') as backend:
+        with forward('backend', pod_name=new['metadata']['name']) as backend:
             assert request(backend, '/internal/v1/storage/checkpoint') == {'value': 'checkpoint-v1'}
         with forward('api') as api:
             request(api, '/v1/items/item-1', request_id=correlation)
