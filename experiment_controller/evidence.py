@@ -1,6 +1,7 @@
 """Recheck persisted observations before declaring a trial valid or eligible for deletion."""
 from datetime import datetime
 import json
+import re
 
 from .store import now, read
 
@@ -24,11 +25,20 @@ def runtime_images(shot):
     return images
 
 
+TIMESTAMP = re.compile(
+    r'([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})'
+    r'(?:\.([0-9]{1,9}))?(Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])'
+)
+
+
 def timestamp(value):
-    parsed = datetime.fromisoformat(value[:-1] + '+00:00' if value.endswith('Z') else value)
-    if parsed.utcoffset() is None:
-        raise ValueError('Observation requires a timezone')
-    return parsed
+    """Order aware timestamps exactly, including .NET ticks and Kubernetes nanoseconds."""
+    match = TIMESTAMP.fullmatch(value)
+    if match is None:
+        raise ValueError('Expected an ISO timestamp with a timezone')
+    seconds, fraction, zone = match.groups()
+    whole = datetime.fromisoformat(seconds + ('+00:00' if zone == 'Z' else zone))
+    return whole, int((fraction or '').ljust(9, '0'))
 
 
 def phase_times(run):
@@ -46,6 +56,14 @@ def phase_times(run):
 def fault_samples_pass(shot, scenario, run_id, begin, end):
     first, last = shot['samples']
     expected = scenario.predicates(shot)
+    if scenario.META['id'] != 'S01':
+        for sample in (first, last):
+            observed = sample['observation']
+            if (observed['time'] != sample['time'] or observed['http']['requestId'] != sample['requestId']
+                    or scenario.predicates(observed) != sample['predicates']):
+                return False
+        if any(shot.get(key) != value for key, value in last['observation'].items()):
+            return False
     return (begin <= timestamp(first['time']) < timestamp(last['time']) <= end
             and last['time'] == shot['time']
             and all(s['runId'] == run_id and isinstance(s['requestId'], str) and s['requestId']
@@ -87,6 +105,8 @@ def recorded_evidence(run, scenario, *, before_active=False):
                 cutoff = finish if before_active else times['ACTIVE']
                 passed = (passed and start <= times['INJECTING'] <= times['VERIFYING'] <= cutoff
                           and fault_samples_pass(shot, scenario, run.name, times['VERIFYING'], cutoff))
+                if 'collectedAt' in shot:
+                    passed = passed and observed <= timestamp(shot['collectedAt']) <= cutoff
                 if not before_active:
                     passed = passed and cutoff <= times['RESETTING'] <= finish
             else:

@@ -17,11 +17,11 @@ The controller pins the OS account's `~/.local/state/kube-incident-agent/kubecon
 | --- | --- |
 | `scripts/experiment list` | List implemented scenarios locally. |
 | `scripts/experiment check` | Read-only T01 and T02 checks, canonical stateless configuration, readiness, endpoints and item fixture. |
-| `scripts/experiment inject S01` | Verify baseline, durably reserve the lab, scale Backend to zero and confirm the incident. Leave it active. |
+| `scripts/experiment inject S02` | Verify baseline, durably reserve the lab and verify the selected incident. Leave it active. |
 | `scripts/experiment status` | Report the saved phase, run ID, artifact location and target reachability. A saved verification describes a past observation. |
 | `scripts/experiment inspect` | Read the active incident and replace the local `evidence/manual.json`. |
 | `scripts/experiment reset` | Recover the active run, confirm baseline and finalize the record. With an idle slot it only checks baseline. |
-| `scripts/experiment validate S01` | Inject, verify and recover one incident. Success requires valid original evidence and verified recovery. |
+| `scripts/experiment validate S02` | Inject, verify and recover the selected incident. Success requires valid original evidence and verified recovery. |
 | `scripts/experiment clean --run RUN_ID --yes` | Delete one eligible local run directory. Requires a complete, successful, finalized engineering validation. |
 
 Only inject, active reset and validate can change Kubernetes resources. Read-only probes generate normal workload requests and logs. Clean permanently deletes local data. Keep failed, invalid and historical research records in private storage.
@@ -33,26 +33,37 @@ Run the mutating commands only on an authorized, reserved lab. Review the baseli
 ```bash
 cd /home/kirill/projects/auk-thesis-agent/kube-incident-agent
 scripts/experiment list
-if scripts/experiment check --verbose && scripts/experiment inject S01 --json; then
+if scripts/experiment check --verbose && scripts/experiment inject S02 --json; then
     scripts/experiment status --json
     scripts/experiment inspect --json
     scripts/experiment reset --json && scripts/experiment check
 fi
 ```
 
-Two successive samples must confirm an observed current Deployment generation, zero Backend replicas, Pods and ready endpoints, a Ready API, local HTTP 200 readiness and an actual HTTP 502 item lookup. An EndpointSlice can be empty. An existing endpoint with omitted or null readiness counts as ready. The baseline rejects Services that publish unready addresses. [Kubernetes EndpointSlice API](https://kubernetes.io/docs/reference/kubernetes-api/discovery/endpoint-slice-v1/)
+Substitute any ID from `list`. Each active incident requires two consistent samples of the fault, a Ready API with local HTTP 200, and HTTP 502 on the API item lookup.
+
+| ID | Evidence and recovery |
+| --- | --- |
+| S01 | Backend has zero desired and actual replicas, Pods and ready endpoints. Reset restores one replica. |
+| S02 | Backend scales to zero first. After the old Pod and ready endpoint disappear, a single conditional patch sets the faulty readiness path and scales back to one. The replacement must run without restarts, stay NotReady and produce a fresh kubelet readiness HTTP 404 event. Reset handles both the intermediate scale-down and the faulty template. |
+| S03 | The original Backend Pod stays Ready and returns the fixture over a direct Pod port-forward. The Service selector matches no Pods and EndpointSlices expose no endpoints. Reset restores the exact selector. |
+| S04 | A literal origin for an absent cluster-local Service replaces the API template's upstream ConfigMap reference. A replacement Ready API Pod must log that hostname with a DNS or connection error for the same 502 request. Backend stays Ready and serves its fixture directly. Reset restores the ConfigMap reference and verifies the API rollout. |
 
 ## Automated acceptance
 
-Run the offline regression suite at any time. For an authorized live acceptance test, use the reviewed commit in a clean checkout. The harness checks the commit and dirty flag, runs exactly two sequential validations, inspects each private result and its raw observations, and confirms final IDLE and independent T01/T02 recovery.
+Run the offline regression suite at any time. For an authorized live acceptance test, use the reviewed commit in a clean checkout. The harness checks the commit and dirty flag, runs exactly two sequential validations, verifies each private result and both fault observations, and confirms final IDLE and independent T01/T02 recovery.
 
 ```bash
-cd /home/kirill/projects/auk-thesis-agent/kube-incident-agent
-python3 -m unittest discover -s tests -v
-python3 tests/verify_s01.py --validations-only --confirm
+(
+    cd /home/kirill/projects/auk-thesis-agent/kube-incident-agent || exit $?
+    python3 -m unittest discover -s tests -v || exit $?
+    for scenario in S01 S02 S03 S04; do
+        python3 tests/verify_s01.py --scenario "$scenario" --validations-only --confirm || exit $?
+    done
+)
 ```
 
-A single engineering cycle is `scripts/experiment validate S01 --json`. Omitting `--validations-only` from the live harness also authorizes a manual trial before the two validations. The harness retains the records.
+A single engineering cycle is `scripts/experiment validate S04 --json`. The harness defaults to S01 when `--scenario` is omitted. Omitting `--validations-only` from the live harness also authorizes a manual trial before the two validations. The harness retains the records.
 
 ## Output, configuration and artifacts
 
@@ -91,8 +102,8 @@ To remove **one selected disposable validation**, first inspect its result, then
 
 - `IDLE` means no outstanding run. `BUSY` means a command holds the lock. The normal phases are `PREFLIGHT`, `INJECTING`, `VERIFYING`, `ACTIVE`, `RESETTING`, then a finalized record and an idle slot. A successful manual inject intentionally leaves the incident active until reset.
 - To interrupt validation, send Ctrl+C once and allow bounded cleanup to finish. SIGTERM follows the same path. Use `scripts/experiment status --json` afterward. A killed host/process can leave a durable slot. A later reset of an abandoned validation records an unsuccessful trial.
-- For `RECOVERY_REQUIRED`, keep the lab reserved, restore access to the same instance and run `scripts/experiment reset --verbose`. Reset validates the saved scenario plan. Optional pre-reset observations share at most five seconds and one fifth of the remaining reset budget. Final checks compare the original resource identities and runtime images. A different rendered manifest hash blocks recovery with exit 6. Restore the original manifests and retry reset. A successful retry releases the slot and retains the unsuccessful trial outcome. Healthy replacement images invalidate comparability. A changed protected UID blocks automatic release.
-- S01 patches test UID, replica count and the opaque Deployment resourceVersion. If injection timed out and the original version is still current, a late request can still commit. The controller retains the slot. Restore API connectivity, let the request settle, then retry reset. A read-only observation of one replica at the same version cannot establish cancellation. If the object version never changes, keep the slot blocked and arrange operator reconciliation under exclusive ownership. A separately approved real update of the same Deployment that advances its version prevents the old conditional patch from applying. Confirm the UID and intended configuration before and after reconciliation, then retry reset. [Kubernetes API concurrency control](https://kubernetes.io/docs/reference/using-api/api-concepts/#updates-to-existing-resources)
+- For `RECOVERY_REQUIRED`, keep the lab reserved, restore access to the same instance and run `scripts/experiment reset --verbose`. Reset validates the saved scenario plan. Optional pre-reset observations share at most five seconds and one fifth of the remaining reset budget. Final checks compare the original resource identities and runtime images. A different rendered manifest hash blocks recovery with exit 6. Restore the original manifests and retry reset. A successful retry releases the slot and retains the unsuccessful trial outcome. Different runtime images or replacement of an unaffected Pod invalidate comparability even after a verified reset. A changed protected UID blocks automatic release.
+- Scenario patches test UID, old field values and the target's opaque resourceVersion. S02–S04 persist the last patch intent before writing. If injection timed out and the original version is still current, a late request can still commit. The controller retains the slot. Restore API connectivity, let the request settle, then retry reset. A read-only observation of one replica at the same version cannot establish cancellation. If the object version never changes, keep the slot blocked and arrange operator reconciliation under exclusive ownership. A separately approved real update of the same target that advances its version prevents the old conditional patch from applying. Confirm the UID and intended configuration before and after reconciliation, then retry reset. [Kubernetes API concurrency control](https://kubernetes.io/docs/reference/using-api/api-concepts/#updates-to-existing-resources)
 - For a replaced cluster, unreadable or incompatible recovery contract (including an outstanding revision-1 S01), preserve a private copy and inspect the original identities and plan. If safe recovery is impossible, record the abandonment as invalid and archive the original state. Independently verify the authorized replacement with T01 check and T02 verify base. Only after verification and archival, with every controller process stopped, move the abandoned slot into the private archive. Retain the lock file and run controller check before another experiment.
 
 | Exit | Meaning |

@@ -55,7 +55,7 @@ class Fixture:
             workloads[name] = dict(uid=name+'-id', resourceVersion=str(self.version), desired=count, actual=count, ready=count,
                 observed=1, generation=1, pods=[dict(uid=name,ready=True,name=name,images=[self.image])] * count,
                 readyEndpoints=[name] * count)
-        return dict(time=now(),workloads=workloads)
+        return dict(time=now(), workloads=workloads, backendServiceUid=self.ids.get('service/backend'))
 
     def probe(self):
         self.probes += 1
@@ -157,7 +157,7 @@ class ControllerTests(unittest.TestCase):
             clean(self.root,'../bad',None)
 
     def test_invalid_arguments_and_settings(self):
-        self.assertEqual(self.invoke('inject','S04')['exitCode'],2)
+        self.assertEqual(self.invoke('inject','S05')['exitCode'],2)
         with self.assertRaises(ValueError):
             register([s01,s01])
         for value in ({'force':True},{'verify_timeout_seconds':True},{'reset_timeout_seconds':12}):
@@ -244,7 +244,7 @@ class ControllerTests(unittest.TestCase):
         empty_slice = {'metadata': {'labels': {'kubernetes.io/service-name': 'backend'}},
                        'endpoints': None}
         resources = {'deployments': [deployment], 'pods': [], 'endpointslices': [empty_slice],
-                     'replicasets': []}
+                     'replicasets': [], 'services': []}
         with patch.object(cluster,'get',side_effect=lambda kind: {'items': resources[kind]}):
             backend = cluster.snapshot()['workloads']['backend']
         self.assertEqual(backend['readyEndpoints'],[])
@@ -413,8 +413,8 @@ class ControllerTests(unittest.TestCase):
 
         module = SimpleNamespace(META=s01.META | {'id': 'TEST'}, validate_plan=validate,
             prepare=lambda shot: {'targetUid': shot['workloads']['backend']['uid']},
-            inject=lambda c, p: c.patch(p['targetUid'], 1, 0, str(c.version)),
-            predicates=s01.predicates, reset=lambda c, p: c.patch(p['targetUid'], 0, 1, str(c.version)),
+            inject=lambda c, p, change: c.patch(p['targetUid'], 1, 0, str(c.version)),
+            predicates=s01.predicates, reset=lambda c, p, change: c.patch(p['targetUid'], 0, 1, str(c.version)),
             REQUIRED_EVIDENCE={'fault': lambda shot: s01.predicates(shot) | required_log(shot),
                                'correlation': required_log})
         with patch.dict(REGISTRY, register([module])):

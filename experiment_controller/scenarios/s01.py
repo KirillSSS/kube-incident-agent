@@ -24,7 +24,7 @@ def validate_plan(plan, identities):
         raise ValueError('Invalid S01 recovery plan')
 
 
-def inject(cluster, plan):
+def inject(cluster, plan, change=None):
     cluster.patch(plan['uid'], 1, 0, plan['version'])
 
 
@@ -41,7 +41,7 @@ def predicates(snapshot):
     return {k: dict(expected=v, observed=observed[k], passed=v == observed[k]) for k,v in expected.items()}
 
 
-def reset(cluster, plan):
+def reset(cluster, plan, change=None):
     d = cluster.get('deployment', 'backend')
     if d['metadata']['uid'] != plan['uid'] or d['spec']['replicas'] not in (0, 1):
         raise ValueError('Unexpected Backend identity or replica count')

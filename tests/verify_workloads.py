@@ -305,8 +305,21 @@ def probe():
                                   in ('UPSTREAM_UNAVAILABLE', 'UPSTREAM_TIMEOUT', 'UPSTREAM_ERROR') else None)))
 
 
+def probe_backend(pod_name):
+    """Measure Backend independently of its Service selector."""
+    correlation = uuid.uuid4().hex
+    with forward('backend', pod_name=pod_name) as backend:
+        request(backend, '/health/ready')
+        body = request(backend, '/internal/v1/items/item-1', request_id=correlation)
+    fixture = {'id': 'item-1', 'name': 'Item One', 'priceCents': 1250, 'available': True}
+    print(json.dumps(dict(pod=pod_name, ready=200, status=200, fixture=body == fixture,
+                          requestId=correlation)))
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['probe']:
         probe()
+    elif len(sys.argv) == 3 and sys.argv[1] == 'probe-backend':
+        probe_backend(sys.argv[2])
     else:
         main()

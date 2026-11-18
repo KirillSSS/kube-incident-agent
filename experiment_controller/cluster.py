@@ -12,6 +12,9 @@ from .store import ROOT, STATE, now
 NAME = 'kube-incident-agent'
 CONTEXT = 'kind-' + NAME
 NS = 'incident-lab'
+UPSTREAM = 'BACKEND_BASE_URL'
+PROBE_PATH = '/spec/template/spec/containers/0/readinessProbe/httpGet/path'
+API_ENV = '/spec/template/spec/containers/0/env/0'
 K = ['kubectl', '--kubeconfig', str(STATE / 'kubeconfig'), '--context', CONTEXT,
      '--request-timeout=30s', '-n', NS]
 
@@ -25,6 +28,13 @@ def contains(actual, intended):
         return isinstance(actual, list) and len(actual) == len(intended) and all(
             contains(a, b) for a, b in zip(actual, intended))
     return actual == intended
+
+
+def workload_fields(name, spec):
+    container = next((c for c in spec['containers'] if c['name'] == name), {})
+    if name == 'backend':
+        return {'readinessPath': container.get('readinessProbe', {}).get('httpGet', {}).get('path')}
+    return {'upstream': next((e for e in container.get('env', []) if e['name'] == UPSTREAM), None)}
 
 
 class Cluster:
@@ -152,32 +162,63 @@ class Cluster:
                 continue
             uid = d['metadata']['uid']
             owners = {rs['metadata']['uid'] for rs in sets if any(
-                r['uid'] == uid for r in rs['metadata'].get('ownerReferences', []))}
+                r['uid'] == uid and r.get('controller') is True
+                for r in rs['metadata'].get('ownerReferences', []))}
             members = [p for p in pods if p['metadata'].get('labels', {}).get('app') == name
                        or any(r['uid'] in owners for r in p['metadata'].get('ownerReferences', []))]
             records[name] = dict(uid=uid, resourceVersion=d['metadata']['resourceVersion'], desired=d['spec']['replicas'],
                 generation=d['metadata']['generation'], observed=d['status'].get('observedGeneration'),
-                actual=d['status'].get('replicas', 0), ready=d['status'].get('readyReplicas', 0),
+                actual=d['status'].get('replicas', 0), updated=d['status'].get('updatedReplicas', 0),
+                **workload_fields(name, d['spec'].get('template', {}).get('spec', {'containers': []})), ready=d['status'].get('readyReplicas', 0),
                 pods=[dict(name=p['metadata']['name'], uid=p['metadata']['uid'],
-                           revision=p['metadata']['labels'].get('pod-template-hash'),
+                           revision=p['metadata'].get('labels', {}).get('pod-template-hash'),
+                           owned=any(r['uid'] in owners and r.get('controller') is True
+                                     for r in p['metadata'].get('ownerReferences', [])),
+                           terminating=bool(p['metadata'].get('deletionTimestamp')),
+                           createdAt=p['metadata'].get('creationTimestamp'),
+                           running=any(s['name'] == name and 'running' in s.get('state', {})
+                                       for s in p.get('status', {}).get('containerStatuses', [])),
+                           **workload_fields(name, p['spec']),
                            owners=[owner['uid'] for owner in p['metadata'].get('ownerReferences', [])],
-                           restarts=sum(s['restartCount'] for s in p['status'].get('containerStatuses', [])),
-                           node=p['spec'].get('nodeName'), phase=p['status']['phase'],
+                           restarts=sum(s['restartCount'] for s in p.get('status', {}).get('containerStatuses', [])),
+                           node=p['spec'].get('nodeName'), phase=p.get('status', {}).get('phase'),
                            ready=any(c['type']=='Ready' and c['status']=='True'
-                                     for c in p['status'].get('conditions', [])),
-                           images=[s.get('imageID') for s in p['status'].get('containerStatuses', [])])
+                                     for c in p.get('status', {}).get('conditions', [])),
+                           images=[s.get('imageID') for s in p.get('status', {}).get('containerStatuses', [])])
                       for p in members],
                 readyEndpoints=[e.get('targetRef', {}).get('uid') for s in slices
                     if s['metadata']['labels'].get('kubernetes.io/service-name') == name
                     for e in (s.get('endpoints') or []) if (e.get('conditions') or {}).get('ready') is not False])
-        return dict(time=now(), workloads=records)
+        services = self.get('services')['items']
+        backend = next((svc for svc in services if svc['metadata']['name'] == 'backend'), {})
+        return dict(time=now(), workloads=records, backendServiceUid=backend.get('metadata', {}).get('uid'),
+                    backendSelector=backend.get('spec', {}).get('selector'),
+                    serviceNames=[svc['metadata']['name'] for svc in services],
+                    podAppLabels=[p['metadata'].get('labels', {}).get('app') for p in pods],
+                    backendEndpointCount=sum(len(s.get('endpoints') or []) for s in slices
+                                             if s['metadata']['labels'].get('kubernetes.io/service-name') == 'backend'),
+                    backendSelectorMatches=sum(
+                        bool(backend.get('spec', {}).get('selector')) and all(
+                            p['metadata'].get('labels', {}).get(k) == v
+                            for k, v in backend['spec']['selector'].items()) for p in pods))
 
-    def probe(self):
-        return json.loads(self.run([sys.executable, 'tests/verify_workloads.py', 'probe']))
+    def probe(self, backend_pod=None):
+        args = ['probe-backend', backend_pod] if backend_pod else ['probe']
+        return json.loads(self.run([sys.executable, 'tests/verify_workloads.py', *args]))
+
+    def change_fields(self, resource, uid, version, changes, guards):
+        allowed = {
+            'deployment/backend': {'/spec/replicas', PROBE_PATH},
+            'service/backend': {'/spec/selector'},
+            'deployment/api': {API_ENV},
+        }
+        if not changes or any(path not in allowed.get(resource, ()) for path, _, _ in changes):
+            raise ValueError('Unexpected mutation target')
+        tests = [('/metadata/uid', uid), ('/metadata/resourceVersion', version), *guards]
+        tests += [(path, old) for path, old, _ in changes]
+        patch = [dict(op='test', path=path, value=value) for path, value in tests]
+        patch.extend(dict(op='replace', path=path, value=new) for path, _, new in changes)
+        self.run(K + ['patch', resource, '--type=json', '-p', json.dumps(patch)])
 
     def patch(self, uid, old, new, version):
-        patch = [dict(op='test', path='/metadata/uid', value=uid),
-                 dict(op='test', path='/metadata/resourceVersion', value=version),
-                 dict(op='test', path='/spec/replicas', value=old),
-                 dict(op='replace', path='/spec/replicas', value=new)]
-        self.run(K + ['patch', 'deployment/backend', '--type=json', '-p', json.dumps(patch)])
+        self.change_fields('deployment/backend', uid, version, [('/spec/replicas', old, new)], ())

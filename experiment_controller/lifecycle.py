@@ -4,7 +4,7 @@ import time
 import uuid
 
 from .cluster import K
-from .evidence import healthy_predicates, recorded_evidence, runtime_images
+from .evidence import healthy_predicates, recorded_evidence, runtime_images, timestamp
 from .scenarios import REGISTRY
 from .store import Failure, journal, now, read, run_dir, save, settings, sync_dir
 
@@ -35,6 +35,12 @@ class Lifecycle:
                     or type(a['mutationIntended']) != bool or type(a['verified']) != bool or type(a['failure']) not in (str, type(None))):
                     raise ValueError()
                 REGISTRY[m['scenario']].validate_plan(a['plan'], m['identities'])
+                if 'pendingPatch' in a:
+                    pending = a['pendingPatch']
+                    target = REGISTRY[m['scenario']].META['target']
+                    if (set(pending) != {'resource', 'version'} or pending['resource'] != target
+                            or not isinstance(pending['version'], str) or not pending['version']):
+                        raise ValueError('Invalid pending patch')
                 self.meta, self.active = m, a
             except Exception:
                 raise Failure(6, 'Active recovery record is corrupt', 'Follow documented manual recovery') from None
@@ -50,6 +56,30 @@ class Lifecycle:
         # pending release is retried; the slot still records each recovery transition.
         if not self.completion_recorded():
             journal(self.run, phase, **updates)
+
+    def change_fields(self, obj, changes, *, guards=()):
+        resource = self.scenario.META['target']
+        uid = obj['metadata']['uid']
+        version = obj['metadata']['resourceVersion']
+        if uid != self.meta['identities'][resource] or not version:
+            raise ValueError('Mutation target identity changed')
+        pending = dict(resource=resource, version=version)
+        self.active['pendingPatch'] = pending
+        save(self.slot, self.active)
+        if not self.completion_recorded():
+            journal(self.run, 'PATCH_INTENDED', fields=[path for path, _, _ in changes], **pending)
+        self.cluster.change_fields(resource, uid, version, changes, guards)
+        if not self.completion_recorded():
+            journal(self.run, 'PATCH_APPLIED', **pending)
+
+    def confirm_patch_settled(self):
+        pending = self.active.get('pendingPatch')
+        if pending:
+            live = self.cluster.get(pending['resource'])['metadata']
+            if (live['uid'] != self.meta['identities'][pending['resource']]
+                    or live['resourceVersion'] == pending['version']):
+                raise ValueError('Prior patch may still commit. Keep the lab reserved and retry reset '
+                                 'after the request settles or the target version advances.')
 
     def evidence(self, phase, shot, checks=None):
         path = 'evidence/' + phase + '.json'
@@ -68,7 +98,7 @@ class Lifecycle:
                             try:
                                 record = json.loads(line)
                                 rows.append({k: record[k] for k in ('timestamp', 'service', 'operation',
-                                    'requestId', 'durationMs', 'upstreamStatus', 'errorCategory')
+                                    'requestId', 'durationMs', 'upstreamStatus', 'errorCategory', 'upstreamHost')
                                     if k in record and isinstance(record[k], (str, int, float, type(None)))
                                     and len(str(record[k])) <= 128})
                             except (ValueError, TypeError):
@@ -84,14 +114,23 @@ class Lifecycle:
             uids = {s['uid'] for s in shot['workloads'].values()}
             uids.update(p['uid'] for s in shot['workloads'].values() for p in s['pods'])
             for event in self.cluster.get('events')['items']:
-                stamp = event.get('lastTimestamp') or event.get('eventTime') or ''
-                if event['involvedObject'].get('uid') in uids and stamp >= self.meta['start'][:19]:
-                    events.append(dict(uid=event['involvedObject']['uid'], reason=event.get('reason'),
-                                       time=stamp, count=event.get('count')))
+                if event['involvedObject'].get('uid') not in uids:
+                    continue
+                stamp = (event.get('series', {}).get('lastObservedTime') or event.get('lastTimestamp')
+                         or event.get('eventTime') or event.get('metadata', {}).get('creationTimestamp'))
+                if not stamp or timestamp(stamp) < timestamp(self.meta['start']):
+                    continue
+                message = event.get('message', '')
+                reporter = event.get('reportingComponent') or event.get('source', {}).get('component')
+                events.append(dict(uid=event['involvedObject']['uid'], reason=event.get('reason'),
+                                   time=stamp, count=event.get('count'), reporter=reporter,
+                                   readinessHttp404='Readiness probe failed: HTTP probe failed with statuscode: 404'
+                                   in message))
             shot['events'] = events[-50:]
         except Exception as exc:
             shot['events'] = dict(unavailable=describe(exc))
         shot['runId'] = self.run.name
+        shot['collectedAt'] = now()
         if len(json.dumps(shot)) > 1024*1024:
             raise ValueError('snapshot size limit exceeded')
         save(self.run / path, shot)
@@ -112,12 +151,17 @@ class Lifecycle:
             for name in ('api', 'backend'):
                 if shot['workloads'][name]['uid'] != self.meta['identities']['deployment/' + name]:
                     raise ValueError(f'{name} identity changed during observation')
+            backend_service = self.meta['identities'].get('service/backend')
+            if backend_service and shot.get('backendServiceUid') != backend_service:
+                raise ValueError('Backend Service identity changed during observation')
         try:
             shot['http'] = self.cluster.probe()
         except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
             if not allow_missing_http:
                 raise
             shot['http'] = dict(ready=None, status=None, unavailable=describe(exc))
+        if self.active and allow_missing_http and hasattr(self.scenario, 'observe'):
+            self.scenario.observe(self.cluster, shot, read(self.run / 'evidence/baseline.json'))
         return shot
 
     def healthy(self):
@@ -173,7 +217,7 @@ class Lifecycle:
             self.cluster.phase('verify')
             self.cluster.guard(ids)
             self.transition('INJECTING', mutationIntended=True)
-            self.scenario.inject(self.cluster, plan)
+            self.scenario.inject(self.cluster, plan, self.change_fields)
             self.transition('VERIFYING')
             samples = []
             streak = 0
@@ -182,16 +226,31 @@ class Lifecycle:
                 last = self.observe(allow_missing_http=True)
                 checks = self.scenario.predicates(last)
                 streak = streak + 1 if all(v['passed'] for v in checks.values()) else 0
-                samples = (samples + [dict(time=last['time'], runId=self.run.name, predicates=checks,
-                                           requestId=last['http'].get('requestId'))])[-2:]
+                sample = dict(time=last['time'], runId=self.run.name, predicates=checks,
+                              requestId=last['http'].get('requestId'))
+                if scenario != 'S01':
+                    sample['observation'] = last.copy()
+                samples = (samples + [sample])[-2:]
                 if streak < 2:
                     self.cluster.pause()
             last['samples'] = samples
             self.evidence('fault', last)
+            # Probe Events and application log publication can lag the observation.
+            # Retry the bounded evidence read against the same correlated request and Pod.
             mandatory = recorded_evidence(self.run, self.scenario, before_active=True)
+            while getattr(self.scenario, 'AWAIT_EVIDENCE', False) and not all(mandatory.values()):
+                self.cluster.pause()
+                current = self.observe(allow_missing_http=True)
+                if self.scenario.predicates(current) != checks or any(
+                        current['workloads'][name]['pods'] != workload['pods']
+                        for name, workload in last['workloads'].items()):
+                    raise ValueError('Fault changed while watching for diagnostic evidence')
+                self.evidence('fault', last)
+                mandatory = recorded_evidence(self.run, self.scenario, before_active=True)
             if not all(mandatory.values()):
                 missing = ', '.join(name for name, passed in mandatory.items() if not passed)
                 raise ValueError('Required incident evidence failed: ' + missing)
+            self.cluster.guard(ids)
             self.transition('ACTIVE', verified=True)
             if mode == 'manual':
                 return dict(verified=True, nextAction='scripts/experiment reset')
@@ -261,7 +320,8 @@ class Lifecycle:
                 # Recovery intent was durable before injection. A diagnostic write may fail.
                 self.active['failure'] = self.active['failure'] or describe(exc)
             if self.active['mutationIntended']:
-                self.scenario.reset(c, self.active['plan'])
+                self.confirm_patch_settled()
+                self.scenario.reset(c, self.active['plan'], self.change_fields)
             after = self.healthy()
             if after['baseline']['renderedSha256'] != self.meta['renderedSha256']:
                 raise ValueError('Restore the original rendered baseline manifests before retrying reset')
@@ -270,20 +330,34 @@ class Lifecycle:
             if not healthy_predicates(final_shot)['healthy']['passed']:
                 raise ValueError('Baseline changed during recovery evidence collection')
             images = runtime_images(final_shot)
-            comparable = images == runtime_images(after) == self.meta['runtimeImages']
+            same_images = images == runtime_images(after) == self.meta['runtimeImages']
+            unchanged = getattr(self.scenario, 'UNCHANGED_PODS', ())
+            final_pods = {name: w['pods'][0]['uid'] for name, w in final_shot['workloads'].items()}
+            same_pods = True
+            if unchanged:
+                try:
+                    before = read(self.run / 'evidence/baseline.json')
+                    same_pods = all(before['workloads'][name]['pods'][0]['uid']
+                                    == after['workloads'][name]['pods'][0]['uid'] == final_pods[name]
+                                    for name in unchanged)
+                except (OSError, ValueError, TypeError, KeyError, IndexError):
+                    same_pods = False
+            comparable = same_images and same_pods
             ids = c.guard(self.meta['identities'])
             checks = recorded_evidence(self.run, self.scenario)
             complete = all(checks.values())
             reason = self.active['failure']
-            if not comparable:
+            if not same_images:
                 reason = reason or 'Healthy baseline differs from original runtime images'
+            if not same_pods:
+                reason = reason or 'Unaffected Pod identity changed or original identity evidence is unavailable'
             if not complete or not self.active['verified']:
                 reason = reason or 'Missing, inconsistent or failed original verification'
             result = dict(schemaVersion=1, runId=self.run.name, end=now(), reset='verified',
                           faultEstablished=self.active['verified'] and checks['fault'],
                           evidenceComplete=complete, interrupted=self.active['interrupted'],
                           valid=reason is None and not self.active['interrupted'], reason=reason,
-                          comparable=comparable, finalIdentities=ids, finalRuntimeImages=images,
+                          comparable=comparable, finalIdentities=ids, finalRuntimeImages=images, finalPodUids=final_pods,
                           resetAttempted=True, timeout=any(word in (reason or '').lower()
                               for word in ('timeout', 'deadline', 'budget', 'timed out')))
             result['verification'] = 'passed' if result['faultEstablished'] else 'failed'
