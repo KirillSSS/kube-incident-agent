@@ -115,6 +115,8 @@ class Cluster:
             actual = self.get(kind, name)
             if kind == 'Namespace' and not contains(actual['metadata']['labels'], obj['metadata']['labels']):
                 raise ValueError('Namespace labels differ from base')
+            if kind == 'Service' and actual['spec'].get('publishNotReadyAddresses', False) is not False:
+                raise ValueError(f'Service/{name} publishes unready addresses')
             if kind == 'Deployment':
                 intended = obj['spec']['template']['spec']
                 live = actual['spec']['template']['spec']
@@ -153,7 +155,7 @@ class Cluster:
                 r['uid'] == uid for r in rs['metadata'].get('ownerReferences', []))}
             members = [p for p in pods if p['metadata'].get('labels', {}).get('app') == name
                        or any(r['uid'] in owners for r in p['metadata'].get('ownerReferences', []))]
-            records[name] = dict(uid=uid, desired=d['spec']['replicas'],
+            records[name] = dict(uid=uid, resourceVersion=d['metadata']['resourceVersion'], desired=d['spec']['replicas'],
                 generation=d['metadata']['generation'], observed=d['status'].get('observedGeneration'),
                 actual=d['status'].get('replicas', 0), ready=d['status'].get('readyReplicas', 0),
                 pods=[dict(name=p['metadata']['name'], uid=p['metadata']['uid'],
@@ -167,14 +169,15 @@ class Cluster:
                       for p in members],
                 readyEndpoints=[e.get('targetRef', {}).get('uid') for s in slices
                     if s['metadata']['labels'].get('kubernetes.io/service-name') == name
-                    for e in (s.get('endpoints') or []) if e.get('conditions', {}).get('ready') is True])
+                    for e in (s.get('endpoints') or []) if (e.get('conditions') or {}).get('ready') is not False])
         return dict(time=now(), workloads=records)
 
     def probe(self):
         return json.loads(self.run([sys.executable, 'tests/verify_workloads.py', 'probe']))
 
-    def patch(self, uid, old, new):
+    def patch(self, uid, old, new, version):
         patch = [dict(op='test', path='/metadata/uid', value=uid),
+                 dict(op='test', path='/metadata/resourceVersion', value=version),
                  dict(op='test', path='/spec/replicas', value=old),
                  dict(op='replace', path='/spec/replicas', value=new)]
         self.run(K + ['patch', 'deployment/backend', '--type=json', '-p', json.dumps(patch)])

@@ -175,3 +175,16 @@ class ReplacementTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
+
+
+class ServiceRoutingTests(unittest.TestCase):
+    def test_effective_readiness_with_empty_neighbor_slices(self):
+        for conditions in ({}, {'ready': None}, {'ready': True}):
+            populated = dict(endpoints=[{'conditions': conditions, 'targetRef': {'uid': 'pod'}}],
+                             ports=[{'port': 8080}])
+            verifier.verify_routing('backend', {}, [{'endpoints': None}, {'endpoints': []}, populated], 'pod')
+            with self.assertRaisesRegex(AssertionError, 'publishes unready'):
+                verifier.verify_routing('backend', {'publishNotReadyAddresses': True}, [populated], 'pod')
+        populated['endpoints'][0]['conditions'] = {'ready': False}
+        with self.assertRaises(AssertionError):
+            verifier.verify_routing('backend', {}, [populated], 'pod')

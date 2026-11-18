@@ -4,6 +4,7 @@ import time
 import uuid
 
 from .cluster import K
+from .evidence import healthy_predicates, recorded_evidence, runtime_images
 from .scenarios import REGISTRY
 from .store import Failure, journal, now, read, run_dir, save, settings, sync_dir
 
@@ -29,10 +30,11 @@ class Lifecycle:
                 if (a['schemaVersion'] != 1 or m['schemaVersion'] != 1 or m['runId'] != a['runId']
                     or a['phase'] not in ('PREFLIGHT','INJECTING','VERIFYING','ACTIVE','RESETTING','RECOVERY_REQUIRED')
                     or m['scenario'] not in REGISTRY or m['revision'] != REGISTRY[m['scenario']].META['revision']
-                    or a['plan'] != dict(uid=m['identities']['deployment/backend'], original=1, injected=0)
+                    or type(a['interrupted']) is not bool
                     or set(m['config']) != set(settings({})) or settings(m['config']) != m['config']
                     or type(a['mutationIntended']) != bool or type(a['verified']) != bool or type(a['failure']) not in (str, type(None))):
                     raise ValueError()
+                REGISTRY[m['scenario']].validate_plan(a['plan'], m['identities'])
                 self.meta, self.active = m, a
             except Exception:
                 raise Failure(6, 'Active recovery record is corrupt', 'Follow documented manual recovery') from None
@@ -44,9 +46,12 @@ class Lifecycle:
     def transition(self, phase, **updates):
         self.active.update(phase=phase, **updates)
         save(self.slot, self.active)
-        journal(self.run, phase, **updates)
+        # A durable COMPLETED marker points to the result. Keep it terminal while a
+        # pending release is retried; the slot still records each recovery transition.
+        if not self.completion_recorded():
+            journal(self.run, phase, **updates)
 
-    def evidence(self, phase, shot, checks):
+    def evidence(self, phase, shot, checks=None):
         path = 'evidence/' + phase + '.json'
         # Store only structured workload log fields, scoped by run time. No arbitrary messages.
         logs = {}
@@ -86,12 +91,19 @@ class Lifecycle:
             shot['events'] = events[-50:]
         except Exception as exc:
             shot['events'] = dict(unavailable=describe(exc))
+        shot['runId'] = self.run.name
         if len(json.dumps(shot)) > 1024*1024:
             raise ValueError('snapshot size limit exceeded')
         save(self.run / path, shot)
         verification = self.run / 'verification.json'
-        index = read(verification) if verification.exists() else {'schemaVersion': 1, 'phases': {}}
-        index['phases'][phase] = dict(time=shot['time'], evidence=path, predicates=checks)
+        index = read(verification) if verification.exists() else {'schemaVersion': 1, 'runId': self.run.name, 'phases': {}}
+        if phase == 'fault':
+            measured = {name: evaluate(shot) for name, evaluate in self.scenario.REQUIRED_EVIDENCE.items()}
+        else:
+            measured = {phase: checks}
+        for name, predicates in measured.items():
+            index['phases'][name] = dict(runId=self.run.name, time=shot['time'],
+                                         evidence=path, predicates=predicates)
         save(verification, index)
 
     def observe(self, allow_missing_http=False):
@@ -112,15 +124,8 @@ class Lifecycle:
         baseline = self.cluster.baseline()
         for attempt in range(2):
             shot = self.observe()
-            if set(shot['workloads']) != {'api', 'backend'}:
-                raise ValueError('Missing managed deployment')
-            for name, w in shot['workloads'].items():
-                if (w['generation'] != w['observed'] or w['desired'] != 1 or w['ready'] != 1
-                    or len(w['pods']) != 1 or not w['pods'][0]['ready']
-                    or w['readyEndpoints'] != [w['pods'][0]['uid']]):
-                    raise ValueError(f'{name} readiness or endpoint mismatch')
-            if not shot['http']['fixture'] or shot['http']['status'] != 200:
-                raise ValueError('Item fixture mismatch')
+            if not healthy_predicates(shot)['healthy']['passed']:
+                raise ValueError('Workload readiness, endpoint or HTTP fixture mismatch')
             if attempt == 0:
                 self.cluster.pause()
         shot['baseline'] = baseline
@@ -129,44 +134,42 @@ class Lifecycle:
     def start(self, scenario, mode):
         if self.active:
             raise Failure(4, 'Another run occupies the lab', 'Inspect or reset the active run')
-        started = now()
+        module = REGISTRY[scenario]
+        self.run = run_dir(self.root, uuid.uuid4().hex)
+        (self.run / 'evidence').mkdir(parents=True)
+        self.meta = dict(schemaVersion=1, runId=self.run.name, scenario=scenario,
+                         revision=module.META['revision'], profile=module.META['profile'],
+                         start=now(), mode=mode, config=self.cluster.config)
         try:
+            sync_dir(self.run.parent)
+            sync_dir(self.root)
+            save(self.run / 'metadata.json', self.meta)
+            save(self.run / 'ground-truth.json', module.META)
             ids = self.cluster.guard()
             before = self.healthy()
-            plan = REGISTRY[scenario].prepare(before)
-        except Exception as exc:
-            self.run = run_dir(self.root, uuid.uuid4().hex)
-            self.run.mkdir(parents=True)
-            save(self.run / 'metadata.json', dict(schemaVersion=1, runId=self.run.name,
-                 mode=mode, scenario=scenario, revision=REGISTRY[scenario].META['revision'],
-                 config=self.cluster.config, start=started))
-            save(self.run / 'ground-truth.json', REGISTRY[scenario].META)
+            plan = module.prepare(before)
+            module.validate_plan(plan, ids)
+            self.meta.update(identities=ids, runtimeImages=runtime_images(before),
+                renderedSha256=before['baseline']['renderedSha256'],
+                gitCommit=self.cluster.run(['git', 'rev-parse', 'HEAD']).strip(),
+                dirty=bool(self.cluster.run(['git', 'status', '--porcelain'])),
+                kubernetes=json.loads(self.cluster.run(K + ['version', '-o', 'json'])),
+                kind=self.cluster.run(['kind', 'version']).strip())
+            save(self.run / 'metadata.json', self.meta)
+        except (Exception, KeyboardInterrupt) as exc:
             journal(self.run, 'PREFLIGHT_FAILED', reason=describe(exc))
             save(self.run / 'verification.json', dict(schemaVersion=1, phases={'baseline':
                  dict(time=now(), passed=False, reason=describe(exc))}))
             save(self.run / 'result.json', dict(schemaVersion=1, runId=self.run.name, end=now(),
                  valid=False, faultEstablished=False, evidenceComplete=False, resetAttempted=False,
-                 reset='unnecessary', reason=describe(exc)))
-            sync_dir(self.run.parent)
-            raise Failure(3, 'Preflight: ' + describe(exc), 'Check T01/T02 and the deployed build')
-        rid = uuid.uuid4().hex
-        self.run = run_dir(self.root, rid)
-        (self.run / 'evidence').mkdir(parents=True)
-        sync_dir(self.run.parent)
-        sync_dir(self.root)
-        self.meta = dict(schemaVersion=1, runId=rid, scenario=scenario, revision=REGISTRY[scenario].META['revision'],
-            mode=mode, profile='stateless', start=started, identities=ids, config=self.cluster.config,
-            renderedSha256=before['baseline']['renderedSha256'],
-            gitCommit=self.cluster.run(['git','rev-parse','HEAD']).strip(),
-            dirty=bool(self.cluster.run(['git','status','--porcelain'])),
-            kubernetes=json.loads(self.cluster.run(K + ['version','-o','json'])),
-            kind=self.cluster.run(['kind','version']).strip())
-        save(self.run / 'metadata.json', self.meta)
-        save(self.run / 'ground-truth.json', self.scenario.META)
-        self.active = dict(schemaVersion=1, runId=rid, plan=plan, mutationIntended=False, verified=False, failure=None)
-        self.transition('PREFLIGHT')
+                 interrupted=isinstance(exc, KeyboardInterrupt), reset='unnecessary', reason=describe(exc)))
+            raise Failure(130 if isinstance(exc, KeyboardInterrupt) else 3,
+                          'Preflight: ' + describe(exc), 'Check T01/T02 and local prerequisites')
+        self.active = dict(schemaVersion=1, runId=self.run.name, plan=plan, mutationIntended=False,
+                           verified=False, failure=None, interrupted=False)
         try:
-            self.evidence('baseline', before, {'healthy': dict(expected=True, observed=True, passed=True)})
+            self.transition('PREFLIGHT')
+            self.evidence('baseline', before, healthy_predicates(before))
             self.cluster.phase('verify')
             self.cluster.guard(ids)
             self.transition('INJECTING', mutationIntended=True)
@@ -179,82 +182,140 @@ class Lifecycle:
                 last = self.observe(allow_missing_http=True)
                 checks = self.scenario.predicates(last)
                 streak = streak + 1 if all(v['passed'] for v in checks.values()) else 0
-                samples = (samples + [dict(time=last['time'], predicates=checks,
+                samples = (samples + [dict(time=last['time'], runId=self.run.name, predicates=checks,
                                            requestId=last['http'].get('requestId'))])[-2:]
                 if streak < 2:
                     self.cluster.pause()
             last['samples'] = samples
-            self.evidence('fault', last, checks)
+            self.evidence('fault', last)
+            mandatory = recorded_evidence(self.run, self.scenario, before_active=True)
+            if not all(mandatory.values()):
+                missing = ', '.join(name for name, passed in mandatory.items() if not passed)
+                raise ValueError('Required incident evidence failed: ' + missing)
             self.transition('ACTIVE', verified=True)
+            if mode == 'manual':
+                return dict(verified=True, nextAction='scripts/experiment reset')
+            result = self.reset(in_process=True)
         except (Exception, KeyboardInterrupt) as exc:
-            self.active['failure'] = describe(exc)
-            try:
-                self.transition('RECOVERY_REQUIRED', failure=describe(exc))
-            finally:
-                self.reset()
-            code = 130 if isinstance(exc, KeyboardInterrupt) else 5
-            raise Failure(code, 'Injection/verification: ' + describe(exc), 'Inspect the finalized run')
-        if mode == 'validation':
-            result = self.reset()
-            if not result['valid']:
-                raise Failure(5, 'Validation invalid: ' + str(result['reason']), 'Review the finalized run')
-            return result
-        return dict(verified=True, nextAction='scripts/experiment reset')
+            if self.active is None and isinstance(exc, KeyboardInterrupt):
+                # A signal can also arrive on return from the committed reset.
+                result = read(self.run / 'result.json')
+            else:
+                if self.active is None or (isinstance(exc, Failure) and exc.code == 6
+                                           and self.active['phase'] == 'RECOVERY_REQUIRED'):
+                    raise
+                try:
+                    self.fail(exc)
+                finally:
+                    self.reset(in_process=True)
+                raise Failure(130 if isinstance(exc, KeyboardInterrupt) else 5,
+                              'Experiment: ' + describe(exc), 'Inspect the finalized run')
+        if not result['valid']:
+            raise Failure(5, 'Validation invalid: ' + str(result['reason']), 'Review the finalized run')
+        return result
 
-    def reset(self):
+    def fail(self, exc):
+        self.active['failure'] = self.active['failure'] or describe(exc)
+        self.active['interrupted'] |= isinstance(exc, KeyboardInterrupt)
+        self.transition('RECOVERY_REQUIRED')
+        final = self.run / 'result.json'
+        if final.exists():
+            result = read(final)
+            result.update(valid=False, reset='pending confirmation', reason=self.active['failure'],
+                          interrupted=self.active['interrupted'])
+            save(final, result)
+
+    def pre_reset(self):
+        c = self.cluster
+        end = c.end
+        # Observation, HTTP, logs and Events share a single optional slice of the deadline.
+        c.end = min(end, time.monotonic() + min(5, max(0, end - time.monotonic()) / 5))
+        try:
+            shot = self.observe(allow_missing_http=True)
+            checks = self.scenario.predicates(shot)
+            if not (self.run / 'evidence/fault.json').is_file() or not all(p['passed'] for p in checks.values()):
+                self.evidence('pre-reset', shot, checks)
+        except Exception as exc:
+            if not self.completion_recorded():
+                journal(self.run, 'PRE_RESET_EVIDENCE_UNAVAILABLE', reason=describe(exc))
+        finally:
+            c.end = end
+
+    def reset(self, in_process=False):
         c = self.cluster
         c.config = self.meta['config']
         c.phase('reset')
+        releasing = False
         try:
+            phase = self.active['phase']
+            abandoned_validation = phase == 'ACTIVE' and self.meta['mode'] == 'validation'
+            if not in_process and (abandoned_validation or phase in
+                                   ('PREFLIGHT', 'INJECTING', 'VERIFYING', 'RESETTING')):
+                self.active['interrupted'] = True
+                self.active['failure'] = self.active['failure'] or 'Interrupted experiment'
             c.guard(self.meta['identities'])
-            if not self.active['verified'] and not self.active['failure']:
-                self.active['failure'] = 'Interrupted before fault verification'
-            # A failed evidence write cannot prevent safe recovery after a mutation.
             try:
                 self.transition('RESETTING')
-                # Reserve the majority of recovery time for restoration and its independent oracle.
-                reset_end = c.end
-                c.end = min(c.end, time.monotonic() + c.config['command_timeout_seconds'])
-                try:
-                    shot = self.observe(allow_missing_http=True)
-                finally:
-                    c.end = reset_end
-                checks = self.scenario.predicates(shot)
-                if not (self.run / 'evidence/fault.json').exists():
-                    self.evidence('fault', shot, checks)
-                elif not all(v['passed'] for v in checks.values()):
-                    self.evidence('pre-reset', shot, checks)
-            except Exception as exc:
+                self.pre_reset()
+            except OSError as exc:
+                # Recovery intent was durable before injection. A diagnostic write may fail.
                 self.active['failure'] = self.active['failure'] or describe(exc)
             if self.active['mutationIntended']:
                 self.scenario.reset(c, self.active['plan'])
             after = self.healthy()
             if after['baseline']['renderedSha256'] != self.meta['renderedSha256']:
-                raise ValueError('Rendered baseline changed since injection')
-            self.evidence('recovery', after, {'healthy': dict(expected=True, observed=True, passed=True)})
-            result = dict(schemaVersion=1, runId=self.active['runId'], end=now(), reset='verified',
-                          faultEstablished=self.active['verified'], valid=self.active['verified'] and
-                          not self.active['failure'], reason=self.active['failure'])
-            result.update(verification='passed' if result['faultEstablished'] else 'failed',
-                          evidenceComplete=all((self.run / 'evidence' / (phase+'.json')).is_file()
-                                               for phase in ('baseline','fault','recovery')),
-                          interrupted='interrupt' in (result['reason'] or '').lower(),
-                          timeout=any(word in (result['reason'] or '').lower()
-                                      for word in ('timeout','deadline','budget','timed out')),
-                          resetAttempted=True)
-            final = self.run / 'result.json'
-            if final.exists():
-                result = read(final)
-                if result['runId'] != self.active['runId'] or result['reset'] != 'verified':
-                    raise ValueError('Invalid pending final record')
-            else:
-                save(final, result)
-            journal(self.run, 'COMPLETED', valid=result['valid'])
+                raise ValueError('Restore the original rendered baseline manifests before retrying reset')
+            self.evidence('recovery', after, healthy_predicates(after))
+            final_shot = self.observe()
+            if not healthy_predicates(final_shot)['healthy']['passed']:
+                raise ValueError('Baseline changed during recovery evidence collection')
+            images = runtime_images(final_shot)
+            comparable = images == runtime_images(after) == self.meta['runtimeImages']
+            ids = c.guard(self.meta['identities'])
+            checks = recorded_evidence(self.run, self.scenario)
+            complete = all(checks.values())
+            reason = self.active['failure']
+            if not comparable:
+                reason = reason or 'Healthy baseline differs from original runtime images'
+            if not complete or not self.active['verified']:
+                reason = reason or 'Missing, inconsistent or failed original verification'
+            result = dict(schemaVersion=1, runId=self.run.name, end=now(), reset='verified',
+                          faultEstablished=self.active['verified'] and checks['fault'],
+                          evidenceComplete=complete, interrupted=self.active['interrupted'],
+                          valid=reason is None and not self.active['interrupted'], reason=reason,
+                          comparable=comparable, finalIdentities=ids, finalRuntimeImages=images,
+                          resetAttempted=True, timeout=any(word in (reason or '').lower()
+                              for word in ('timeout', 'deadline', 'budget', 'timed out')))
+            result['verification'] = 'passed' if result['faultEstablished'] else 'failed'
+            # The result is provisional until slot release. Recompute it after every recovery.
+            save(self.run / 'result.json', result)
+            if not self.completion_recorded():
+                journal(self.run, 'COMPLETED', result='result.json')
+            releasing = True
             self.slot.unlink()
             sync_dir(self.root)
             self.active = None
             return result
         except (Exception, KeyboardInterrupt) as exc:
-            reason = 'Reset: ' + describe(exc)
-            self.transition('RECOVERY_REQUIRED', failure=self.active['failure'] or reason)
-            raise Failure(6, reason, 'Restore access to the same lab and run scripts/experiment reset')
+            if isinstance(exc, KeyboardInterrupt) and releasing and not self.slot.exists():
+                # unlink committed. Finish directory durability and report the saved result.
+                sync_dir(self.root)
+                self.active = None
+                return result
+            self.fail(exc)
+            if in_process and isinstance(exc, KeyboardInterrupt):
+                raise
+            raise Failure(6, 'Reset: ' + describe(exc), 'Keep the lab reserved. Follow the recovery guide and retry reset')
+
+    def completion_recorded(self):
+        if not (self.run / 'result.json').exists():
+            return False
+        # The marker points to the final record. Recovery can revise a provisional result.
+        with (self.run / 'lifecycle.jsonl').open() as stream:
+            for line in stream:
+                try:
+                    if json.loads(line).get('event') == 'COMPLETED':
+                        return True
+                except ValueError:
+                    continue
+        return False

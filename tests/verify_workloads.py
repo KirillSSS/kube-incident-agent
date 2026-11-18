@@ -165,6 +165,17 @@ def forward(service, pod_name=None):
         process.stderr.close()
 
 
+def verify_routing(service, spec, slices, pod_uid):
+    if spec.get('publishNotReadyAddresses', False) is not False:
+        raise AssertionError(f'{service} publishes unready addresses')
+    endpoints = [e for s in slices for e in (s.get('endpoints') or [])]
+    assert len(endpoints) == 1 and (endpoints[0].get('conditions') or {}).get('ready') is not False
+    assert endpoints[0]['targetRef']['uid'] == pod_uid
+    for group in slices:
+        if group.get('endpoints'):
+            assert [p['port'] for p in (group.get('ports') or [])] == [8080]
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else 'base'
     assert mode in ('base', 'storage')
@@ -199,9 +210,7 @@ def main():
         assert svc['type'] == 'ClusterIP' and svc['selector'] == {'app': service}
         assert svc['ports'][0]['port'] == svc['ports'][0]['targetPort'] == 8080
         slices = json.loads(kubectl('get', 'endpointslices', '-l', 'kubernetes.io/service-name=' + service, '-o', 'json'))['items']
-        endpoints = [e for s in slices for e in s.get('endpoints', [])]
-        assert len(endpoints) == 1 and endpoints[0]['conditions']['ready'] is True
-        assert all(p['port'] == 8080 for s in slices for p in s['ports'])
+        verify_routing(service, svc, slices, pod['metadata']['uid'])
 
     correlation = 'smoke-' + uuid.uuid4().hex
     with forward('api') as api, forward('backend') as backend:

@@ -121,21 +121,23 @@ def clean(root, identifier, active):
         raise Failure(4, 'Run is active', 'Use experiment reset')
     if not path.is_dir() or any(p.is_symlink() for p in path.rglob('*')):
         raise ValueError('unknown or unsafe run directory')
-    phases = ('baseline', 'fault', 'recovery')
+    from .evidence import recorded_evidence
+    from .scenarios import REGISTRY
     try:
         meta = read(path / 'metadata.json')
         result = read(path / 'result.json')
-        index = read(path / 'verification.json')['phases']
         ground_truth = read(path / 'ground-truth.json')
         with (path / 'lifecycle.jsonl').open() as journal_file:
             last = next(reversed(journal_file.readlines()))
         complete = (meta['runId'] == identifier and meta['mode'] == 'validation'
                     and result['runId'] == identifier and result['valid'] is True
+                    and result['interrupted'] is False and result['reason'] is None
+                    and result['verification'] == 'passed' and result['resetAttempted'] is True
+                    and result.get('comparable', True) is True
                     and result['evidenceComplete'] is True and result['faultEstablished'] is True
                     and result['reset'] == 'verified' and ground_truth['id'] == meta['scenario']
                     and json.loads(last)['event'] == 'COMPLETED'
-                    and all(phase in index and read(path / 'evidence' / (phase + '.json'))['time']
-                            for phase in phases))
+                    and all(recorded_evidence(path, REGISTRY[meta['scenario']]).values()))
     except (OSError, ValueError, KeyError, TypeError, StopIteration):
         complete = False
     if not complete:

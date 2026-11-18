@@ -14,7 +14,7 @@ from experiment_controller import cli
 from experiment_controller.cluster import Cluster
 from experiment_controller.lifecycle import Lifecycle
 from experiment_controller.scenarios import register, s01
-from experiment_controller.store import DEFAULTS, Failure, clean, lock, read, save, settings
+from experiment_controller.store import DEFAULTS, Failure, clean, lock, now, read, save, settings
 
 
 class Fixture:
@@ -23,6 +23,9 @@ class Fixture:
         self.config = DEFAULTS.copy()
         self.end = float('inf')
         self.replicas = 1
+        self.probes = 0
+        self.version = 1
+        self.image = "sha256:fixture"
         self.ambiguous = self.bad_http = self.reject_reset = False
         self.ids = {'deployment/backend': 'backend-id', 'deployment/api': 'api-id', 'kube-system': 'lab-id'}
 
@@ -49,19 +52,22 @@ class Fixture:
     def snapshot(self):
         workloads = {}
         for name, count in [('api', 1), ('backend', self.replicas)]:
-            workloads[name] = dict(uid=name+'-id', desired=count, actual=count, ready=count,
-                observed=1, generation=1, pods=[dict(uid=name,ready=True,name=name)] * count,
+            workloads[name] = dict(uid=name+'-id', resourceVersion=str(self.version), desired=count, actual=count, ready=count,
+                observed=1, generation=1, pods=[dict(uid=name,ready=True,name=name,images=[self.image])] * count,
                 readyEndpoints=[name] * count)
-        return dict(time='now',workloads=workloads)
+        return dict(time=now(),workloads=workloads)
 
     def probe(self):
-        return dict(status=200 if self.replicas or self.bad_http else 502,
+        self.probes += 1
+        return dict(requestId=str(self.probes), status=200 if self.replicas or self.bad_http else 502,
                     ready=200,fixture=self.replicas == 1)
 
-    def patch(self, uid, old, new):
+    def patch(self, uid, old, new, version):
         if new and self.reject_reset:
             raise ValueError('reset refused')
         assert self.replicas == old and uid == self.ids['deployment/backend']
+        assert version == str(self.version)
+        self.version += 1
         self.replicas = new
         if self.ambiguous and not new:
             raise TimeoutError('lost response')
@@ -69,7 +75,7 @@ class Fixture:
     def get(self, kind, *args):
         if kind == 'events':
             return {'items': []}
-        return dict(metadata=dict(uid=self.ids['deployment/backend']),spec=dict(replicas=self.replicas))
+        return dict(metadata=dict(uid=self.ids['deployment/backend'],resourceVersion=str(self.version)),spec=dict(replicas=self.replicas))
 
 
 class ControllerTests(unittest.TestCase):
@@ -162,8 +168,8 @@ class ControllerTests(unittest.TestCase):
 
     def test_sigint_after_write(self):
         original = self.cluster.patch
-        def interrupt(uid, old, new):
-            original(uid,old,new)
+        def interrupt(uid, old, new, version):
+            original(uid,old,new,version)
             if new == 0:
                 raise KeyboardInterrupt()
         self.cluster.patch = interrupt
@@ -198,8 +204,13 @@ class ControllerTests(unittest.TestCase):
             self.assertEqual(self.invoke('reset')['exitCode'],6)
         self.assertTrue(self.life.slot.exists())
         with patch.object(self.cluster,'baseline', wraps=self.cluster.baseline) as verifier:
-            self.assertTrue(self.invoke('reset')['ok'])
+            final = self.invoke('reset')['data']
+            self.assertFalse(final['valid'])
+            self.assertTrue(final['interrupted'])
             verifier.assert_called_once()
+        events = [json.loads(line)['event'] for line in (self.life.run/'lifecycle.jsonl').read_text().splitlines()]
+        self.assertEqual(events.count('COMPLETED'), 1)
+        self.assertEqual(events[-1], 'COMPLETED')
 
     def test_manual_and_symlink_cleanup_rejected(self):
         a = self.invoke('inject','S01')
@@ -228,7 +239,7 @@ class ControllerTests(unittest.TestCase):
 
     def test_empty_backend_endpoint_slice(self):
         cluster = Cluster(DEFAULTS)
-        deployment = {'metadata': {'name': 'backend', 'uid': 'one', 'generation': 2},
+        deployment = {'metadata': {'name': 'backend', 'uid': 'one', 'generation': 2, 'resourceVersion': '42'},
                       'spec': {'replicas': 0}, 'status': {'observedGeneration': 2}}
         empty_slice = {'metadata': {'labels': {'kubernetes.io/service-name': 'backend'}},
                        'endpoints': None}
@@ -238,6 +249,12 @@ class ControllerTests(unittest.TestCase):
             backend = cluster.snapshot()['workloads']['backend']
         self.assertEqual(backend['readyEndpoints'],[])
         self.assertEqual(backend['actual'],0)
+        resources['endpointslices'] += [dict(empty_slice, endpoints=[
+            {'targetRef': {'uid': 'absent'}},
+            {'targetRef': {'uid': 'nil'}, 'conditions': {'ready': None}},
+            {'targetRef': {'uid': 'no'}, 'conditions': {'ready': False}}])]
+        with patch.object(cluster, 'get', side_effect=lambda kind: {'items': resources[kind]}):
+            self.assertEqual(cluster.snapshot()['workloads']['backend']['readyEndpoints'], ['absent', 'nil'])
 
     def test_evidence_filters_raw_log_fields_and_bounds_the_tail(self):
         self.cluster.config['log_tail_lines'] = 20
@@ -262,3 +279,301 @@ class ControllerTests(unittest.TestCase):
         (run/'evidence'/'fault.json').unlink()
         self.assertEqual(self.invoke('clean','--run',a['runId'],'--yes')['exitCode'],4)
         self.assertTrue(run.exists())
+
+    def test_signal_between_active_and_reset(self):
+        import signal
+        reset = Lifecycle.reset
+        def at_boundary(manager, **kwargs):
+            if manager.active['phase'] == 'ACTIVE':
+                signal.raise_signal(signal.SIGINT)
+            return reset(manager, **kwargs)
+        with patch.object(Lifecycle, 'reset', at_boundary):
+            result = self.invoke('validate', 'S01')
+        self.assertEqual(result['exitCode'], 130)
+        self.assertEqual(result['state'], 'IDLE')
+        self.assertEqual(self.cluster.replicas, 1)
+        final = read(Path(result['data']['artifacts']) / 'result.json')
+        self.assertTrue(final['interrupted'])
+        self.assertFalse(final['valid'])
+
+    def test_abandoned_validation_cannot_become_success(self):
+        with patch.object(self.life, 'reset', side_effect=SystemExit), self.assertRaises(SystemExit):
+            self.life.start('S01', 'validation')
+        recovered = Lifecycle(self.root, self.cluster).reset()
+        self.assertTrue(recovered['interrupted'])
+        self.assertFalse(recovered['valid'])
+
+    def test_missing_original_fault_after_external_restoration(self):
+        self.life.start('S01', 'manual')
+        original = self.life.run / 'evidence/fault.json'
+        original.unlink()
+        self.cluster.replicas = 1
+        final = self.life.reset()
+        self.assertFalse(original.exists())
+        self.assertTrue((self.life.run / 'evidence/pre-reset.json').exists())
+        for field in ('valid', 'faultEstablished', 'evidenceComplete'):
+            self.assertFalse(final[field])
+        self.assertEqual(final['reset'], 'verified')
+
+    def test_contradictory_snapshot_or_verification_is_invalid(self):
+        for filename in ('evidence/fault.json', 'verification.json'):
+            self.life.start('S01', 'manual')
+            path = self.life.run / filename
+            obj = read(path)
+            if filename.startswith('evidence'):
+                obj['http']['status'] = 200
+            else:
+                obj['phases']['fault']['predicates']['actual']['passed'] = False
+            save(path, obj)
+            final = self.life.reset()
+            self.assertFalse(final['evidenceComplete'])
+            self.assertFalse(final['valid'])
+
+    def test_slow_optional_collection_preserves_recovery_budget(self):
+        self.life.start('S01', 'manual')
+        self.cluster.bad_http = True  # Different observation requires a pre-reset snapshot.
+        clock = [100.]
+        self.cluster.end = 130.
+        original_run = self.cluster.run
+        def slow_logs(args):
+            if 'logs' in args and self.cluster.replicas == 0:
+                clock[0] = self.cluster.end
+                raise TimeoutError('log deadline')
+            return original_run(args)
+        original_patch = self.cluster.patch
+        def restore(*args):
+            self.assertGreaterEqual(self.cluster.end - clock[0], 24.)
+            original_patch(*args)
+        with patch('experiment_controller.lifecycle.time.monotonic', side_effect=lambda: clock[0]), \
+                patch.object(self.cluster, 'run', slow_logs), patch.object(self.cluster, 'patch', restore):
+            self.assertEqual(self.life.reset()['reset'], 'verified')
+
+    def test_delayed_injection_cannot_run_after_release(self):
+        delayed = []
+        original = self.cluster.patch
+        def hold(*args):
+            delayed.append(args)
+            raise TimeoutError('response timeout before server commit')
+        for apply_first in (True, False):
+            with patch.object(self.cluster, 'patch', hold):
+                a = self.invoke('validate', 'S01')
+            self.assertEqual(a['exitCode'], 6)
+            self.assertTrue(self.life.slot.exists())
+            self.assertEqual(self.cluster.replicas, 1)
+            if apply_first:
+                original(*delayed[-1])
+            else:
+                self.cluster.version += 1  # Independent later write on the same UID.
+            final = self.invoke('reset')['data']
+            self.assertFalse(final['valid'])
+            with self.assertRaises(AssertionError):
+                original(*delayed[-1])
+            self.assertFalse(self.life.slot.exists())
+            self.assertEqual(self.cluster.replicas, 1)
+
+    def test_patch_checks_saved_version_in_server_request(self):
+        c = Cluster(DEFAULTS)
+        with patch.object(c, 'run') as run:
+            c.patch('owned-uid', 1, 0, 'opaque-rv')
+        ops = json.loads(run.call_args.args[0][-1])
+        self.assertIn(dict(op='test', path='/metadata/resourceVersion', value='opaque-rv'), ops[:-1])
+        self.assertEqual(ops[-1], dict(op='replace', path='/spec/replicas', value=0))
+
+    def test_final_guard_sees_late_service_replacement(self):
+        self.cluster.ids['service/backend'] = 'initial'
+        self.life.start('S01', 'manual')
+        baseline = self.cluster.baseline
+        def changed():
+            self.cluster.ids['service/backend'] = 'replacement'
+            return baseline()
+        with patch.object(self.cluster, 'baseline', changed), self.assertRaises(Failure) as error:
+            self.life.reset()
+        self.assertEqual(error.exception.code, 6)
+        self.assertTrue(self.life.slot.exists())
+        self.assertEqual(self.cluster.replicas, 1)
+
+    def test_healthy_different_runtime_image_invalidates_comparison(self):
+        self.life.start('S01', 'manual')
+        self.cluster.image = 'sha256:other'
+        final = self.life.reset()
+        self.assertEqual(final['reset'], 'verified')
+        self.assertFalse(final['valid'])
+        self.assertFalse(final['comparable'])
+
+    def test_scenario_specific_persisted_contract(self):
+        from types import SimpleNamespace
+        from experiment_controller.scenarios import REGISTRY
+        def validate(plan, ids):
+            if plan != {'targetUid': ids['deployment/backend']}:
+                raise ValueError('unexpected private plan')
+        def required_log(shot):
+            request_id = shot['http']['requestId']
+            matched = any(row['requestId'] == request_id for row in shot['logs']['api']['lines'])
+            return {'correlatedLog': dict(expected=True, observed=matched, passed=matched)}
+
+        module = SimpleNamespace(META=s01.META | {'id': 'TEST'}, validate_plan=validate,
+            prepare=lambda shot: {'targetUid': shot['workloads']['backend']['uid']},
+            inject=lambda c, p: c.patch(p['targetUid'], 1, 0, str(c.version)),
+            predicates=s01.predicates, reset=lambda c, p: c.patch(p['targetUid'], 0, 1, str(c.version)),
+            REQUIRED_EVIDENCE={'fault': lambda shot: s01.predicates(shot) | required_log(shot),
+                               'correlation': required_log})
+        with patch.dict(REGISTRY, register([module])):
+            rejected = self.invoke('inject', 'TEST')
+            self.assertEqual(rejected['exitCode'], 5)
+            self.assertEqual(rejected['state'], 'IDLE')
+            self.assertEqual(self.cluster.replicas, 1)
+            log = (Path(rejected['data']['artifacts']) / 'lifecycle.jsonl').read_text()
+            self.assertNotIn('ACTIVE', [json.loads(line)['event'] for line in log.splitlines()])
+
+            original = self.cluster.run
+            def with_log(args):
+                if 'logs' in args:
+                    return json.dumps({'requestId': str(self.cluster.probes)})
+                return original(args)
+            with patch.object(self.cluster, 'run', with_log):
+                self.life.start('TEST', 'manual')
+                self.assertEqual(read(self.life.slot)['phase'], 'ACTIVE')
+                recorded = read(self.life.run / 'verification.json')['phases']
+                self.assertTrue(recorded['fault']['predicates']['correlatedLog']['passed'])
+                self.assertTrue(recorded['correlation']['predicates']['correlatedLog']['passed'])
+                recovered = Lifecycle(self.root, self.cluster).reset()
+            self.assertTrue(recovered['faultEstablished'])
+            self.assertTrue(recovered['evidenceComplete'])
+            self.assertTrue(recovered['valid'])
+
+    def test_git_metadata_failure_is_recorded(self):
+        with patch.object(self.cluster, 'run', side_effect=RuntimeError('git unavailable')):
+            a = self.invoke('validate', 'S01')
+        self.assertEqual(a['exitCode'], 3)
+        folder = Path(a['data']['artifacts'])
+        self.assertIn('git unavailable', read(folder / 'result.json')['reason'])
+        self.assertEqual(read(folder / 'metadata.json')['runId'], folder.name)
+        self.assertFalse(self.life.slot.exists())
+        self.assertEqual(self.cluster.replicas, 1)
+
+    def test_controller_rejects_service_publishing_unready_endpoints(self):
+        cluster = Cluster(DEFAULTS)
+        service = dict(kind='Service', metadata={'name': 'backend'}, spec={'type': 'ClusterIP'})
+        with patch.object(cluster, 'run', side_effect=['render', json.dumps(service)]), \
+                patch.object(cluster, 'get', return_value={'spec': {'publishNotReadyAddresses': True}}), \
+                patch.object(Path, 'read_text', return_value='build'), \
+                self.assertRaisesRegex(ValueError, 'publishes unready'):
+            cluster.canonical()
+
+    def test_acceptance_reader_checks_persisted_trial(self):
+        from verify_s01 import verify_record
+        trial = self.invoke('validate', 'S01')
+        folder = Path(trial['data']['artifacts'])
+        commit = read(folder / 'metadata.json')['gitCommit']
+        verify_record(trial, commit)
+        fault = read(folder / 'evidence/fault.json')
+        fault['http']['status'] = 200
+        save(folder / 'evidence/fault.json', fault)
+        with self.assertRaisesRegex(RuntimeError, 'Fault observations'):
+            verify_record(trial, commit)
+
+    def test_manifest_drift_blocks_release_until_original_is_restored(self):
+        self.life.start('S01', 'manual')
+        with patch.object(self.cluster, 'baseline', return_value={'renderedSha256': 'changed'}):
+            reply = self.invoke('reset')
+        self.assertEqual((reply['exitCode'], reply['state']), (6, 'RECOVERY_REQUIRED'))
+        self.assertTrue(self.life.slot.is_file())
+        self.assertEqual(self.cluster.replicas, 1)
+        self.assertFalse((self.life.run / 'result.json').exists())
+        reply = self.invoke('reset')
+        self.assertEqual((reply['exitCode'], reply['state']), (0, 'IDLE'))
+        self.assertEqual(reply['data']['reset'], 'verified')
+        self.assertFalse(reply['data']['valid'])
+        self.assertFalse(self.life.slot.exists())
+
+    def test_foreign_or_stale_fault_rejected_by_both_verifiers(self):
+        from verify_s01 import verify_record
+        prior = Path(self.invoke('validate', 'S01')['data']['artifacts'])
+        for damage in ('copy', 'missing', 'stale', 'reversed', 'after_active', 'sample_owner',
+                       'index_owner', 'missing_entry_time', 'missing_fault_time'):
+            with self.subTest(damage=damage):
+                self.life.start('S01', 'manual')
+                run = self.life.run
+                def damage_fault(folder):
+                    fault_path = folder / 'evidence/fault.json'
+                    index_path = folder / 'verification.json'
+                    fault, index = read(fault_path), read(index_path)
+                    entry = index['phases']['fault']
+                    samples = fault['samples']
+                    if damage == 'copy':
+                        fault = read(prior / 'evidence/fault.json')
+                        index['phases']['fault'] = read(prior / 'verification.json')['phases']['fault']
+                    elif damage == 'missing':
+                        del samples[0]['time']
+                    elif damage == 'missing_entry_time':
+                        del entry['time']
+                    elif damage == 'missing_fault_time':
+                        del fault['time']
+                    elif damage == 'stale':
+                        samples[0]['time'] = read(prior / 'metadata.json')['start']
+                    elif damage == 'reversed':
+                        samples[0]['time'] = samples[1]['time']
+                    elif damage == 'after_active':
+                        samples[1]['time'] = fault['time'] = entry['time'] = now()
+                    elif damage == 'sample_owner':
+                        samples[0]['runId'] = prior.name
+                    else:
+                        entry['runId'] = prior.name
+                    save(fault_path, fault)
+                    save(index_path, index)
+                damage_fault(run)
+                final = self.life.reset()
+                self.assertFalse(final['valid'])
+                self.assertFalse(final['evidenceComplete'])
+                self.assertFalse(final['faultEstablished'])
+
+                trial = self.invoke('validate', 'S01')
+                folder = Path(trial['data']['artifacts'])
+                damage_fault(folder)
+                with self.assertRaises(RuntimeError):
+                    verify_record(trial, read(folder / 'metadata.json')['gitCommit'])
+
+    def test_sigterm_after_committed_release(self):
+        import signal
+        previous = signal.signal(signal.SIGTERM, cli.interrupt)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        for boundary in ('unlink', 'memory'):
+            with self.subTest(boundary=boundary):
+                self.life.start('S01', 'manual')
+                unlink = Path.unlink
+                assign = Lifecycle.__setattr__
+                def after_unlink(path, *args, **kwargs):
+                    result = unlink(path, *args, **kwargs)
+                    if path == self.life.slot and boundary == 'unlink':
+                        os.kill(os.getpid(), signal.SIGTERM)
+                    return result
+                def after_clear(manager, name, value):
+                    releasing = name == 'active' and value is None and getattr(manager, name, None)
+                    assign(manager, name, value)
+                    if releasing and boundary == 'memory':
+                        os.kill(os.getpid(), signal.SIGTERM)
+                with patch.object(Path, 'unlink', after_unlink), patch.object(Lifecycle, '__setattr__', after_clear):
+                    reply = self.invoke('reset')
+                self.assertEqual((reply['exitCode'], reply['state']), (0, 'IDLE'))
+                self.assertFalse(self.life.slot.exists())
+                self.assertTrue(read(self.life.run / 'result.json')['valid'])
+                events = [json.loads(line)['event'] for line in
+                          (self.life.run / 'lifecycle.jsonl').read_text().splitlines()]
+                self.assertEqual(events.count('COMPLETED'), 1)
+                self.assertEqual(events[-1], 'COMPLETED')
+                self.life = Lifecycle(self.root, self.cluster)
+
+    def test_signal_on_return_from_completed_validation_reset(self):
+        import signal
+        reset = Lifecycle.reset
+        def after_reset(manager, **kwargs):
+            reset(manager, **kwargs)
+            signal.raise_signal(signal.SIGINT)
+        with patch.object(Lifecycle, 'reset', after_reset):
+            reply = self.invoke('validate', 'S01')
+        self.assertEqual((reply['exitCode'], reply['state']), (0, 'IDLE'))
+        run = Path(reply['data']['artifacts'])
+        self.assertTrue(read(run / 'result.json')['valid'])
+        events = [json.loads(line)['event'] for line in (run / 'lifecycle.jsonl').read_text().splitlines()]
+        self.assertEqual(events.count('COMPLETED'), 1)
+        self.assertEqual(events[-1], 'COMPLETED')
