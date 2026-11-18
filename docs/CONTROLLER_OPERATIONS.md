@@ -51,6 +51,14 @@ Substitute any ID from `list`. Each active incident requires two consistent samp
 
 ## Automated acceptance
 
+The accepted S01–S04 revision and retained live run IDs are recorded in
+[T03 verification](T03_VERIFICATION.md). The API uses a shared client with a
+10-second connection lifetime across all scenarios. Established connections can
+briefly outlive Service endpoint removal, so S03 waits for independently observed
+502 responses. Compare experiments using the same source build and connection
+policy. A changed workload source requires the existing build/load/deploy and T02
+identity verification workflow before acceptance.
+
 Run the offline regression suite at any time. For an authorized live acceptance test, use the reviewed commit in a clean checkout. The harness checks the commit and dirty flag, runs exactly two sequential validations, verifies each private result and both fault observations, and confirms final IDLE and independent T01/T02 recovery.
 
 ```bash

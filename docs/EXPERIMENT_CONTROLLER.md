@@ -1,6 +1,6 @@
 .# Experiment Controller — Architecture and T03 Specification
 
-**Status:** Approved architecture with finalized operational contracts; implementation and verification pending.  
+**Status:** Approved architecture with finalized operational contracts; T03 implementation and local acceptance complete. See [verification results](T03_VERIFICATION.md).
 **Target:** `docs/EXPERIMENT_CONTROLLER.md`  
 **Project:** Design and Evaluation of an Agentic AI System for Automated Incident Diagnosis and Safe Remediation
 

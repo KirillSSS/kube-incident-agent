@@ -1,4 +1,4 @@
-# T02 quality gate
+# T01–T03 quality gate
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to `main` and `feature/**`,
 and manual dispatch. One Ubuntu 24.04 GitHub-hosted job has a 20-minute timeout,
@@ -8,12 +8,15 @@ services are required. The job never loads images into kind or deploys anything.
 
 The workflow uses existing executable checks:
 
-1. Bash syntax for `scripts/*.sh`; whitespace checks on the latest commit diff
+1. Bash syntax for `scripts/*.sh` and `scripts/experiment`; whitespace checks on the latest commit diff
    (Markdown excluded because existing hard line breaks are intentional).
-2. Python compilation and `python3 -m unittest discover -s tests -p 'test_*.py' -v`:
-   existing T01 regressions plus source/build/runtime identity and replacement
-   polling tests using temporary files and mocks, without a cluster or Docker
-   daemon for the Python tests.
+2. `python3 -m compileall -q experiment_controller tests` and
+   `python3 -m unittest discover -s tests -p 'test_*.py' -v` discover all 59 current
+   tests across T01, T02 and the controller. Controller coverage includes real
+   signal handling, partial/ambiguous writes, persisted recovery, evidence and
+   identity checks, configuration, target isolation and cleanup. These use
+   temporary files and mocks without a cluster or Docker daemon for Python tests.
+   The opt-in `tests/verify_s01.py` live harness is outside the discovery pattern.
 3. `bash scripts/workloads.sh test`: compiles both apps and runs the dependency-free
    .NET console contract suite in the pinned SDK container. It is **not** a
    `dotnet test` project. Fake upstreams and real permission failures remain
@@ -55,7 +58,6 @@ was checked for the supported inputs/runtime.
 
 ## Codex Skill decision
 
-Defer a repository-specific Skill until after T03 establishes a validated
-experiment lifecycle. Current repeated checks are deterministic scripts and
+T03 now has a validated experiment lifecycle. Keep the existing deterministic scripts and
 tests, documented in `AGENTS.md` and repository guides. A Skill would duplicate
 those checks without adding substantial value now. No Skill scaffolding is added.

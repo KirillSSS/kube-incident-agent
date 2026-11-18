@@ -1,4 +1,4 @@
-name: T02 quality gate
+name: T01–T03 quality gate
 
 on:
   pull_request:
@@ -29,9 +29,9 @@ jobs:
           fetch-depth: 2
       - name: Syntax, whitespace and offline regression tests
         run: |
-          for script in scripts/*.sh; do bash -n "$script"; done
+          for script in scripts/*.sh scripts/experiment; do bash -n "$script"; done
           git diff --check HEAD^ HEAD -- . ':!*.md'
-          python3 -m py_compile tests/verify_workloads.py
+          python3 -m compileall -q experiment_controller tests
           python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Application contracts in pinned .NET container
         run: bash scripts/workloads.sh test
