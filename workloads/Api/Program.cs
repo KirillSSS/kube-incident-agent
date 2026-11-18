@@ -15,8 +15,13 @@ if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var backend) ||
 var timeoutValue = Environment.GetEnvironmentVariable("UPSTREAM_TIMEOUT_MS") ?? "2000";
 if (!int.TryParse(timeoutValue, out var timeoutMs) || timeoutMs is < 100 or > 30000)
     throw new InvalidOperationException("UPSTREAM_TIMEOUT_MS must be between 100 and 30000.");
-// One long-lived client; redirects/proxies/retries disabled for unambiguous evidence.
-using var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
+using var client = new HttpClient(new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseProxy = false,
+    // Periodically reselect the upstream route even under continuous keep-alive traffic.
+    PooledConnectionLifetime = TimeSpan.FromSeconds(10)
+})
     { BaseAddress = backend, Timeout = Timeout.InfiniteTimeSpan };
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 var app = builder.Build();

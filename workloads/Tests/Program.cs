@@ -28,6 +28,54 @@ async Task Health(App app)
     foreach (var path in new[] { "/health/live", "/health/ready" })
         Check((await http.GetAsync(app.Url + path)).StatusCode == HttpStatusCode.OK, "Local health failed");
 }
+async Task CheckUpstreamConnectionLifetime(App backend)
+{
+    // Withdraw the listening socket while forwarding the already accepted stream to real Kestrel.
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    using var api = await App.Start("api", ("BACKEND_BASE_URL", $"http://{listener.LocalEndpoint}"));
+    var url = api.Url + "/v1/items/item-1";
+    var firstRequest = http.GetAsync(url);
+    using var pooled = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    using var destination = new TcpClient();
+    await destination.ConnectAsync(IPAddress.Loopback, new Uri(backend.Url).Port);
+    using var stop = new CancellationTokenSource();
+    var outbound = pooled.GetStream().CopyToAsync(destination.GetStream(), stop.Token);
+    var inbound = destination.GetStream().CopyToAsync(pooled.GetStream(), stop.Token);
+    try
+    {
+        using var first = await firstRequest;
+        Check(first.StatusCode == HttpStatusCode.OK, "Failed to establish upstream connection");
+        listener.Stop();
+        using var reused = await http.GetAsync(url);
+        Check(reused.StatusCode == HttpStatusCode.OK, "A warm upstream connection should be reused");
+
+        // Frequent successful lookups keep the stream busy enough to rule out idle eviction.
+        var timer = Stopwatch.StartNew();
+        while (true)
+        {
+            await Task.Delay(250);
+            using var lookup = await http.GetAsync(url);
+            if (lookup.StatusCode == HttpStatusCode.BadGateway)
+            {
+                Check((await Json(lookup)).GetProperty("code").GetString() == "UPSTREAM_UNAVAILABLE",
+                    "Reconnecting to the withdrawn listener should report a connection failure");
+                break;
+            }
+            if (lookup.StatusCode != HttpStatusCode.OK)
+                throw new Exception($"Unexpected status on the established stream: {lookup.StatusCode}");
+            if (timer.Elapsed > TimeSpan.FromSeconds(15))
+                throw new Exception("API kept reusing the withdrawn upstream route beyond the connection lifetime");
+        }
+        await Health(api);
+    }
+    finally
+    {
+        stop.Cancel();
+        try { await Task.WhenAll(outbound, inbound); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+}
 try
 {
     using var backend = await App.Start("backend");
@@ -196,6 +244,7 @@ try
             record.TryGetProperty("service", out _) && record.TryGetProperty("durationMs", out _), "Log schema");
         Check(!line.Contains("/health/"), "Health requests flooded logs");
     }
+    await CheckUpstreamConnectionLifetime(backend);
     Console.WriteLine($"PASS: {checks} application contract assertions.");
 }
 catch (Exception ex)

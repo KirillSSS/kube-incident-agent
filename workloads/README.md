@@ -77,6 +77,15 @@ statuses map to 502 `UPSTREAM_ERROR`, invalid/incomplete/oversized payloads to
 No cache or fallback catalog exists in API. JSON payloads are bounded to 4096
 bytes, and required fields and semantic constraints are validated.
 
+The API shares one outbound HttpClient and reuses each TCP connection for up
+to 10 seconds. A Kubernetes Service selects a Backend endpoint when a connection
+opens. Removing the endpoint can leave an established connection to a healthy
+Pod usable. The age limit lets subsequent lookups observe routing changes even
+under continuous traffic, while requests already in flight keep their normal
+deadline. Ten seconds allows several lookups to share a connection and leaves
+time for two independent fault samples within the default 120-second verification
+window. Use the same workload build and connection policy across all compared runs.
+
 API requires `BACKEND_BASE_URL` as an absolute HTTP(S) origin (no userinfo,
 path beyond `/`, query, or fragment). `UPSTREAM_TIMEOUT_MS` defaults to 2000;
 allowed range 100–30000. Both use normal ASP.NET listening configuration.
