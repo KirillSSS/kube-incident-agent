@@ -116,11 +116,11 @@ def wait_replacement(deployment, old_uid, expected_image, timeout=180):
         time.sleep(min(0.25, remaining))
 
 
-def request(url, path, status=200, method='GET', request_id=None):
+def request(url, path, status=200, method='GET', request_id=None, timeout=5):
     req = urllib.request.Request(url + path, method=method,
                                  headers={'X-Request-ID': request_id} if request_id else {})
     try:
-        response = urllib.request.urlopen(req, timeout=10)
+        response = urllib.request.urlopen(req, timeout=timeout)
     except urllib.error.HTTPError as error:
         response = error
     with response:
@@ -276,5 +276,28 @@ def main():
     print(f'PASS: {mode} contracts, health, placement, security, endpoints and correlation; requestId={correlation}')
 
 
+def probe():
+    """One independent correlated readiness and business measurement for T03."""
+    correlation = uuid.uuid4().hex
+    with forward('api') as api:
+        request(api, '/health/ready')
+        req = urllib.request.Request(api + '/v1/items/item-1', headers={'X-Request-ID': correlation})
+        try:
+            response = urllib.request.urlopen(req, timeout=5)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            body = json.loads(response.read(4097))
+            assert response.headers['X-Request-ID'] == correlation
+            # Only expected fixture fields and recognized error codes enter private evidence.
+            fixture = {'itemId': 'item-1', 'displayName': 'Item One', 'priceCents': 1250, 'available': True}
+            print(json.dumps(dict(ready=200, status=response.status, requestId=correlation,
+                                  fixture=body == fixture, code=body.get('code') if body.get('code')
+                                  in ('UPSTREAM_UNAVAILABLE', 'UPSTREAM_TIMEOUT', 'UPSTREAM_ERROR') else None)))
+
+
 if __name__ == '__main__':
-    main()
+    if sys.argv[1:] == ['probe']:
+        probe()
+    else:
+        main()
