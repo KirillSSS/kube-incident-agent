@@ -1,0 +1,7 @@
+{
+  "command_timeout_seconds": 30,
+  "verify_timeout_seconds": 120,
+  "reset_timeout_seconds": 180,
+  "poll_interval_seconds": 2,
+  "log_tail_lines": 100
+}
