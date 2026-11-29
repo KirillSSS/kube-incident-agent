@@ -2,7 +2,31 @@
 
 ## Status
 
-**Live acceptance is blocked at preflight. The EndpointSlice correction has yet to be committed.**
+**T04 passed live acceptance on 30 November 2026. All four scenario verifiers and all four recovery checks passed.**
+
+## Complete live acceptance — 30 November 2026
+
+The working tree was clean at revision `ead7cbcceb01292fa8a3b52658b83b57206645ef`. Docker Desktop 4.99.0 and kind cluster `kube-incident-agent` were available. The preflight passed T01 and strict T02 and confirmed controller IDLE with no active run or recovery required.
+
+| Check | Observed result |
+| --- | --- |
+| Deployment | The runtime Docker config ID was `sha256:444599ffd4933af9c8def152d58953cbe97ffdc04f2a3728029aaa3e0a1fdfc1`. The unchanged manifests used the same tag, so the operator restarted the reader Deployment after loading the image. Pod `incident-agent-6dcdc94888-xzlkj` became Ready with zero restarts. The live isolation checker matched its runtime digest `sha256:f380ef6c98ebe2d8f080d662ec31ab0712036b0cc2999a8ae4dc343cb4020fbf` to the Docker config via CRI. |
+| Access and isolation | The actual scoped ServiceAccount credential passed the allowed-read checks. Secrets, unapproved ConfigMaps and ConfigMap listing, cross-namespace Pods, server-dry-run mutation, exec and port-forward returned authenticated 403s. Live mount, process privilege and private path checks passed. |
+| Authentication and reachability | Workload inventory passed in both modes. In-cluster Backend Service and direct Pod readiness probes returned HTTP 200. Both external probes timed out before the workload sent an HTTP response. This reproduces the documented host-network reachability limitation. External API authentication and evidence collection succeeded. |
+| Evidence contract | Two live Deployment reads retained the resource UID and produced distinct observation and execution IDs. Historical retrieval preserved provenance and recovered the retained detail row. Four journal entries matched the views and recorded two Kubernetes requests, two historical retrievals and zero HTTP probes. |
+
+The existing independent verifier ran once per fault. Separate capture and audit steps compared the reader EndpointSlice summaries and rows with the API captures across all four runs. Slice UIDs, slice resource versions, member counts, addresses and readiness agreed. All four controller records reported verified reset, validity, comparability and complete controller evidence. Each reset was followed by a separate T01 and strict T02 check and an IDLE status check before proceeding.
+
+| Scenario and controller run | Decisive reader evidence | Verified reset time (UTC, 29 November) |
+| --- | --- | --- |
+| S01 · `d0bb4dbe15a142d4a9d6927cf3427389` | Only the API Pod remained. Backend desired replicas were zero and actual replicas were omitted. The live API returned `endpoints: null` in a valid slice. The reader returned Success with its identity and zero endpoints. The API item probe returned 502 and local readiness returned 200. | 23:44:07 |
+| S02 · `a2cdaf0664bc4b02a623884afa4a834d` | The replacement Backend Pod was Running and NotReady with `/readiness-missing`. Its fresh kubelet readiness Event reported HTTP 404 and matched the Pod UID. The sole slice member was explicitly unready and the API item probe returned 502. | 23:46:36 |
+| S03 · `774026bc03c34aeb84d855e648e90dfe` | The mismatching Service selector and a valid slice with `endpoints: null` agreed with the reader's zero count. The direct Ready Backend Pod returned the 200 item fixture. A fresh Service probe returned `Unavailable` with a pre-response transport error. The API item probe returned 502. | 23:49:04 |
+| S04 · `0fc59e8c3a5641ae84e977660283b6f0` | The replacement API Pod was Ready and its literal upstream hostname matched the fresh DNS error in the verified current-container log. The log and API 502 shared a request ID. The Backend slice member was Ready and direct Backend returned the 200 item fixture. | 23:51:23 |
+
+The independent journal audit checked session and execution IDs, source and timestamps, and the original call linkage for historical retrieval. The fault sessions recorded 22 source observations, 48 Kubernetes requests, eight HTTP probes and one historical retrieval. The four separate baseline inventories recorded 20 Kubernetes requests. No new integration defect was observed in these runs.
+
+The final T01 and strict T02 check passed at 23:51:44 UTC on 29 November with render SHA-256 `4744a5e48db8951777702b3a5b344c421d6ea7406a37f3b69f738b1db9b704e5`. The reader, API and Backend Pods were Ready with zero restarts. The controller was IDLE, reachable, with no run ID and `recoveryRequired=false`. The private receipts, captures, journal exports and audit results are under `t04-acceptance.5QhY3eEu` in the controller state root. Earlier records remain separately available. This completes the T04 live acceptance gate for T05.1.
 
 ## Acceptance preflight — 30 November 2026
 
@@ -378,7 +402,7 @@ rmdir -- "$reader_dir"
 trap - EXIT
 ```
 
-## Scenario acceptance (opt-in, pending)
+## Scenario acceptance procedure (opt-in)
 
 After **explicit injection and recovery approval**, run each command from the root
 under exclusive lab ownership. The wrapper uses the existing controller to inject,
