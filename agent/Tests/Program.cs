@@ -7,6 +7,7 @@ using k8s;
 var temp = Directory.CreateTempSubdirectory();
 try
 {
+    await FailureDiagnostics(temp.FullName);
     await Contracts(temp.FullName);
     await Provider(temp.FullName);
     await ResourceContracts(temp.FullName);
@@ -20,6 +21,32 @@ finally { temp.Delete(true); }
 static void Check(bool condition, string message)
 {
     if (!condition) throw new Exception(message);
+}
+
+static async Task FailureDiagnostics(string dir)
+{
+    const string secret = "private-canary";
+    var denied = new HttpRequestException(HttpRequestError.SecureConnectionError, secret);
+    var refused = new HttpRequestException(secret, new System.Net.Sockets.SocketException(
+        (int)System.Net.Sockets.SocketError.ConnectionRefused));
+    foreach (var (error, reason) in new (Exception, string)[] {
+        (denied, "TLS"), (refused, "ConnectionRefused"), (new OperationCanceledException(secret), "timed out"),
+        (new InvalidDataException(secret), "Authenticated identity") })
+    {
+        var message = ReaderFailure.Describe("identity verification", error);
+        Check(message.Contains(reason) && !message.Contains(secret), "Unsafe or ambiguous identity diagnostic");
+    }
+    var file = Path.Combine(dir, secret);
+    File.WriteAllText(file, "");
+    var session = new EvidenceSession(file, new FakeSource());
+    try { await session.Execute([new Workloads()], default); }
+    catch (EvidencePersistenceException failure)
+    {
+        var message = ReaderFailure.Describe("evidence collection", failure);
+        Check(message.Contains("evidence volume") && !message.Contains(secret), "Unsafe persistence diagnostic");
+        return;
+    }
+    throw new Exception("Journal failure returned a successful view");
 }
 
 static async Task Reject(Func<Task> run, Status status)

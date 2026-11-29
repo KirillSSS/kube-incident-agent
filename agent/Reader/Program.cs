@@ -3,22 +3,27 @@ using System.Text.Json;
 using IncidentAgent;
 using k8s;
 
+var stage = "configuration";
 try
 {
     bool cli = args is ["collect"] or ["collect", "--reader-config", _];
     if (!cli && args.Length != 0) return 2;
     var config = args.Length == 3 ? Authentication.External(args[2]) : KubernetesClientConfiguration.InClusterConfig();
     config.HttpClientTimeout = TimeSpan.FromSeconds(8);
+    stage = "Kubernetes client setup";
     using var client = new Kubernetes(config, new ResponseLimit());
+    stage = "identity verification";
     await Authentication.Verify(client, CancellationToken.None);
 
     if (!cli)
     {
+        stage = "readiness server";
         var app = WebApplication.CreateSlimBuilder().Build();
         app.MapGet("/health/ready", () => Results.Ok());
         await app.RunAsync();
         return 0;
     }
+    stage = "evidence collection";
     using var probes = KubernetesEvidence.CreateProbeClient();
     var session = new EvidenceSession("/evidence", new KubernetesEvidence(client, probes));
     var line = new StringBuilder();
@@ -46,8 +51,8 @@ try
     }
     return line.Length == 0 ? 0 : 2;
 }
-catch (Exception)
+catch (Exception ex)
 {
-    Console.Error.WriteLine("Reader initialization, transport or evidence persistence failed.");
+    Console.Error.WriteLine(ReaderFailure.Describe(stage, ex));
     return 1;
 }

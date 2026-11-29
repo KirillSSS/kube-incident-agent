@@ -29,15 +29,22 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
     private void Append(object record)
     {
         var data = JsonSerializer.SerializeToUtf8Bytes(record, Catalogue.Json);
-        if (bytes + data.Length + 1 > 8 * 1024 * 1024)
-            throw new IOException("Session storage exhausted");
-        Directory.CreateDirectory(directory);
-        using var stream = new FileStream(Path.Combine(directory, $"{Id}.jsonl"), FileMode.Append,
-            FileAccess.Write, FileShare.Read);
-        stream.Write(data);
-        stream.WriteByte(10);
-        stream.Flush(true);
-        bytes += data.Length + 1;
+        try
+        {
+            if (bytes + data.Length + 1 > 8 * 1024 * 1024)
+                throw new IOException("Session storage exhausted");
+            Directory.CreateDirectory(directory);
+            using var stream = new FileStream(Path.Combine(directory, $"{Id}.jsonl"), FileMode.Append,
+                FileAccess.Write, FileShare.Read);
+            stream.Write(data);
+            stream.WriteByte(10);
+            stream.Flush(true);
+            bytes += data.Length + 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new EvidencePersistenceException(ex);
+        }
     }
 
     private static (Tool Query, string? Cursor) Page(Tool tool) => tool switch

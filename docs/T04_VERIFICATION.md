@@ -2,22 +2,80 @@
 
 ## Status
 
-**The two remaining follow-up findings are ready for final targeted review. Live acceptance remains blocked by T02.**
-Docker Desktop 4.99.0 / Engine 29.9.3 was reachable from Ubuntu 22.04 WSL2
-(linux/amd64). `kind get clusters` found the existing `kube-incident-agent`.
-T01 passed with three Ready nodes, Kubernetes v1.36.4 and kubectl v1.36.1.
-The controller reported IDLE, target reachable, no active run and no recovery required.
+**External reader diagnostics passed after the launcher correction. Formal T04 acceptance remains open.**
 
-`bash scripts/workloads.sh verify base` exited 1 at the zero-restart assertion.
-Both workload Pods were 1/1 Ready with restartCount 2. `scripts/experiment check --json`
-therefore exited 3. Separate read-only T02 image checks matched both running images to
-the accepted build `c22e6e9c6ca8f8c2bd2e1c0145f1008352c9795150c71d991387d87c4768d4f1`.
-Each Service had its expected EndpointSlice address on port 8080. Operator port-forward
-GETs returned both readiness responses and the expected API/Backend item-1 fixtures.
-The workload verifiers and historical controller records were preserved. Restoration
-of the zero-restart baseline needs a separate operator decision before deployment.
-The cluster had no `agent-system` namespace. No manifests, image loads or injections
-were performed during this review preparation.
+The original 29 November live run tested clean committed revision
+`070bada825816380c1e2e0089b131d2be1bd61d6`. Docker Desktop Engine 29.9.3 and
+the dedicated kind cluster were reachable. All three Kubernetes v1.36.4 nodes
+were Ready. The deployed reader Docker config ID was
+`sha256:2c5502fc4d1ab8c2fd0a8fb8883ea00e2ee38e2be8e961969d7c8a008252d9f3`.
+The Experiment Controller reported IDLE, no run ID and no recovery required.
+
+| Acceptance check | Live result |
+| --- | --- |
+| T02 restoration | The PVC query succeeded with an empty result. The reviewed guards confirmed both old Pod identities, ownership, stateless profile and accepted workload images. Only those Pods were replaced, Backend first. Replacements `backend-5c89d6dcb7-86lzp` and `api-5f67c7bf8-5csxk` were Ready with zero restarts. T01, strict T02 and the controller baseline check passed. |
+| Workload identity | Source build `c22e6e9c6ca8f8c2bd2e1c0145f1008352c9795150c71d991387d87c4768d4f1`. API Docker config `sha256:d665b17ab636b4f0ab464205f2c88c26528e8cce4d428f3f3642117e740d002f` and Backend Docker config `sha256:b7e38e37d6c7b3e2d50dad43891dbdad1bd6f50f43445c5da53fca4b15ddd361` matched the runtime identity checks. |
+| Agent deployment and isolation | Deployment Ready. Pod `incident-agent-5b8b4bd884-kqp2c` reported runtime digest `sha256:47f43d143e98d531444f4aa6808b455bb3a405dc55f23f02509d2d9643d5751a`, verified against the reviewed Docker config by CRI. The isolation checker passed the reader identity, admitted mounts and privileges, and absence of private controller, repository and administrative credential paths. |
+| Scoped reader RBAC | Actual short-lived reader token passed identity and allowed read checks for Pods, Services, Events, Deployments, ReplicaSets, EndpointSlices, approved ConfigMap and workload logs. Authenticated 403 checks passed for Secret reads, unapproved ConfigMaps, cross-namespace Pods, server-dry-run mutation, exec and port-forward. |
+| In-cluster reader | Deployment inventory succeeded with the projected reader identity. Backend Service and direct Backend Pod readiness probes each returned HTTP 200 with the expected body. |
+| External reader | The external container exited with code 1 and the generic message `Reader initialization, transport or evidence persistence failed.` It emitted zero JSON bytes, so the smoke validator failed to decode input. This stopped the original acceptance run. The follow-up below diagnoses this failure. |
+| Evidence contract and S01–S04 | The stop-on-first-failure rule left the dedicated live provenance, completeness, freshness and accounting check pending. S01, S02, S03 and S04 were each unrun. No incident recovery was needed. |
+
+Final `scripts/experiment check --json` passed T01 and strict T02 at 20:31:39 UTC
+with baseline render SHA-256
+`4744a5e48db8951777702b3a5b344c421d6ea7406a37f3b69f738b1db9b704e5`.
+The reader remained Ready with zero restarts. The controller reported IDLE,
+reachable and `recoveryRequired=false`. Private receipts were retained under
+`t04-review.TJujvbgG` in the existing local controller state root. Hosted GitHub
+Actions remains unverified. T04 acceptance and T05.1 readiness remain pending.
+
+## External reader failure investigation
+
+The operator's scoped `kubectl auth whoami` identified the expected reader.
+Inside the original restricted container UID 1000 could read the mode-0600
+credential and write to the evidence tmpfs. Running the original image with
+empty stdin reproduced exit 1 before collection or journal access. OpenSSL
+verified the same API certificate, CA and IP over TLS 1.3. A temporary diagnostic
+build recorded exception types and method names without exception text.
+The .NET HTTP client failed in TCP connect with `ConnectionRefused` during
+SelfSubjectReview. The endpoint was loopback and .NET bypassed the proxy.
+Explicitly excluding loopback from proxying reproduced the refusal.
+
+On Docker Desktop 4.99.0 with the WSL2 backend, an AF_INET socket reached
+127.0.0.1:38301. A dual-mode AF_INET6 socket targeting the IPv4-mapped form
+of that address received a refusal. Enabling the .NET IPv4-only setting in
+the same container made the identity check succeed with the same credential.
+This establishes an address-family-dependent failure of the host-network
+loopback path in this lab. The earlier successful TCP check exercised IPv4.
+The measurements do not identify a specific internal Docker forwarding bug.
+
+The external launcher sets `DOTNET_SYSTEM_NET_DISABLEIPV6=1` for its child
+container. The external profile pins its API to IPv4 loopback and its permitted
+probe addresses to IPv4 lab ranges. A global image setting would also affect
+in-cluster execution. A custom socket connector would add transport code to
+the SDK path. The launcher retains the SDK's certificate and identity checks
+and introduces no alternate endpoint, route or credential.
+[.NET networking configuration](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/networking)
+
+Startup errors now identify the failing stage. Transport, certificate validation,
+HTTP rejection, unexpected identity and journal-write errors have separate
+sanitized diagnostics on stderr. A failed journal append terminates collection
+before a view can be emitted. The external launcher regression checks its
+networking and isolation arguments, stdin/stdout behavior and exit propagation.
+
+The corrected external smoke authenticated, listed the two workloads and
+returned structured observations for both probes. The Backend Service and Pod
+each timed out before response headers from the external container. Both returned
+HTTP 200 in a separate smoke through the existing deployed reader. The external
+inventory view matched its flushed journal entry, including evidence and session
+IDs, rows, execution and one Kubernetes request. Omitting the writable evidence
+volume produced exit 1 with no view. A forbidden host, an unrelated CA and a
+dummy bearer token produced configuration, TLS and HTTP 401 diagnostics
+respectively. Diagnostic receipts are in `t04-external.7K8pd9Tv`, separate from
+the original failed run. No agent redeployment or incident injection took place.
+The deployed reader still uses the original image. Targeted review, acceptance
+of the corrected image and the remaining live evidence and scenario checks are
+pending. Hosted GitHub Actions was not dispatched.
 
 ## Reader contract
 
@@ -109,19 +167,19 @@ The table below identifies the revised images for acceptance.
 | M3 | A historical view retains the original call ID, source, evidence/view IDs and observation times. Each successful retrieval appends a separate journal record referencing the original call and view. Aggregate one tool execution per journal `execution.callId` and sum that record’s `operations` once. A live probe plus one historical read produced two executions, one Kubernetes request, one HTTP probe and one evidence retrieval. Rejected inputs have a separate rejection record. |
 
 Release publish passed. The .NET contracts passed on the Ubuntu SDK and in the pinned non-root
-test container with network disabled and a read-only root. All **70 Python tests**
-passed, including the independent scenario counterexamples. The existing workload
-container passed **230 assertions**. Base, storage and reader Kustomize rendering,
+test container with network disabled and a read-only root. All **71 Python tests**
+passed, including the independent scenario counterexamples. The prior acceptance preparation recorded **230 workload assertions**.
+This transport follow-up used the existing workload build. Base, storage and reader Kustomize rendering,
 placeholder and ConfigMap checks, Python compilation, Bash syntax and whitespace
 checks passed locally. Hosted GitHub Actions remains unverified.
 
 | linux/amd64 image | Docker config ID from two clean builds |
 | --- | --- |
-| kube-incident-reader:t04 | `sha256:2c5502fc4d1ab8c2fd0a8fb8883ea00e2ee38e2be8e961969d7c8a008252d9f3` |
-| kube-incident-reader-tests:t04 | `sha256:1509045bd8a63e73f81f704c5beda9bc568695195acc1cca89cc7d11139756e2` |
+| kube-incident-reader:t04 | `sha256:152b835f30381cce462cdd0619b475799a6eb0e35f39a34dfd245b5d5ecd4962` |
+| kube-incident-reader-tests:t04 | `sha256:20fefa1aabf39ca9184b403d16d10fcd11f668905b9691b1744782075476bcb3` |
 
 Both images run as 1654:1654. The inspected runtime contained the published
-reader with DLL SHA-256 `bf627a73a4596ec11f42c8fdfdab2395e3a343df0b9ffcb3711628c49a039000`.
+reader with DLL SHA-256 `719f481f100f46f70b88fca5e5758bd7ccaeb1843242aaf49491e458fc507143`.
 The checks for absence of /src and /tests passed. To repeat the identity check, add `--no-cache`
 to each reader build above, build both twice and inspect after each pair with
 `docker image inspect --format '{{.Id}}' kube-incident-reader:t04 kube-incident-reader-tests:t04`.
@@ -203,7 +261,7 @@ bash scripts/workloads.sh verify base
 scripts/experiment check --json
 ```
 
-## Deployment and permissions (pending live acceptance)
+## Deployment and permissions procedure
 
 Reserve the dedicated lab exclusively. Run the following in Bash **after deployment
 approval**, with Docker, kind and kubectl available, and accepted T03 workloads already
@@ -216,7 +274,7 @@ scripts/experiment status --json | python3 -c 'import json,sys; s=json.load(sys.
 bash scripts/cluster.sh check
 bash scripts/workloads.sh verify base
 scripts/experiment check
-expected=sha256:2c5502fc4d1ab8c2fd0a8fb8883ea00e2ee38e2be8e961969d7c8a008252d9f3
+expected=sha256:152b835f30381cce462cdd0619b475799a6eb0e35f39a34dfd245b5d5ecd4962
 test "$(docker image inspect --format '{{.Id}}' kube-incident-reader:t04)" = "$expected"
 kind load docker-image --name kube-incident-agent kube-incident-reader:t04
 "${k[@]}" apply -k infra/agent
@@ -251,22 +309,16 @@ mounts, identity and filesystem. It checks the Pod's observed imageID against
 the node's CRI digests and the reviewed Docker config ID. Record actual results and the deployed image ID
 before accepting these boundaries.
 
-For an external smoke test on a Linux Docker host with access to the dedicated
-loopback API, mount only the short-lived reader file into the built image. The
-container runs as the file owner's non-root UID. External Service and Pod network
-reachability must be measured separately. Docker Desktop host networking may need
-explicit platform support. A credential-free TCP check from the runtime image reached
-the dedicated host endpoint 127.0.0.1:38301 in this environment. TLS authentication
-and both workload probe paths remain pending. Keep comparative trials in-cluster.
-Continue in the same Bash shell:
+Run the external smoke on the Ubuntu/WSL host with the reviewed reader image.
+The dedicated loopback API must be reachable from a host-network Docker
+container. The launcher requests IPv4 sockets for this process, runs as the
+non-root host user and mounts only the scoped credential and bounded evidence
+tmpfs. Continue in the same Bash shell. Save stdout and validate it after the
+reader exits successfully, so a startup failure keeps its own diagnostic.
 
 ```bash
-printf '%s\n' "$smoke" |
-  docker run --rm -i --network host --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --user "$(id -u):$(id -g)" --tmpfs "/evidence:rw,nosuid,noexec,size=9m,uid=$(id -u)" \
-    --mount "type=bind,src=$reader_dir/kubeconfig,dst=/reader.json,readonly" \
-    kube-incident-reader:t04 collect --reader-config /reader.json |
-  tee "$receipts/external.json" | python3 tests/check_reader_smoke.py --external
+printf '%s\n' "$smoke" | bash scripts/external-reader.sh "$reader_dir/kubeconfig" > "$receipts/external.json"
+python3 tests/check_reader_smoke.py --external < "$receipts/external.json"
 rm -- "$reader_dir/kubeconfig"
 rmdir -- "$reader_dir"
 trap - EXIT
