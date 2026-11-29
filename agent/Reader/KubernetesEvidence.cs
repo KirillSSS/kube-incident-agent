@@ -21,6 +21,8 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
 
     private static EvidenceFailure Incomplete() => new(Status.Partial, "Required Kubernetes response fields missing");
 
+    private static EvidenceFailure Missing(string path) => new(Status.Partial, $"Missing required Kubernetes field: {path}");
+
     private static Collection WithContainers(object overview, IEnumerable<V1Container> containers, string? version)
     {
         var projected = containers.Select(Projection.Container).ToArray();
@@ -85,12 +87,20 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             case Endpoints e:
                 var slices = await client.DiscoveryV1.ListNamespacedEndpointSliceAsync(Ns,
                     labelSelector: $"kubernetes.io/service-name={e.Name}", limit: Limit, continueParameter: continuation, cancellationToken: token);
-                if (slices?.Metadata == null || slices.Items == null || slices.Items.Any(s => s?.Metadata == null || s.Endpoints == null)) throw Incomplete();
+                if (string.IsNullOrEmpty(slices?.Metadata?.ResourceVersion)) throw Missing("EndpointSliceList.metadata.resourceVersion");
+                if (slices.Items == null) throw Missing("EndpointSliceList.items");
                 var rows = new List<object>();
                 foreach (var slice in slices.Items)
                 {
-                    rows.Add(new { identity = Projection.Identity(slice.Metadata), endpointCount = slice.Endpoints.Count });
-                    rows.AddRange(slice.Endpoints.Select(ep => new { sliceUid = slice.Metadata.Uid, ep.Conditions,
+                    if (string.IsNullOrEmpty(slice?.Metadata?.Name)) throw Missing("EndpointSlice.metadata.name");
+                    if (string.IsNullOrEmpty(slice.Metadata.Uid)) throw Missing("EndpointSlice.metadata.uid");
+                    if (string.IsNullOrEmpty(slice.AddressType)) throw Missing("EndpointSlice.addressType");
+                    // discovery/v1 allows a controller placeholder with a nil endpoints slice.
+                    var endpoints = slice.Endpoints ?? [];
+                    if (endpoints.Any(ep => ep?.Addresses is not { Count: > 0 }))
+                        throw Missing("EndpointSlice.endpoints[].addresses");
+                    rows.Add(new { identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count });
+                    rows.AddRange(endpoints.Select(ep => new { sliceUid = slice.Metadata.Uid, ep.Conditions,
                         addresses = ep.Addresses.Where(a => IPAddress.TryParse(a, out _)),
                         target = ep.TargetRef == null ? null : new { ep.TargetRef.Kind, ep.TargetRef.Name, ep.TargetRef.Uid } }));
                 }

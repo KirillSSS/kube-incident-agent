@@ -181,7 +181,7 @@ internal static class ReviewContracts
         Expect(service.Status == "Partial" && service.Rows.Single().GetProperty("excludedSelectorCount").GetInt32() == 1 &&
             selector.Rows.Single().GetProperty("selectorValue").GetString() == "database", "Safe selector detail");
         api.Body = """
-            {"metadata":{"resourceVersion":"10","continue":"opaque-value"},"items":[{"metadata":{"uid":"slice"},"addressType":"IPv4",
+            {"metadata":{"resourceVersion":"10","continue":"opaque-value"},"items":[{"metadata":{"uid":"slice","name":"backend-page"},"addressType":"IPv4",
             "endpoints":[{"addresses":["10.244.1.7"],"conditions":{},"targetRef":{"name":"backend-ab-cd","kind":"Pod","uid":"pod"}}]}]}
             """;
         var page = await Read(new Endpoints("backend"));
@@ -193,6 +193,8 @@ internal static class ReviewContracts
             api.Last!.Contains("continue=opaque-value") && Uri.UnescapeDataString(api.Last).Contains("kubernetes.io/service-name=backend"),
             "EndpointSlice continuation lost or changed scope");
 
+        await EndpointSliceContracts(api, session);
+
         foreach (bool declared in new[] { true, false })
         {
             byte[] bytes = new byte[2 * 1024 * 1024 + 1];
@@ -203,6 +205,45 @@ internal static class ReviewContracts
                 limited.Operations.KubernetesRequests == 1, "Production Kubernetes response limit");
         }
         Expect(!File.ReadAllText(Path.Combine(directory, session.Id + ".jsonl")).Contains("CANARY"), "Restricted data in journal");
+    }
+
+    private static async Task EndpointSliceContracts(StubHandler api, EvidenceSession session)
+    {
+        // Reduced Kubernetes v1.36.4 response from the zero-backend diagnostic run.
+        const string placeholder = """
+            {"kind":"EndpointSliceList","apiVersion":"discovery.k8s.io/v1","metadata":{"resourceVersion":"20"},
+             "items":[{"metadata":{"name":"backend-placeholder","namespace":"incident-lab","uid":"slice-uid","resourceVersion":"19",
+             "labels":{"kubernetes.io/service-name":"backend","endpointslice.kubernetes.io/managed-by":"endpointslice-controller.k8s.io"}},
+             "addressType":"IPv4","endpoints":null,"ports":null}]}
+            """;
+        async Task<EvidenceView> Read(string body)
+        {
+            api.Body = body;
+            return (await session.Execute([new Endpoints("backend")], default)).Single();
+        }
+        foreach (string endpoints in new[] { "\"endpoints\":null,", "\"endpoints\":[],", "" })
+        {
+            var view = await Read(placeholder.Replace("\"endpoints\":null,", endpoints));
+            var summary = view.Rows.Single();
+            Expect(view.Status == "Success" && view.Cursor == null && view.Limitation == null &&
+                view.ResourceVersion == "20" && summary.GetProperty("endpointCount").GetInt32() == 0 &&
+                summary.GetProperty("identity").GetProperty("uid").GetString() == "slice-uid" &&
+                view.Operations.KubernetesRequests == 1, "Complete empty EndpointSlice observation");
+        }
+        foreach (var (body, path) in new[]
+        {
+            ("""{"items":[]}""", "EndpointSliceList.metadata.resourceVersion"),
+            ("""{"metadata":{"resourceVersion":"20"}}""", "EndpointSliceList.items"),
+            ("""{"metadata":{"resourceVersion":"20"},"items":[null]}""", "EndpointSlice.metadata.name"),
+            (placeholder.Replace("slice-uid", ""), "EndpointSlice.metadata.uid"),
+            (placeholder.Replace("\"addressType\":\"IPv4\",", ""), "EndpointSlice.addressType"),
+            (placeholder.Replace("\"endpoints\":null", "\"endpoints\":[{}]"), "EndpointSlice.endpoints[].addresses")
+        })
+        {
+            var view = await Read(body);
+            Expect(view.Status == "Partial" && view.Rows.Count == 0 && view.Limitation?.EndsWith(path) == true,
+                $"Incomplete EndpointSlice response: {path}");
+        }
     }
 
     private sealed class FailingStream(Func<Exception> fail) : MemoryStream

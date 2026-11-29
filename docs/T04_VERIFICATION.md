@@ -1,8 +1,55 @@
-# T04 verification — 29 November 2026
+# T04 verification — 30 November 2026
 
 ## Status
 
-**External reader diagnostics passed after the launcher correction. Formal T04 acceptance remains open.**
+**Live acceptance is blocked at preflight. The EndpointSlice correction has yet to be committed.**
+
+## Acceptance preflight — 30 November 2026
+
+`HEAD` was `3694b5424257acac086d23593dc58721b4859a01`. The working tree had unstaged changes in `agent/Reader/KubernetesEvidence.cs`, `agent/Tests/ReviewContracts.cs` and this document. The correction and its regression test were outside the committed revision. The live acceptance precondition requires a committed correction and a clean working tree.
+
+Docker Desktop 4.99.0 (Engine 29.9.3) and kind cluster `kube-incident-agent` were available. The candidate runtime image matched Docker config `sha256:444599ffd4933af9c8def152d58953cbe97ffdc04f2a3728029aaa3e0a1fdfc1`. The existing reader Pod `incident-agent-5d7f899c59-tkmdx` was Ready with zero restarts and runtime digest `sha256:4038343158731615acc043387097a49ef735db2f3db1fdbcd3453a418631d37e` from the previous deployment. `scripts/experiment check --json` passed T01 and strict T02 at 23:38:49 UTC on 29 November (00:38:49 local time on 30 November). The controller was IDLE, the target was reachable, and recovery was clear.
+
+The preflight ended before deployment. Authentication, RBAC, isolation and evidence-contract results from the earlier deployment remain historical evidence. S01–S04 and per-scenario recovery checks are pending for the candidate. This attempt produced no new scenario defect observations. T05.1 readiness remains pending.
+
+## EndpointSlice investigation and verification
+
+The original S01 journal recorded one successful API exchange followed by the reader's incomplete-response guard. It retained no raw body. An exact-version list using the contemporaneous Pod inventory version (393417) returned Expired. In authorized diagnostic run `9628b51b64ed4788b28d1b7bdfdb231a`, the operator captured the Backend EndpointSlice list before injection and during the established fault, and repeated the deployed reader call during the fault. The controller verified reset and comparability. Strict T01/T02 passed afterward and the controller returned to IDLE. The private captures and recovery receipts are in `t04-endpointslice.kiRKzUph` under the controller state root.
+
+The healthy slice had one addressed, ready endpoint. The fault list at resource version 397908 contained one controller-managed IPv4 slice with the same UID and explicit JSON null for `endpoints` and `ports`. The deployed reader reproduced Partial. Offline replay of the captured bytes through KubernetesClient 21.0.41 confirmed that the list metadata, items and slice metadata survived deserialization. Only `slice.Endpoints == null` triggered the old guard. The API server's discovery/v1 OpenAPI schema requires list `items`, slice `addressType` and endpoint `addresses`. Slice `endpoints` is optional. The Kubernetes reconciler maintains a placeholder when it has zero endpoints to publish. [API types for Kubernetes 1.36.4](https://github.com/kubernetes/api/blob/v0.36.4/discovery/v1/types.go) · [EndpointSlice reconciler](https://github.com/kubernetes/endpointslice/blob/v0.36.4/reconciler.go)
+
+The reader now emits a slice summary with its identity and zero members for a null, omitted or empty optional endpoint array. A complete empty list of slices still yields zero rows. Field-specific Partial diagnostics cover missing list version, items, slice identity, address type and endpoint addresses. Existing pagination and readiness rules apply. Normalizing every null collection would also hide a missing required list. Accepting Partial in the verifier would allow a failed collection to satisfy the zero-endpoint predicate.
+
+The same projection serves all four scenarios. S03 can also leave a Service with no matching Pods. A populated slice, including an explicitly unready endpoint, keeps its endpoint rows and conditions. Separate live empty-list queries for Pods, Deployments, Events and EndpointSlices each returned a versioned list with `items: []`. Their list completeness guards still apply.
+
+Replay through the corrected provider produced Success for both captures, one endpoint on the healthy slice and zero on the fault slice, preserving the UID and observed versions. The Release .NET contracts passed on Ubuntu and in the network-disabled, read-only test container. All 71 Python regressions passed. The local candidate runtime Docker config is `sha256:444599ffd4933af9c8def152d58953cbe97ffdc04f2a3728029aaa3e0a1fdfc1` and the test config is `sha256:dc394361be9c4ed787478cf29fb52bf0970f0688ed0a7c80adcba8edb42401a0`. The cluster still runs the reader from the previous acceptance attempt. The next authorized acceptance starts with the candidate image check and S01. Remote CI is unverified.
+
+## Resumed live acceptance
+
+The run started from clean committed revision
+`3694b5424257acac086d23593dc58721b4859a01` on Docker Desktop 4.99.0
+(Engine 29.9.3) and kind Kubernetes v1.36.4. T01 and strict T02 passed
+at 22:34:14 UTC. The Experiment Controller was IDLE, with no active run
+or recovery required. The workload source build matched
+`c22e6e9c6ca8f8c2bd2e1c0145f1008352c9795150c71d991387d87c4768d4f1`.
+The baseline was already healthy after the earlier authorized restoration.
+
+| Acceptance check | Observed result |
+| --- | --- |
+| Runtime image and isolation | The checked Docker config ID was `sha256:152b835f30381cce462cdd0619b475799a6eb0e35f39a34dfd245b5d5ecd4962`. Applying the same-tag manifests left the template unchanged, so the operator restarted only the reader Deployment. Pod `incident-agent-5d7f899c59-tkmdx` became Ready with zero restarts. CRI verified its runtime digest `sha256:4038343158731615acc043387097a49ef735db2f3db1fdbcd3453a418631d37e` against the Docker config. The admitted mounts, process privileges and absence of private controller, repository and administrative credential paths passed the isolation checker. |
+| Effective RBAC | The short-lived token identified `system:serviceaccount:agent-system:incident-agent-reader`. Allowed reads passed for Pods, Services, Events, Deployments, ReplicaSets, EndpointSlices, approved ConfigMap and workload logs. Secrets, ConfigMap list and unapproved ConfigMap get, cross-namespace Pods, server-dry-run mutation, exec and port-forward returned authenticated 403s. The temporary kubeconfig was removed after the checks. |
+| In-cluster and external modes | Both modes authenticated as the reader and completed the workload inventory. In-cluster Backend Service and direct Pod readiness each returned HTTP 200 with the expected body. The external container exited 0 and returned a fresh observation for each path with `Timeout`, null HTTP status, `failurePhase=beforeResponse` and `failureKind=interrupted`. These are external workload reachability results. |
+| Evidence contract | Two live Backend Deployment reads returned the same resource UID with distinct call and evidence IDs and ordered timestamps. The initial view returned one of two retained rows and a detail offset. History preserved the original source, identity, resource version and collection times. Detail recovered the remaining row without another API call. Four journal execution entries matched the returned execution metadata and counted two Kubernetes requests, two historical retrievals and zero HTTP probes. Each separate smoke batch counted five Kubernetes requests and two HTTP probes. |
+| S01 | Manual controller run `0a6c30d4b8074b2da8ed1a1fa1274793` established the fault. The reader returned a verified inventory containing only the API Pod and an API item probe with HTTP 502. Its `get_service_endpoints` observation returned `Partial`, `Required Kubernetes response fields missing`, zero rows and no cursor after one Kubernetes request. The independent reader verifier rejected that observation and stopped before the Deployment replica and local API readiness checks. The controller independently observed zero Backend endpoints in its fault snapshot. The reader's journal identifies the incomplete-response guard, but does not identify which response field triggered it. |
+| S01 recovery | The wrapper reset the same run. The finalized controller record reported `reset=verified`, `valid=true` and `comparable=true` for its manual fault and recovery checks. The recovery snapshot showed one Backend endpoint. The post-reset T01 and strict T02 check passed at 22:45:43 UTC with render SHA-256 `4744a5e48db8951777702b3a5b344c421d6ea7406a37f3b69f738b1db9b704e5`. The controller returned to IDLE with no run ID and `recoveryRequired=false`. API Pod `api-5f67c7bf8-5csxk`, replacement Backend Pod `backend-5c89d6dcb7-s6m7k` and the corrected reader were Ready with zero restarts. The workload runtime images matched the pre-injection images. |
+| S02–S04 | Skipped after the S01 acceptance failure. |
+
+Private receipts and the exported S01 reader journals are retained under
+`t04-final.9GNViKvc` in the local controller state root. The controller run
+record and earlier acceptance and transport-diagnostic receipts are retained
+separately. Hosted GitHub Actions was not checked during this run.
+
+## Original live acceptance
 
 The original 29 November live run tested clean committed revision
 `070bada825816380c1e2e0089b131d2be1bd61d6`. Docker Desktop Engine 29.9.3 and
@@ -27,7 +74,7 @@ with baseline render SHA-256
 The reader remained Ready with zero restarts. The controller reported IDLE,
 reachable and `recoveryRequired=false`. Private receipts were retained under
 `t04-review.TJujvbgG` in the existing local controller state root. Hosted GitHub
-Actions remains unverified. T04 acceptance and T05.1 readiness remain pending.
+Actions was unverified at that point.
 
 ## External reader failure investigation
 
@@ -73,9 +120,9 @@ volume produced exit 1 with no view. A forbidden host, an unrelated CA and a
 dummy bearer token produced configuration, TLS and HTTP 401 diagnostics
 respectively. Diagnostic receipts are in `t04-external.7K8pd9Tv`, separate from
 the original failed run. No agent redeployment or incident injection took place.
-The deployed reader still uses the original image. Targeted review, acceptance
-of the corrected image and the remaining live evidence and scenario checks are
-pending. Hosted GitHub Actions was not dispatched.
+The original reader was still deployed during those diagnostics. See the resumed
+live acceptance above for the corrected deployment and scenario results. Hosted
+GitHub Actions was not dispatched during the investigation.
 
 ## Reader contract
 
@@ -153,7 +200,7 @@ Pod UID mismatch, configuration, Events, sanitized correlated logs and probe tar
 The 27 November pre-review pass recorded 61 Python tests, both reader builds and
 230 workload assertions. It also checked the build context, normalized publish
 timestamps, the external smoke stream and the rendered ConfigMap allowlist.
-The table below identifies the revised images for acceptance.
+The table below records the images from the external transport correction.
 
 ## Independent review corrections
 
@@ -265,19 +312,26 @@ scripts/experiment check --json
 
 Reserve the dedicated lab exclusively. Run the following in Bash **after deployment
 approval**, with Docker, kind and kubectl available, and accepted T03 workloads already
-healthy. Stop on any failed guard. Run once for the new Deployment.
+healthy. Stop on any failed guard. For an updated local image using the same tag,
+restart the reader Deployment if applying the manifests leaves its generation
+unchanged. The isolation checker then verifies the running image via CRI.
 
 ```bash
 set -euo pipefail
 k=(kubectl --kubeconfig "$HOME/.local/state/kube-incident-agent/kubeconfig" --context kind-kube-incident-agent --request-timeout=30s)
-scripts/experiment status --json | python3 -c 'import json,sys; s=json.load(sys.stdin); sys.exit(s["state"]!="IDLE" or s["data"]["target"]!="reachable")'
+scripts/experiment status --json | python3 -c 'import json,sys; s=json.load(sys.stdin); sys.exit(s["state"]!="IDLE" or s["data"]["target"]!="reachable" or s["data"]["recoveryRequired"])'
 bash scripts/cluster.sh check
 bash scripts/workloads.sh verify base
 scripts/experiment check
-expected=sha256:152b835f30381cce462cdd0619b475799a6eb0e35f39a34dfd245b5d5ecd4962
+expected=sha256:444599ffd4933af9c8def152d58953cbe97ffdc04f2a3728029aaa3e0a1fdfc1
 test "$(docker image inspect --format '{{.Id}}' kube-incident-reader:t04)" = "$expected"
+previous_generation=$("${k[@]}" -n agent-system get deployment/incident-agent --ignore-not-found -o jsonpath='{.metadata.generation}')
 kind load docker-image --name kube-incident-agent kube-incident-reader:t04
 "${k[@]}" apply -k infra/agent
+generation=$("${k[@]}" -n agent-system get deployment/incident-agent -o jsonpath='{.metadata.generation}')
+if [[ -n $previous_generation && $previous_generation == "$generation" ]]; then
+  "${k[@]}" -n agent-system rollout restart deployment/incident-agent
+fi
 "${k[@]}" -n agent-system rollout status deployment/incident-agent --timeout=120s
 "${k[@]}" -n agent-system get pods -l app=incident-agent -o custom-columns=NAME:.metadata.name,IMAGE:.status.containerStatuses[0].imageID
 umask 077
