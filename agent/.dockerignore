@@ -1,0 +1,8 @@
+**
+!Directory.Build.props
+!Reader/*.cs
+!Reader/Reader.csproj
+!Reader/packages.lock.json
+!Tests/*.cs
+!Tests/Tests.csproj
+!Tests/packages.lock.json

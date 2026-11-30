@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: incident-agent, namespace: agent-system}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: incident-agent}}
+  template:
+    metadata: {labels: {app: incident-agent}}
+    spec:
+      serviceAccountName: incident-agent-reader
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: reader
+          image: kube-incident-reader:t04
+          imagePullPolicy: Never
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 8080}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts: [{name: evidence, mountPath: /evidence}]
+      volumes: [{name: evidence, emptyDir: {sizeLimit: 64Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: incident-agent, namespace: agent-system}
+spec:
+  selector: {app: incident-agent}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
