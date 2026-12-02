@@ -38,7 +38,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         async Task<Result> Investigate()
         {
             evidence.Append(new { type = "start", incident, sessionId = evidence.Id, model = provider.Model,
-                protocolVersion = 1, promptVersion = 1, modelEffort = "medium", inputLimit,
+                protocolVersion = 1, promptVersion = Decision.PromptVersion, modelEffort = "medium", inputLimit,
                 maxCompletion = Completion, maxInput = Input, maxOutput = Output, maxIterations = Iterations, maxAttempts = Attempts,
                 maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds, started = DateTimeOffset.UtcNow });
             for (int iteration = 1; iteration <= Iterations; iteration++)
@@ -119,10 +119,13 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     catch (Exception ex) when (evidence.StartedTools == startedBefore && ex is (JsonException or EvidenceFailure or NotSupportedException))
                     {
                         rejection = ex switch { DecisionFailure failure => failure.Code, EvidenceFailure => "SessionBinding", _ => rejection };
-                        evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection });
+                        var argumentErrors = (ex as DecisionFailure)?.ArgumentErrors;
+                        evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection, argumentErrors });
                         if (feedback != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");
                         corrections++;
-                        feedback = $"Rejected: {rejection}. Return a complete decision with permitted targets and exposed references.";
+                        var details = argumentErrors == null ? "" : string.Concat(argumentErrors.Select(error =>
+                            $" toolRequests[{error.RequestIndex}].request.{error.Field} ({error.Tool}): {error.Rule}."));
+                        feedback = $"Rejected: {rejection}.{details} Return a complete decision with permitted targets and exposed references.";
                     }
                 }
             }

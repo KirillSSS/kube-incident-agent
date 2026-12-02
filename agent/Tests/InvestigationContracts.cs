@@ -72,6 +72,72 @@ internal static class InvestigationContracts
         foreach (var p in node.EnumerateObject()) VerifySchema(p.Value);
     }
 
+    private static void ToolArgumentSchema()
+    {
+        using var client = new HttpClient(new StubHandler());
+        using var request = JsonDocument.Parse(new Groq(client, Groq.Primary).Request("Synthetic tool contract"));
+        var schema = request.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema");
+        var branches = schema.GetProperty("properties").GetProperty("toolRequests").GetProperty("items")
+            .GetProperty("properties").GetProperty("request").GetProperty("anyOf").EnumerateArray()
+            .Select(b => b.GetProperty("properties"))
+            .ToDictionary(p => p.GetProperty("tool").GetProperty("enum")[0].GetString()!);
+        void Allowed(string tool, string field, params string?[] values) =>
+            Check(branches[tool].GetProperty(field).GetProperty("enum").EnumerateArray().Select(e => e.GetString())
+                .SequenceEqual(values), $"Schema allowed values for {tool}.{field}");
+        void Range(string tool, string field, int minimum, int? maximum)
+        {
+            var property = branches[tool].GetProperty(field);
+            Check(property.GetProperty("minimum").GetInt32() == minimum &&
+                (maximum == null ? !property.TryGetProperty("maximum", out _) :
+                    property.GetProperty("maximum").GetInt32() == maximum), $"Schema range for {tool}.{field}");
+        }
+
+        foreach (var tool in new[] { "get_deployment", "get_service", "get_service_endpoints" })
+            Allowed(tool, "name", "api", "backend");
+        foreach (var tool in new[] { "get_deployment", "get_pod" })
+            Allowed(tool, "section", "overview", "containers");
+        Allowed("list_pods", "app", "api", "backend", null);
+        Allowed("get_config_map", "name", "api-config");
+        Allowed("probe_http", "target", "api", "backend", "backend-pod");
+        Allowed("probe_http", "endpoint", "live", "ready", "item");
+        Allowed("get_container_logs", "container", "api", "backend");
+        Range("get_events", "seconds", 1, 3600);
+        Range("get_container_logs", "seconds", 1, 3600);
+        Range("get_container_logs", "lines", 1, 100);
+        Range("get_evidence", "offset", 0, null);
+
+        var id = Guid.NewGuid();
+        foreach (var (tool, expected) in new (Tool, string?)[]
+        {
+            (new Pods(), null),
+            (new Pods("API"), "app"),
+            (new Workloads("next"), "cursor"),
+            (new Config("default"), "name"),
+            (new Endpoints("api"), null),
+            (new Events(id.ToString(), 1), null),
+            (new Events(id.ToString(), 3600), null),
+            (new Events(id.ToString(), 0), "seconds"),
+            (new Events(id.ToString(), 3601), "seconds"),
+            (new Logs("api-a-b", id.ToString(), "api", Lines: 1), null),
+            (new Logs("api-a-b", id.ToString(), "api", Lines: 100), null),
+            (new Logs("api-a-b", id.ToString(), "api", Lines: 101), "lines"),
+            (new Logs("api-a-b", id.ToString(), "api", RequestId: "bad/value"), "requestId"),
+            (new Probe("backend", "item"), null),
+            (new Probe("backend-pod", "ready", "backend-a-b", id.ToString()), null),
+            (new Probe("backend-pod", "ready", "backend-a-b"), "uid"),
+            (new Probe("backend", "health"), "endpoint"),
+            (new Probe("default", "live"), "target"),
+            (new History(id), null),
+            (new History(id, -1), "offset"),
+            (new History(Guid.Empty), "evidenceId")
+        })
+        {
+            var issue = Catalogue.InvalidArguments(tool).SingleOrDefault();
+            Check(issue?.Field == expected && Catalogue.Valid(tool) == (expected == null),
+                $"Argument boundary for {tool.GetType().Name}.{expected}");
+        }
+    }
+
     internal static async Task TypedEvidenceRoundTrip(string directory, bool export = false)
     {
         var uid = Guid.NewGuid().ToString();
@@ -212,6 +278,8 @@ internal static class InvestigationContracts
             && detail.ViewId.EndsWith("/0", StringComparison.Ordinal), "Omitted container detail must retain the overview");
         await SmokeReceipts();
         await ReviewFailures(directory);
+        ToolArgumentSchema();
+        await ToolArgumentCorrections(directory);
         await TypedEvidenceRoundTrip(directory);
         async Task Test(Func<int,JsonElement,(string,string)> steps, string outcome, int calls, int reads,
             string model = Groq.Primary, int status = 200, CancellationTokenSource? stop = null, int? reportedInput = 1100, int? reportedOutput = 600, string? reason = null)
@@ -280,6 +348,52 @@ internal static class InvestigationContracts
         }
         catch (InvestigationLimit) { Check(transport.Calls == 0, "Over-budget request reached the wire"); }
         finally { OperationBudget.Current.Value = null; OperationCounts.Current.Value = null; }
+    }
+
+    private static async Task ToolArgumentCorrections(string directory)
+    {
+        const string privateValue = "private-argument-canary";
+        var invalid = Inspect(Inventory, Tool(new Deployment(privateValue, "default")),
+            Tool(new Probe("api", "ready", privateValue, privateValue)));
+        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        {
+            var source = new FakeSource();
+            var session = new EvidenceSession(directory, source);
+            var transport = new Transport((attempt, context) =>
+            {
+                if (attempt == 1) return (Json(invalid), "stop");
+                if (attempt == 2)
+                {
+                    Check(source.Calls == 0 && context.GetProperty("views").GetArrayLength() == 0 &&
+                        context.GetProperty("iteration").GetInt32() == 1, "Rejected batch executed or advanced iteration");
+                    var feedback = context.GetProperty("feedback").GetString()!;
+                    Check(feedback.Contains("toolRequests[1].request.name") && feedback.Contains("api or backend") &&
+                        feedback.Contains("toolRequests[1].request.section") && feedback.Contains("overview or containers") &&
+                        feedback.Contains("toolRequests[2].request.name") && feedback.Contains("toolRequests[2].request.uid") &&
+                        !feedback.Contains(privateValue), "Correction lacks sanitized argument conditions");
+                    return (Json(Inspect(Inventory)), "stop");
+                }
+                Check(context.GetProperty("feedback").ValueKind == JsonValueKind.Null &&
+                    context.GetProperty("iteration").GetInt32() == 2, "Correction leaked into the next iteration");
+                return (Json(Diagnose(context.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop");
+            }, model, 200);
+            using var client = new HttpClient(transport);
+            var result = await new Investigation(session, new Groq(client, model), 4500).Run(Input, default);
+            Check(result.Outcome == "Diagnosed" && source.Calls == 1 && transport.Calls == 3,
+                "Corrected batch did not produce evidence");
+            var journal = File.ReadAllText(Path.Combine(directory, session.Id + ".jsonl"));
+            var rejection = journal.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => JsonSerializer.Deserialize<JsonElement>(line))
+                .Single(r => r.TryGetProperty("type", out var type) && type.GetString() == "rejected");
+            Check(rejection.GetProperty("reason").GetString() == "ToolArguments" &&
+                rejection.GetProperty("argumentErrors").EnumerateArray().Select(e =>
+                    (e.GetProperty("requestIndex").GetInt32(), e.GetProperty("tool").GetString(),
+                     e.GetProperty("field").GetString())).SequenceEqual(
+                        [(1, "get_deployment", "name"), (1, "get_deployment", "section"),
+                         (2, "probe_http", "name"), (2, "probe_http", "uid")]) &&
+                !journal.Contains(privateValue) && !journal.Contains("private-reasoning-canary"),
+                "Rejection journal lacks bounded argument diagnostics or retained private data");
+        }
     }
 
     private static async Task SmokeReceipts()
