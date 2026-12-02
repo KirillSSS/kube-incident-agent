@@ -12,6 +12,16 @@ internal sealed record Result(int SchemaVersion, Guid SessionId, Guid IncidentId
 
 internal sealed class Investigation(EvidenceSession evidence, Groq provider, int inputLimit)
 {
+    private static string[] CorrectionFeedback(string rejection, string? rule, ToolArgumentRejection[]? errors)
+    {
+        if (errors is not { Length: > 0 }) return [rule ?? $"Correct {rejection}."];
+        var detailed = string.Join(" ", errors.Select(e => $"toolRequests[{e.RequestIndex}].request.{e.Field}: {e.Rule}."));
+        var compact = string.Join(" ", errors.GroupBy(e => e.RequestIndex).Select(group =>
+            $"toolRequests[{group.Key}].request: {string.Join(", ", group.Select(e => e.Field))}."));
+        var first = errors[0];
+        return [detailed, $"Fix arguments in {compact}", $"Fix toolRequests[{first.RequestIndex}].request.{first.Field}."];
+    }
+
     internal async Task<Result> Run(Incident incident, CancellationToken cancellation)
     {
         if (incident.SchemaVersion != 1 || incident.IncidentId == Guid.Empty || incident.Namespace != "incident-lab" ||
@@ -43,17 +53,27 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds, started = DateTimeOffset.UtcNow });
             for (int iteration = 1; iteration <= Iterations; iteration++)
             {
-                string? feedback = null;
+                string[]? correctionsToTry = null;
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
-                    var context = JsonSerializer.Serialize(new { incident, views = views.Select(v => new { v.ViewId, v.EvidenceId,
-                            v.Source, v.Started, v.Ended, v.Status, v.Limitation, v.ResourceVersion, v.Cursor,
-                            v.TotalStoredRows, v.NextOffset, v.TargetIdentity, v.Rows }), feedback, iteration,
-                        remainingToolRequests = Tools - evidence.AdmittedTools, remainingOperations = operations.Remaining }, Catalogue.Json);
-                    var body = provider.Request(context);
-                    // Include framing, tool catalogue and provider schema in admission.
-                    int estimate = provider.EstimateInput(body);
+                    string body = "";
+                    int estimate = int.MaxValue;
+                    foreach (var feedback in correctionsToTry ?? new string?[] { null })
+                    {
+                        var context = JsonSerializer.Serialize(new { incident, views = views.Select(v => new { v.ViewId, v.EvidenceId,
+                                v.Source, v.Started, v.Ended, v.Status, v.Limitation, v.ResourceVersion, v.Cursor,
+                                v.TotalStoredRows, v.NextOffset, v.TargetIdentity, v.Rows }), feedback, iteration,
+                            remainingToolRequests = Tools - evidence.AdmittedTools, remainingOperations = operations.Remaining }, Catalogue.Json);
+                        var candidate = provider.Request(context);
+                        int candidateEstimate = provider.EstimateInput(candidate);
+                        if (candidateEstimate < estimate)
+                        {
+                            body = candidate;
+                            estimate = candidateEstimate;
+                        }
+                        if (estimate <= inputLimit && input + estimate <= Input) break;
+                    }
                     if (estimate > inputLimit) throw new InvestigationLimit("ContextBudgetExceeded");
                     if (input + estimate > Input || output + Completion > Output) throw new InvestigationLimit("TokenBudgetExhausted");
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
@@ -78,7 +98,8 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     input += (reply.Usage.Inconsistent ? Math.Max(estimate, billedInput) : billedInput) - (long)estimate;
                     output += (reply.Usage.Inconsistent ? Math.Max(Completion, billedOutput) : billedOutput) - (long)Completion;
                     evidence.Append(new { type = "response", iteration, attempt = attempts, reply.Status, reply.Finish,
-                        reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, durationMs = timer.Elapsed.TotalMilliseconds, accountedInput = input, accountedOutput = output });
+                        reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType,
+                        reply.ErrorMessage, durationMs = timer.Elapsed.TotalMilliseconds, accountedInput = input, accountedOutput = output });
                     token.ThrowIfCancellationRequested();
                     if (reply.Finish == "model_mismatch") return End("ProviderFailed", "UnexpectedModel");
                     if (reply.Status is < 200 or >= 300)
@@ -86,6 +107,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     if (reply.Usage.CompletionLimitExceeded) throw new InvestigationLimit("ReportedCompletionOverrun");
                     if (input > Input || output > Output) throw new InvestigationLimit("ReportedTokenOverrun");
                     var rejection = "MalformedJson";
+                    Decision? decision = null;
                     var startedBefore = evidence.StartedTools;
                     try
                     {
@@ -94,9 +116,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             rejection = reply.Rejection ?? "IncompleteChoice";
                             throw new JsonException();
                         }
-                        using var json = JsonDocument.Parse(reply.Content, new JsonDocumentOptions { MaxDepth = 16, AllowDuplicateProperties = false });
-                        rejection = "SchemaOrToolType";
-                        var decision = json.RootElement.Deserialize<Decision>(Decision.Wire) ?? throw new JsonException();
+                        decision = Decision.Parse(reply.Content);
                         rejection = "DecisionContract";
                         var tools = decision.Validate(views);
                         if (evidence.AdmittedTools + tools.Length > Tools) throw new InvestigationLimit("ToolRequestLimit");
@@ -104,8 +124,8 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                         token.ThrowIfCancellationRequested();
                         if (tools.Length != 0)
                         {
-                            evidence.Append(new { type = "proposedTools", iteration, decision });
-                            var observations = await evidence.Execute(tools, token, requireKnownEventSubject: true);
+                            var observations = await evidence.Execute(tools, token, requireKnownEventSubject: true,
+                                onAdmission: () => evidence.Append(new { type = "proposedTools", iteration, decision }));
                             views.AddRange(observations);
                             if (observations.Count < tools.Length)
                                 evidence.Append(new { type = "batchStopped", iteration, remaining = tools.Length - observations.Count,
@@ -120,12 +140,12 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     {
                         rejection = ex switch { DecisionFailure failure => failure.Code, EvidenceFailure => "SessionBinding", _ => rejection };
                         var argumentErrors = (ex as DecisionFailure)?.ArgumentErrors;
-                        evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection, argumentErrors });
-                        if (feedback != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");
+                        var rule = (ex as DecisionFailure)?.Rule;
+                        evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
+                            shape = decision?.Shape(), rule, argumentErrors });
+                        if (correctionsToTry != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");
                         corrections++;
-                        var details = argumentErrors == null ? "" : string.Concat(argumentErrors.Select(error =>
-                            $" toolRequests[{error.RequestIndex}].request.{error.Field} ({error.Tool}): {error.Rule}."));
-                        feedback = $"Rejected: {rejection}.{details} Return a complete decision with permitted targets and exposed references.";
+                        correctionsToTry = CorrectionFeedback(rejection, rule, argumentErrors);
                     }
                 }
             }

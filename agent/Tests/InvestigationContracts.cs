@@ -16,6 +16,8 @@ internal static class InvestigationContracts
         [new("Workload inventory returned", [viewId])], [], []), []);
     private static string Json(object value) => JsonSerializer.Serialize(value, Catalogue.Json);
 
+    private static string Wrap(string content) => "{\"decision\":" + content + "}";
+
     private static void Check(bool ok, string description)
     { if (!ok) throw new Exception(description); }
 
@@ -43,7 +45,7 @@ internal static class InvestigationContracts
             var (content,finish) = reply(++Calls,context);
             after?.Invoke();
             var completion = new { model, choices = new[] { new { index = 0, finish_reason = finish,
-                message = new { role = "assistant", content, reasoning = "private-reasoning-canary" } } },
+                message = new { role = "assistant", content = Wrap(content), reasoning = "private-reasoning-canary" } } },
                 usage = new { prompt_tokens = reportedInput, completion_tokens = reportedOutput, total_tokens = 1700,
                     completion_tokens_details = new { reasoning_tokens = 540 } } };
             return new((HttpStatusCode)status) { Content = new StringContent(Json(completion),Encoding.UTF8,"application/json") };
@@ -60,7 +62,8 @@ internal static class InvestigationContracts
             Check(!node.TryGetProperty("type", out _), "Open polymorphic wrapper");
             foreach (var branch in branches.EnumerateArray())
                 Check(branch.GetProperty("type").GetString() == "object" &&
-                    branch.GetProperty("properties").GetProperty("tool").GetProperty("enum").GetArrayLength() == 1,
+                    branch.GetProperty("properties").EnumerateObject().Any(p => p.Name is "tool" or "intent" &&
+                        p.Value.GetProperty("enum").GetArrayLength() == 1),
                     "Untyped tool discriminator");
         }
         if (node.TryGetProperty("properties", out var properties))
@@ -72,12 +75,141 @@ internal static class InvestigationContracts
         foreach (var p in node.EnumerateObject()) VerifySchema(p.Value);
     }
 
+    private static void DecisionMatrix()
+    {
+        using var http = new HttpClient(new StubHandler());
+        using var strict = JsonDocument.Parse(new Groq(http, Groq.Primary).Request("{}"));
+        using var qwen = JsonDocument.Parse(new Groq(http, Groq.Alternative).Request("{}"));
+        var schema = strict.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema");
+        var qwenPrompt = qwen.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Check(qwenPrompt.Contains("only a decision field") && qwenPrompt.Contains("at least 1 limitation") &&
+            qwenPrompt.Contains("Investigate requires 1-3") && !qwenPrompt.Contains("Arrays may be empty") &&
+            qwen.RootElement.GetProperty("response_format").GetProperty("type").GetString() == "json_object", "Qwen variant contract");
+        var qwenExample = qwenPrompt.Split('\n').Single(line => line.StartsWith("{\"decision\":", StringComparison.Ordinal));
+        Check(Decision.Parse(qwenExample).Validate([]) is [Workloads { Cursor: null }], "Qwen envelope example");
+        int acceptedCombinations = 0;
+        var candidate = Diagnose("synthetic").Diagnosis! with { FactualClaims = [] };
+        foreach (var intent in new[] { "Investigate", "Finalize", "Abstain", "private-intent-canary" })
+        foreach (var count in new[] { 0, 1, 3, 4 })
+        foreach (bool hasDiagnosis in new[] { false, true })
+        foreach (bool limited in new[] { false, true })
+        {
+            var decision = new Decision(1, intent, Enumerable.Repeat(Inventory, count).ToArray(),
+                hasDiagnosis ? candidate : null, limited ? ["Unknown"] : []);
+            var expected = intent switch
+            {
+                "Investigate" => count is 1 or 3 && !hasDiagnosis,
+                "Finalize" => count == 0 && hasDiagnosis,
+                "Abstain" => count == 0 && !hasDiagnosis && limited,
+                _ => false
+            };
+            var content = Wrap(Json(decision));
+            using var wire = JsonDocument.Parse(content);
+            Check(MatchesSchema(schema, wire.RootElement) == expected, "Generated strict schema variant mismatch");
+            bool accepted = true;
+            try { Decision.Parse(content).Validate([]); }
+            catch (DecisionFailure error)
+            {
+                accepted = false;
+                Check(error.Rule != null && !error.Rule.Contains("canary"), "Missing safe variant rule");
+            }
+            Check(accepted == expected, "Variant payload mismatch in matrix");
+            if (accepted) acceptedCombinations++;
+        }
+        Check(acceptedCombinations == 7, "Unexpected number of valid decision variants");
+        var flat = Json(Abstain);
+        foreach (var malformed in new[] { flat, "{\"decision\":null}", "{\"extra\":0,\"decision\":" + flat + "}" })
+        {
+            using var invalidEnvelope = JsonDocument.Parse(malformed);
+            Check(!MatchesSchema(schema, invalidEnvelope.RootElement), "Strict schema accepted an invalid envelope");
+            try
+            {
+                Decision.Parse(malformed);
+                throw new Exception("Parser accepted an invalid envelope");
+            }
+            catch (DecisionFailure error) when (error.Code == "DecisionSchemaMismatch") { }
+        }
+        void Reject(string content, string rule)
+        {
+            try { Decision.Parse(Wrap(content)).Validate([]); }
+            catch (DecisionFailure error) when (error.Rule?.Contains(rule) == true && !error.Rule.Contains("canary")) { return; }
+            throw new Exception("Missing rejection for " + rule);
+        }
+        Reject(Json(Inspect(Inventory)).Replace(",\"cursor\":null", ""), ".cursor is required");
+        Reject(Json(Inspect(Inventory)).Replace("list_workloads", "private-canary"), ".tool");
+        foreach (var version in new[] { 0, 2 })
+        {
+            var invalid = Json(Abstain with { SchemaVersion = version });
+            using var invalidVersion = JsonDocument.Parse(Wrap(invalid));
+            Check(MatchesSchema(schema, invalidVersion.RootElement), "Expected local version validation");
+            Reject(invalid, "schemaVersion");
+        }
+        Reject(Json(Abstain with { Limitations = [new string('x', 801)] }), "limitations");
+        foreach (var (bad, rule) in new (Candidate, string)[]
+        {
+            (candidate with { ObservedSymptom = "" }, "observedSymptom"),
+            (candidate with { FaultCategory = "private-canary" }, "faultCategory"),
+            (candidate with { RootCauseEntity = candidate.RootCauseEntity with { Namespace = "other" } }, "rootCauseEntity"),
+            (candidate with { FactualClaims = [new("ok", ["private-canary"])] }, "viewId"),
+            (candidate with { AlternativeHypotheses = Enumerable.Repeat("x", 13).ToArray() }, "alternativeHypotheses"),
+            (candidate with { FactualClaims = Enumerable.Repeat(new Claim("ok", []), 17).ToArray() }, "factualClaims")
+        }) Reject(Json(new Decision(1, "Finalize", [], bad, [])), rule);
+    }
+
+    // Evaluate the vocabulary emitted by the actual response_format schema.
+    private static bool MatchesSchema(JsonElement schema, JsonElement value)
+    {
+        foreach (var keyword in schema.EnumerateObject())
+        {
+            bool valid = keyword.Name switch
+            {
+                "type" => keyword.Value.ValueKind == JsonValueKind.Array
+                    ? keyword.Value.EnumerateArray().Any(t => MatchesType(t, value))
+                    : MatchesType(keyword.Value, value),
+                "enum" => keyword.Value.EnumerateArray().Any(item => JsonElement.DeepEquals(item, value)),
+                "anyOf" => keyword.Value.EnumerateArray().Any(branch => MatchesSchema(branch, value)),
+                "properties" => value.ValueKind != JsonValueKind.Object || keyword.Value.EnumerateObject()
+                    .All(p => !value.TryGetProperty(p.Name, out var item) || MatchesSchema(p.Value, item)),
+                "required" => value.ValueKind != JsonValueKind.Object || keyword.Value.EnumerateArray()
+                    .All(p => value.TryGetProperty(p.GetString()!, out _)),
+                "additionalProperties" => value.ValueKind != JsonValueKind.Object || keyword.Value.GetBoolean() ||
+                    value.EnumerateObject().All(p => schema.GetProperty("properties").TryGetProperty(p.Name, out _)),
+                "items" => value.ValueKind != JsonValueKind.Array ||
+                    value.EnumerateArray().All(item => MatchesSchema(keyword.Value, item)),
+                "minItems" => value.ValueKind != JsonValueKind.Array || value.GetArrayLength() >= keyword.Value.GetInt32(),
+                "maxItems" => value.ValueKind != JsonValueKind.Array || value.GetArrayLength() <= keyword.Value.GetInt32(),
+                "minimum" => value.ValueKind != JsonValueKind.Number || value.GetDouble() >= keyword.Value.GetDouble(),
+                "maximum" => value.ValueKind != JsonValueKind.Number || value.GetDouble() <= keyword.Value.GetDouble(),
+                _ => throw new Exception($"Unsupported test schema keyword {keyword.Name}")
+            };
+            if (!valid) return false;
+        }
+        return true;
+    }
+
+    private static bool MatchesType(JsonElement type, JsonElement value) => type.GetString() switch
+    {
+        "integer" => value.ValueKind == JsonValueKind.Number && double.IsInteger(value.GetDouble()),
+        "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+        var name => string.Equals(name, value.ValueKind.ToString(), StringComparison.OrdinalIgnoreCase)
+    };
+
     private static void ToolArgumentSchema()
     {
         using var client = new HttpClient(new StubHandler());
         using var request = JsonDocument.Parse(new Groq(client, Groq.Primary).Request("Synthetic tool contract"));
         var schema = request.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema");
-        var branches = schema.GetProperty("properties").GetProperty("toolRequests").GetProperty("items")
+        var intents = schema.GetProperty("properties").GetProperty("decision").GetProperty("anyOf")
+            .EnumerateArray().Select(b => b.GetProperty("properties")).ToArray();
+        Check(intents.Select(f => f.GetProperty("intent").GetProperty("enum")[0].GetString())
+            .SequenceEqual(["Investigate", "Finalize", "Abstain"]), "Wire intent domain");
+        Check(intents.All(f => f.EnumerateObject()
+            .Where(p => p.Value.TryGetProperty("enum", out var choices) && choices.GetArrayLength() == 1)
+            .Select(p => p.Name).SequenceEqual(["intent"])), "Groq requires one decision discriminator");
+        using var integer = JsonDocument.Parse("""{"type":"integer"}""");
+        Check(intents.All(f => JsonElement.DeepEquals(f.GetProperty("schemaVersion"), integer.RootElement)),
+            "Groq version must not be a discriminator");
+        var branches = intents[0].GetProperty("toolRequests").GetProperty("items")
             .GetProperty("properties").GetProperty("request").GetProperty("anyOf").EnumerateArray()
             .Select(b => b.GetProperty("properties"))
             .ToDictionary(p => p.GetProperty("tool").GetProperty("enum")[0].GetString()!);
@@ -182,6 +314,8 @@ internal static class InvestigationContracts
             var row = view.GetProperty("rows")[1];
             Check(view.GetProperty("status").GetString() == "Success" && row.GetProperty("desired").GetInt32() == 0 &&
                 row.GetProperty("actual").ValueKind == JsonValueKind.Null, "Deployment projection changed");
+            if (export && attempt == 2) return (Json(Abstain with { Intent = "Finalize" }), "stop");
+            if (export) Check(ctx.GetProperty("feedback").GetString()!.Contains("Finalize requires"), "Fixture correction");
             var candidate = Diagnose(view.GetProperty("viewId").GetString()!);
             var entity = candidate.Diagnosis!.RootCauseEntity with { Uid = row.GetProperty("identity").GetProperty("uid").GetString() };
             return (Json(candidate with { Diagnosis = candidate.Diagnosis with { RootCauseEntity = entity } }), "stop");
@@ -190,7 +324,7 @@ internal static class InvestigationContracts
         var result = await new Investigation(session, new Groq(http, Groq.Primary), 4500).Run(Input, default);
         Check(result.Outcome == "Diagnosed" && result.RootCauseEntity?.Uid == uid && api.Calls == 3 &&
             api.Last!.Contains(export ? "/namespaces/incident-lab/deployments/backend" : "/namespaces/incident-lab/services/backend")
-            && transport.Calls == 2, "Typed evidence round trip");
+            && transport.Calls == (export ? 3 : 2), $"Typed evidence round trip: {result.TerminationReason}, {transport.Calls} calls");
         var lastRequest = File.ReadLines(Path.Combine(directory, session.Id + ".jsonl"))
             .Select(l => JsonDocument.Parse(l).RootElement)
             .Last(r => r.TryGetProperty("type", out var t) && t.GetString() == "request");
@@ -260,8 +394,8 @@ internal static class InvestigationContracts
         var reply = await new Groq(http,Groq.Alternative).Send("{}",default);
         Check(reply.Usage is { Inconsistent:true, Cached:11, Reasoning:6 } && reply.Content == "{}" &&
             reply.CompletionId == "chatcmpl-fixture" && reply.RequestId == "req_fixture","Usage or provider identity");
-        Check(InvestigationCli.ValidateSmoke(reply with {Content = Json(Abstain)}) == (true,"Passed","Abstain") &&
-            InvestigationCli.ValidateSmoke(reply with {Content = Json(Inspect(Inventory))}) == (false,"UnexpectedIntent","Investigate") &&
+        Check(InvestigationCli.ValidateSmoke(reply with {Content = Wrap(Json(Abstain))}) == (true,"Passed","Abstain") &&
+            InvestigationCli.ValidateSmoke(reply with {Content = Wrap(Json(Inspect(Inventory)))}) == (false,"UnexpectedIntent","Investigate") &&
             InvestigationCli.ValidateSmoke(reply).Validation == "DecisionSchemaMismatch" &&
             InvestigationCli.ValidateSmoke(reply with { Content = "{" }).Validation == "MalformedDecisionJson" &&
             InvestigationCli.ValidateSmoke(reply with { Finish = "model_mismatch" }).Validation == "UnexpectedModel" &&
@@ -278,8 +412,10 @@ internal static class InvestigationContracts
             && detail.ViewId.EndsWith("/0", StringComparison.Ordinal), "Omitted container detail must retain the overview");
         await SmokeReceipts();
         await ReviewFailures(directory);
+        DecisionMatrix();
         ToolArgumentSchema();
         await ToolArgumentCorrections(directory);
+        await CorrectionContextLimit(directory);
         await TypedEvidenceRoundTrip(directory);
         async Task Test(Func<int,JsonElement,(string,string)> steps, string outcome, int calls, int reads,
             string model = Groq.Primary, int status = 200, CancellationTokenSource? stop = null, int? reportedInput = 1100, int? reportedOutput = 600, string? reason = null)
@@ -296,7 +432,7 @@ internal static class InvestigationContracts
                 Check(File.ReadLines(Path.Combine(directory, session.Id + ".jsonl"))
                     .Select(line => JsonDocument.Parse(line).RootElement)
                     .Count(r => r.TryGetProperty("type", out var type) && type.GetString() == "rejected"
-                        && !string.IsNullOrWhiteSpace(r.GetProperty("reason").GetString())) == 2, "Missing rejection reasons");
+                        && !string.IsNullOrWhiteSpace(r.GetProperty("reason").GetString())) == calls - reads, "Missing rejection reasons");
             if (reason != null) Check(result.TerminationReason == reason, "Incorrect termination: " + result.TerminationReason);
             Check(!journal.Contains("private-reasoning-canary"), "Private reasoning persisted");
             if (outcome == "Diagnosed") Check(journal.Contains("\"reasoning\":540") && journal.Contains("\"cached\":null"),
@@ -305,6 +441,22 @@ internal static class InvestigationContracts
         foreach (var model in new[] { Groq.Primary, Groq.Alternative })
             await Test((i,ctx) => (Json(i == 1 ? Inspect(Inventory) :
                 Diagnose(ctx.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop"),"Diagnosed",2,1,model);
+        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        {
+            await Test((_, _) => (Json(Abstain), "stop"), "Inconclusive", 1, 0, model);
+            await Test((attempt, ctx) =>
+            {
+                if (attempt == 1) return (Json(Inspect(Inventory)), "stop");
+                if (attempt == 2) return (Json(Abstain with { Intent = "Finalize" }), "stop");
+                Check(ctx.GetProperty("feedback").GetString()!.Contains("Finalize requires"), "Missing payload correction");
+                return (Json(Diagnose(ctx.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop");
+            }, "Diagnosed", 3, 1, model);
+            await Test((attempt, _) => (Json(attempt % 2 == 1 ? Abstain with { Intent = "invalid" } : Inspect(Inventory)),
+                "stop"), "InvalidModelResponse", 5, 2, model, reason: "CorrectionLimit");
+            await Test((attempt, ctx) => (Json(attempt == 1 ? Abstain with { Intent = "private-intent-canary" } :
+                ctx.GetProperty("feedback").GetString()!.Contains("Investigate, Finalize, Abstain") ? Abstain :
+                throw new Exception("Missing intent correction")), "stop"), "Inconclusive", 2, 0, model);
+        }
         foreach (var invalid in new[] { "{}", Json(Inspect(Inventory,Tool(new Service("api")))).Replace("get_service","get_secret"),
             Json(Inspect(Inventory, Tool(new Service("other")))),
             Json(Inspect(Inventory,Tool(new Events(Guid.NewGuid().ToString())))),
@@ -348,6 +500,100 @@ internal static class InvestigationContracts
         }
         catch (InvestigationLimit) { Check(transport.Calls == 0, "Over-budget request reached the wire"); }
         finally { OperationBudget.Current.Value = null; OperationCounts.Current.Value = null; }
+    }
+
+    private sealed class PaddedEvidence(int padding) : IEvidenceSource
+    {
+        public int Reads;
+        public Task<Collection> Read(Tool tool, string? continuation, EventSubjects subjects, CancellationToken token)
+        {
+            Reads++;
+            return Task.FromResult(new Collection([new { marker = "decisive-fact", payload = new string('x', padding) }]));
+        }
+    }
+
+    private static async Task CorrectionContextLimit(string directory)
+    {
+        const string privateValue = "private-argument-canary";
+        var invalid = Tool(new Logs(privateValue, privateValue, privateValue, Lines: 101, Seconds: 0, RequestId: "/"));
+        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        {
+            async Task<(Result result, JsonElement[] requests, JsonElement[] journal)> Trial(int padding, bool calibrate)
+            {
+                var source = new PaddedEvidence(padding);
+                JsonElement[]? earlierViews = null;
+                using var http = new HttpClient(new Transport((attempt, ctx) =>
+                {
+                    if (attempt == 1) return (Json(Inspect(Inventory, Tool(new Service("api")))), "stop");
+                    var views = ctx.GetProperty("views");
+                    Check(views.GetArrayLength() == 2 && views[0].GetProperty("rows")[0].GetProperty("marker").GetString() ==
+                        "decisive-fact", "Near-limit request lost its evidence");
+                    if (attempt == 2)
+                    {
+                        earlierViews = views.EnumerateArray().ToArray();
+                        if (!calibrate) return (Json(Inspect(invalid, invalid, invalid)), "stop");
+                    }
+                    else
+                    {
+                        Check(views.EnumerateArray().Zip(earlierViews!).All(pair =>
+                            JsonElement.DeepEquals(pair.First, pair.Second)), "Correction changed evidence");
+                        var feedback = ctx.GetProperty("feedback").GetString()!;
+                        Check(feedback.Contains("toolRequests[0].request") && feedback.Contains("name") &&
+                            !feedback.Contains(privateValue), "Compact correction is not actionable or sanitized");
+                    }
+                    return (Json(Diagnose(views[0].GetProperty("viewId").GetString()!)), "stop");
+                }, model, 200));
+                var session = new EvidenceSession(directory, source);
+                var result = await new Investigation(session, new Groq(http, model), 4500).Run(Input, default);
+                var journal = File.ReadAllText(Path.Combine(directory, session.Id + ".jsonl"));
+                Check(source.Reads == 2 && !journal.Contains(privateValue), "Rejected batch read evidence or retained private arguments");
+                var records = journal.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+                var requests = records.Where(r => r.TryGetProperty("type", out var type) && type.GetString() == "request").ToArray();
+                return (result, requests, records);
+            }
+
+            var calibration = await Trial(0, true);
+            int baseEstimate = calibration.requests[1].GetProperty("estimate").GetInt32();
+            foreach (int target in new[] { 4350, 4460, 4494 })
+            {
+                // Both views contain the same count of single-byte characters, two bytes per estimated input token.
+                var (result, requests, journal) = await Trial(target - baseEstimate, false);
+                Check(requests.Length >= 2 && Math.Abs(requests[1].GetProperty("estimate").GetInt32() - target) <= 8,
+                    $"Near-limit fixture drifted for {model} at {target}");
+                var rejected = journal.Single(r => r.TryGetProperty("type", out var type) && type.GetString() == "rejected");
+                Check(rejected.GetProperty("argumentErrors").GetArrayLength() == 18, "Compact feedback lost journal details");
+
+                using var request = JsonDocument.Parse(requests[1].GetProperty("body").GetString()!);
+                var context = System.Text.Json.Nodes.JsonNode.Parse(request.RootElement.GetProperty("messages")[1]
+                    .GetProperty("content").GetString()!)!;
+                var errors = rejected.GetProperty("argumentErrors").EnumerateArray();
+                context["feedback"] = "Rejected: ToolArguments." + string.Concat(errors.Select(e =>
+                    $" toolRequests[{e.GetProperty("requestIndex").GetInt32()}].request.{e.GetProperty("field").GetString()} " +
+                    $"({e.GetProperty("tool").GetString()}): {e.GetProperty("rule").GetString()}.")) +
+                    "  Return a complete decision.";
+                using var unused = new HttpClient(new StubHandler());
+                var provider = new Groq(unused, model);
+                var oldEstimate = provider.EstimateInput(provider.Request(context.ToJsonString(Catalogue.Json)));
+                Check(oldEstimate > 4500, "Legacy full feedback should overflow");
+
+                if (target == 4494)
+                    Check(requests.Length == 2 && result.TerminationReason == "ContextBudgetExceeded",
+                        "Correction must stop when even the minimal hint exceeds the limit");
+                else
+                {
+                    Check(requests.Length == 3 && result.Outcome == "Diagnosed", "Budget-aware correction did not finish");
+                    using var correction = JsonDocument.Parse(requests[2].GetProperty("body").GetString()!);
+                    var corrected = JsonSerializer.Deserialize<JsonElement>(correction.RootElement.GetProperty("messages")[1]
+                        .GetProperty("content").GetString()!);
+                    var feedback = corrected.GetProperty("feedback").GetString()!;
+                    Check(requests[2].GetProperty("estimate").GetInt32() <= 4500 &&
+                        feedback.Contains("toolRequests[2]") == (target == 4350), "Unexpected correction fallback");
+                    Console.Error.WriteLine($"{model} correction: {requests[1].GetProperty("estimate").GetInt32()} base, " +
+                        $"{oldEstimate} legacy, {requests[2].GetProperty("estimate").GetInt32()} sent.");
+                }
+            }
+        }
     }
 
     private static async Task ToolArgumentCorrections(string directory)
@@ -423,11 +669,39 @@ internal static class InvestigationContracts
         Check(envelope.GetProperty("status").GetInt32() == 200 &&
             envelope.GetProperty("validation").GetString() == "MalformedProviderEnvelope", "Provider envelope diagnostics");
 
+        const string schemaError = "invalid JSON schema for response_format: 'investigation_v1': " +
+            "/properties/decision/anyOf: anyOf disambiguation failed: anyOf: discriminator: " +
+            "multiple candidate properties intent, schemaVersion [discriminator_multiple_candidates]";
+        foreach (var (providerMessage, expectedMessage) in new (string, string?)[]
+        {
+            (schemaError, schemaError),
+            (schemaError + " private-canary", "Provider rejected the investigation_v1 response schema."),
+            ("Request contained private-canary", null)
+        })
+        {
+            var receipt = await RunSmoke(() => new HttpClient(new StubHandler
+            {
+                Respond = _ =>
+                {
+                    var error = Json(new { error = new { type = "invalid_request_error", message = providerMessage } });
+                    var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+                    { Content = new StringContent(error, Encoding.UTF8, "application/json") };
+                    response.Headers.Add("x-request-id", "req_schema_fixture");
+                    return response;
+                }
+            }), 1);
+            Check(receipt.GetProperty("status").GetInt32() == 400 &&
+                receipt.GetProperty("validation").GetString() == "ProviderHttpError" &&
+                receipt.GetProperty("errorType").GetString() == "invalid_request_error" &&
+                receipt.GetProperty("errorMessage").GetString() == expectedMessage &&
+                receipt.GetProperty("requestId").GetString() == "req_schema_fixture", "Sanitized HTTP 400 diagnostics");
+        }
+
         foreach (var tokens in new[] { 2000, 2001 })
         {
             var valid = tokens == 2000;
             var body = Json(new { model = Groq.Primary,
-                choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content = Json(Abstain) } } },
+                choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content = Wrap(Json(Abstain)) } } },
                 usage = new { prompt_tokens = 20, completion_tokens = tokens, total_tokens = 20 + tokens } });
             var receipt = await RunSmoke(() => new HttpClient(new StubHandler { Body = body }), valid ? 0 : 1);
             Check(receipt.GetProperty("validDecision").GetBoolean() &&

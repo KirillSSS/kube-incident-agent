@@ -17,10 +17,10 @@ internal static class InvestigationCli
             using var http = connect();
             stage = "requestInitialization";
             var provider = new Groq(http, selectedModel);
-            _ = Decision.Schema; // Initialize both profiles before dispatch.
+            _ = Decision.ProviderSchema; // Initialize both profiles before dispatch.
             var body = provider.Request("""
                 Synthetic protocol check. There is no evidence. Return this JSON decision:
-                {"schemaVersion":1,"intent":"Abstain","toolRequests":[],"diagnosis":null,"limitations":["No evidence available"]}
+                {"decision":{"schemaVersion":1,"intent":"Abstain","toolRequests":[],"diagnosis":null,"limitations":["No evidence available"]}}
                 """);
             var estimate = provider.EstimateInput(body);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(InvestigationLimits.AttemptSeconds));
@@ -38,7 +38,7 @@ internal static class InvestigationCli
             var ok = validDecision && usageValidation == "Passed";
             if (ok) exitStatus = 0;
             receipt = new { model, stage = ok ? "complete" : stage, exitStatus, reply.Status, reply.Finish,
-                reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode,
+                reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType, reply.ErrorMessage,
                 wireBytes = System.Text.Encoding.UTF8.GetByteCount(body), validDecision, validation, usageValidation,
                 intent, estimate, effort = "medium", maxCompletion = InvestigationLimits.Completion, valid = ok };
         }
@@ -69,18 +69,14 @@ internal static class InvestigationCli
         if (reply.Rejection is { } rejection) return (false,rejection,null);
         if (reply.Finish != "stop" || reply.Content == null) return (false,"IncompleteChoice",null);
         string? intent = null;
-        var failureCode = "MalformedDecisionJson";
         try
         {
-            using var json = JsonDocument.Parse(reply.Content, new JsonDocumentOptions { MaxDepth = 16, AllowDuplicateProperties = false });
-            failureCode = "DecisionSchemaMismatch";
-            var decision = json.RootElement.Deserialize<Decision>(Decision.Wire) ?? throw new JsonException();
+            var decision = Decision.Parse(reply.Content);
             intent = decision.Intent is "Investigate" or "Finalize" or "Abstain" ? decision.Intent : null;
             decision.Validate([]);
             return intent == "Abstain" ? (true,"Passed",intent) : (false,"UnexpectedIntent",intent);
         }
         catch (DecisionFailure failure) { return (false,failure.Code,intent); }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException) { return (false,failureCode,intent); }
     }
 
     internal static async Task<int> Run(string model, EvidenceSession session)

@@ -64,6 +64,29 @@ class Acceptance(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check_rows(self.rows)
 
+    def test_correction_budget(self):
+        for count in (1, 2):
+            rows = copy.deepcopy(self.rows)
+            request, response = rows[1:3]
+            prefix = []
+            for n in range(1, count + 1):
+                prefix.extend([dict(request, attempt=n), dict(response, attempt=n,
+                    accountedInput=125*n, accountedOutput=40*n),
+                    dict(type='rejected', iteration=1, attempt=n, reason='UnknownIntent')])
+            for event in rows:
+                if 'attempt' in event:
+                    event['attempt'] += count
+                if event.get('type') == 'response':
+                    event['accountedInput'] += count*125
+                    event['accountedOutput'] += count*40
+            rows[1:1] = prefix
+            self.attempts = 2 + count
+            if count == 1:
+                self.check_rows(rows)
+            else:
+                with self.assertRaisesRegex(ValueError, 'correction budget'):
+                    self.check_rows(rows)
+
     def test_controller(self):
         run = str(uuid4())
         saved = dict(runId=run, reset='verified',verification='passed',valid=True,comparable=True,

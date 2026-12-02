@@ -74,30 +74,36 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         _ => (tool, null)
     };
 
-    private void ValidateBatch(IReadOnlyList<Tool> batch, bool requireKnownEventSubject)
+    private void ValidateBatch(IReadOnlyList<Tool> batch, bool requireKnownEventSubject, bool investigation)
     {
+        void Invalid(Status status, string rule)
+        {
+            if (investigation) throw new DecisionFailure("SessionBinding", rule: rule);
+            Reject(status);
+        }
         if (batch.Count is < 1 or > 3 || batch.Any(t => !Catalogue.Valid(t)))
-            Reject(Status.InvalidArguments);
+            Invalid(Status.InvalidArguments, "Use a bounded batch of valid typed tools.");
         foreach (var tool in batch)
         {
             if (requireKnownEventSubject && tool is Events events && subjects.Name(events.PodUid) == null)
-                Reject(Status.InvalidArguments);
+                Invalid(Status.InvalidArguments, "Use an observed Pod UID registered for events.");
             var (query, cursor) = Page(tool);
             if (cursor != null && (!cursors.TryGetValue(cursor, out var binding) || binding.Query != query))
-                Reject(Status.Unavailable);
+                Invalid(Status.Unavailable, "Use the cursor returned for this exact query.");
             if (tool is History h && (!records.TryGetValue(h.EvidenceId, out var obs) ||
                 h.Offset > 0 && h.Offset >= obs.Rows.Length))
-                Reject(Status.Unavailable);
+                Invalid(Status.Unavailable, "Use an existing session evidenceId and an in-range offset.");
         }
     }
 
     public async Task<IReadOnlyList<EvidenceView>> Execute(IReadOnlyList<Tool> batch, CancellationToken token,
-        bool requireKnownEventSubject = false)
+        bool requireKnownEventSubject = false, Action? onAdmission = null)
     {
         await gate.WaitAsync(token);
         try
         {
-            ValidateBatch(batch, requireKnownEventSubject);
+            ValidateBatch(batch, requireKnownEventSubject, onAdmission != null);
+            onAdmission?.Invoke();
             AdmittedTools += batch.Count;
 
             var views = new List<EvidenceView>();

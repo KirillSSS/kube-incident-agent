@@ -121,6 +121,7 @@ def trace(raw, incident, result):
     attempts = iteration = admitted = 0
     spent_input = spent_output = operations = 0
     pending = []
+    corrected_iterations = set()
     current = proposal = candidate = None
     phase = 'next'
     for event, line in zip(events, lines[1:-1]):
@@ -129,6 +130,10 @@ def trace(raw, incident, result):
             require(phase in ('next', 'correction') and not pending and current is None, 'missing batch or response')
             if phase == 'next':
                 iteration += 1
+            else:
+                require(iteration not in corrected_iterations and len(corrected_iterations) < 2,
+                        'correction budget exceeded')
+                corrected_iterations.add(iteration)
             attempts += 1
             require((event['attempt'], event['iteration']) == (attempts, iteration), 'attempt sequence')
             require(0 < event['estimate'] <= start['inputLimit'] and iteration <= 12 and attempts <= 16

@@ -14,7 +14,8 @@ internal sealed record Usage(int? Input = null, int? Output = null, int? Total =
 }
 internal sealed record Quota(int? RemainingDailyRequests, int? RemainingMinuteTokens, double? RetryAfterSeconds);
 internal sealed record Reply(int Status, string Finish, string? Content, Usage Usage, Quota Quota,
-    string? RequestId = null, string? CompletionId = null, string? ErrorCode = null, string? Rejection = null);
+    string? RequestId = null, string? CompletionId = null, string? ErrorCode = null, string? Rejection = null,
+    string? ErrorType = null, string? ErrorMessage = null);
 
 internal sealed class Groq(HttpClient client, string model)
 {
@@ -38,13 +39,17 @@ internal sealed class Groq(HttpClient client, string model)
     {
         var strict = Model == Primary;
         var instructions = Decision.Instructions;
-        if (!strict) instructions += """
+        if (!strict) instructions += "\n" + Decision.ToolInstructions + """
 
-            Return {schemaVersion:1,intent,toolRequests:[{purpose,request:{tool,...arguments}}],diagnosis,limitations:[string]}.
+            The decision fields are {schemaVersion,intent,toolRequests,diagnosis,limitations}.
+            Each toolRequests item is {purpose,request:{tool,...arguments}}.
             Diagnosis when present: {observedSymptom,rootCauseEntity:{kind,namespace,name,uid},
             faultCategory,causalMechanism,factualClaims:[{statement,evidenceViews:[string]}],
             alternativeHypotheses:[string],limitations:[string]}. Use null for absent UID.
-            Include all envelope and diagnosis fields. Arrays may be empty. Use JSON strings for text.
+            Include every decision field and every diagnosis field when diagnosis is present.
+            JSON envelope example:
+            {"decision":{"schemaVersion":1,"intent":"Investigate","toolRequests":[{"purpose":"Inspect workload inventory","request":{"tool":"list_workloads","cursor":null}}],"diagnosis":null,"limitations":[]}}
+            Use exactly the outer key "decision" for every intent.
             """;
         var body = new Dictionary<string, object>
         {
@@ -52,7 +57,7 @@ internal sealed class Groq(HttpClient client, string model)
             ["stream"] = false, ["messages"] = new[] { new { role = "system", content = instructions },
                 new { role = "user", content = context } },
             ["response_format"] = strict ? new { type = "json_schema", json_schema = new
-                { name = "investigation_v1", strict = true, schema = Decision.Schema } } : new { type = "json_object" }
+                { name = "investigation_v1", strict = true, schema = Decision.ProviderSchema } } : new { type = "json_object" }
         };
         if (!strict) body["reasoning_format"] = "hidden";
         return JsonSerializer.Serialize(body, TransportJson);
@@ -81,14 +86,20 @@ internal sealed class Groq(HttpClient client, string model)
         var requestId = response.Headers.TryGetValues("x-request-id", out var ids) ? Identifier(ids.FirstOrDefault()) : null;
         if (!response.IsSuccessStatusCode)
         {
-            string? code = null;
+            string? code = null, type = null, diagnostic = null;
             try
             {
-                using var error = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
-                code = Identifier(String(Field(error.RootElement,"error"),"code"));
+                using var error = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token),
+                    new JsonDocumentOptions { MaxDepth = 24, AllowDuplicateProperties = false });
+                var details = Field(error.RootElement, "error");
+                code = Identifier(String(details, "code"));
+                type = Identifier(String(details, "type"));
+                if (status == 400 && type == "invalid_request_error")
+                    diagnostic = SafeSchemaError(String(details, "message"));
             }
             catch (JsonException) { }
-            return new(status, "http_error", null, new(), quota, requestId, ErrorCode: code);
+            return new(status, "http_error", null, new(), quota, requestId, ErrorCode: code,
+                ErrorType: type, ErrorMessage: diagnostic);
         }
         JsonDocument doc;
         try
@@ -134,6 +145,20 @@ internal sealed class Groq(HttpClient client, string model)
 
     private static string? Identifier(string? value) => value is { Length: > 0 and <= 128 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? value : null;
+
+    private static string? SafeSchemaError(string? message)
+    {
+        const string prefix = "invalid JSON schema for response_format: 'investigation_v1': ";
+        const string discriminator = prefix + "/properties/decision/anyOf: anyOf disambiguation failed: anyOf: " +
+            "discriminator: multiple candidate properties ";
+        const string suffix = " [discriminator_multiple_candidates]";
+        // Provider messages can echo request data. Only retain the known static diagnostic.
+        if (message == discriminator + "intent, schemaVersion" + suffix ||
+            message == discriminator + "schemaVersion, intent" + suffix)
+            return message;
+        return message?.StartsWith(prefix, StringComparison.Ordinal) == true
+            ? "Provider rejected the investigation_v1 response schema." : null;
+    }
 
     private static JsonElement Field(JsonElement parent, string name) => parent.ValueKind == JsonValueKind.Object &&
         parent.TryGetProperty(name, out var value) ? value : default;
