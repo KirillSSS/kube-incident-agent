@@ -6,7 +6,11 @@ internal sealed class ResponseLimit : DelegatingHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
         const int limit = 2 * 1024 * 1024;
-        if (OperationCounts.Current.Value is { } counts) counts.KubernetesRequests++;
+        if (OperationCounts.Current.Value is { } counts)
+        {
+            OperationBudget.Current.Value?.Consume();
+            counts.KubernetesRequests++;
+        }
         var response = await base.SendAsync(request, token);
         try
         {

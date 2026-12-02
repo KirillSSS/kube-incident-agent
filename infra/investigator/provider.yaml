@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: incident-agent, namespace: agent-system}
+spec:
+  template:
+    spec:
+      containers:
+        - name: reader
+          volumeMounts:
+            - {name: groq, mountPath: /run/groq, readOnly: true}
+      volumes:
+        - name: groq
+          secret:
+            secretName: incident-agent-groq
+            defaultMode: 0440
+            items:
+              - {key: key, path: key}

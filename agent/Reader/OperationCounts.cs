@@ -8,3 +8,15 @@ public sealed class OperationCounts
     public int EvidenceRetrievals { get; internal set; }
     public int HttpProbes { get; internal set; }
 }
+
+internal sealed class OperationBudget
+{
+    internal static readonly AsyncLocal<OperationBudget?> Current = new();
+    internal int Remaining { get; private set; } = InvestigationLimits.Operations;
+    internal void Consume()
+    {
+        if (Remaining == 0) throw new InvestigationLimit("OperationLimit");
+        Remaining--;
+    }
+}
+internal sealed class InvestigationLimit(string reason) : Exception(reason);

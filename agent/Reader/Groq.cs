@@ -1,0 +1,144 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace IncidentAgent;
+
+internal sealed record Usage(int? Input = null, int? Output = null, int? Total = null,
+    int? Cached = null, int? Reasoning = null)
+{
+    public bool CompletionLimitExceeded => Output > InvestigationLimits.Completion;
+    public bool Inconsistent => CompletionLimitExceeded || Cached > Input || Reasoning > Output ||
+        (Total.HasValue && Input.HasValue && Output.HasValue && Total != (long)Input + Output);
+}
+internal sealed record Quota(int? RemainingDailyRequests, int? RemainingMinuteTokens, double? RetryAfterSeconds);
+internal sealed record Reply(int Status, string Finish, string? Content, Usage Usage, Quota Quota,
+    string? RequestId = null, string? CompletionId = null, string? ErrorCode = null, string? Rejection = null);
+
+internal sealed class Groq(HttpClient client, string model)
+{
+    internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
+    internal string Model { get; } = model is Primary or Alternative ? model :
+        throw new InvalidDataException("Unsupported model");
+
+    internal static HttpClient Connect()
+    {
+        var key = File.ReadAllText("/run/groq/key").Trim();
+        if (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)) throw new InvalidDataException();
+        var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+        { Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = 128 * 1024 };
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        return http;
+    }
+
+    private static readonly JsonSerializerOptions TransportJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    internal string Request(string context)
+    {
+        var strict = Model == Primary;
+        var instructions = Decision.Instructions;
+        if (!strict) instructions += """
+
+            Return {schemaVersion:1,intent,toolRequests:[{purpose,request:{tool,...arguments}}],diagnosis,limitations:[string]}.
+            Diagnosis when present: {observedSymptom,rootCauseEntity:{kind,namespace,name,uid},
+            faultCategory,causalMechanism,factualClaims:[{statement,evidenceViews:[string]}],
+            alternativeHypotheses:[string],limitations:[string]}. Use null for absent UID.
+            Include all envelope and diagnosis fields. Arrays may be empty. Use JSON strings for text.
+            """;
+        var body = new Dictionary<string, object>
+        {
+            ["model"] = Model, ["reasoning_effort"] = "medium", ["max_completion_tokens"] = InvestigationLimits.Completion,
+            ["stream"] = false, ["messages"] = new[] { new { role = "system", content = instructions },
+                new { role = "user", content = context } },
+            ["response_format"] = strict ? new { type = "json_schema", json_schema = new
+                { name = "investigation_v1", strict = true, schema = Decision.Schema } } : new { type = "json_object" }
+        };
+        if (!strict) body["reasoning_format"] = "hidden";
+        return JsonSerializer.Serialize(body, TransportJson);
+    }
+
+    private int? prefixBytes;
+
+    internal int EstimateInput(string request)
+    {
+        // Only GPT-OSS has a measured strict-schema prefix. Keep the more conservative
+        // dynamic estimate for evidence, including transport escaping, on both profiles.
+        int bytes = Encoding.UTF8.GetByteCount(request);
+        int prefix = Model == Primary ? (prefixBytes ??= Encoding.UTF8.GetByteCount(Request(""))) : 0;
+        return 64 + (prefix + 2) / 3 + (bytes - prefix + 1) / 2;
+    }
+
+    internal async Task<Reply> Send(string body, CancellationToken token)
+    {
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+        using var response = await client.PostAsync("https://api.groq.com/openai/v1/chat/completions", content, token);
+        var status = (int)response.StatusCode;
+        int? Remaining(string header) => response.Headers.TryGetValues(header, out var values) &&
+            int.TryParse(values.FirstOrDefault(), out var n) && n >= 0 ? n : null;
+        var quota = new Quota(Remaining("x-ratelimit-remaining-requests"), Remaining("x-ratelimit-remaining-tokens"),
+            response.Headers.RetryAfter?.Delta?.TotalSeconds);
+        var requestId = response.Headers.TryGetValues("x-request-id", out var ids) ? Identifier(ids.FirstOrDefault()) : null;
+        if (!response.IsSuccessStatusCode)
+        {
+            string? code = null;
+            try
+            {
+                using var error = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
+                code = Identifier(String(Field(error.RootElement,"error"),"code"));
+            }
+            catch (JsonException) { }
+            return new(status, "http_error", null, new(), quota, requestId, ErrorCode: code);
+        }
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token),
+                new JsonDocumentOptions { MaxDepth = 24, AllowDuplicateProperties = false });
+        }
+        catch (JsonException)
+        {
+            return new(status, "invalid_response", null, new(), quota, requestId, Rejection: "MalformedProviderEnvelope");
+        }
+        using var document = doc;
+        var root = doc.RootElement;
+        var completionId = Identifier(String(root, "id"));
+        requestId ??= Identifier(String(Field(root, "x_groq"), "id"));
+        var usage = Field(root, "usage");
+        var counts = new Usage(Number(usage,"prompt_tokens"), Number(usage,"completion_tokens"),
+            Number(usage,"total_tokens"), Number(Field(usage,"prompt_tokens_details"),"cached_tokens"),
+            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"));
+        var choices = Field(root, "choices");
+        var reportedModel = String(root, "model");
+        if (reportedModel == null)
+            return new(status, "invalid_response", null, counts, quota, requestId, completionId, Rejection: "MissingResponseModel");
+        if (reportedModel != Model) return new(status, "model_mismatch", null, counts, quota, requestId, completionId);
+        if (choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1)
+            return new(status, "invalid_response", null, counts, quota, requestId, completionId, Rejection: "InvalidChoiceCount");
+        var choice = choices[0];
+        var message = Field(choice, "message");
+        var finish = String(choice, "finish_reason") switch { "stop" => "stop", "length" => "length", _ => "invalid_finish" };
+        bool Present(string field) => Field(message, field).ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined);
+        bool HasCalls(string field) => Present(field) && !(Field(message,field) is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 0);
+        var decision = String(message, "content");
+        string? rejection;
+        if (Present("refusal")) rejection = "ProviderRefusal";
+        else if (HasCalls("tool_calls") || HasCalls("executed_tools") || Present("function_call"))
+            rejection = "UnexpectedProviderToolCall";
+        else if (finish == "length") rejection = "Truncated";
+        else if (finish != "stop") rejection = "UnsuccessfulFinish";
+        else if (String(message, "role") != "assistant") rejection = "InvalidMessageRole";
+        else rejection = string.IsNullOrWhiteSpace(decision) ? "MissingDecisionContent" : null;
+        return new(status, finish, rejection == null ? decision : null, counts, quota, requestId, completionId, Rejection: rejection);
+    }
+
+    private static string? Identifier(string? value) => value is { Length: > 0 and <= 128 } &&
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? value : null;
+
+    private static JsonElement Field(JsonElement parent, string name) => parent.ValueKind == JsonValueKind.Object &&
+        parent.TryGetProperty(name, out var value) ? value : default;
+    private static string? String(JsonElement parent, string name) =>
+        Field(parent,name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+    private static int? Number(JsonElement parent, string name) =>
+        Field(parent,name) is { ValueKind: JsonValueKind.Number } value && value.TryGetInt32(out int n) && n >= 0 ? n : null;
+}

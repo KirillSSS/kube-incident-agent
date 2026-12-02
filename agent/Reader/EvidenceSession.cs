@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using k8s.Autorest;
 
 namespace IncidentAgent;
@@ -9,7 +10,8 @@ public sealed record ToolExecution(Guid CallId, Tool Tool, DateTimeOffset Starte
 
 public sealed record Observation(Guid SessionId, Guid CallId, Guid EvidenceId, string Namespace, Tool Source,
     DateTimeOffset Started, DateTimeOffset Ended, double DurationMs, string Status, string? Limitation,
-    string? ResourceVersion, string? Cursor, OperationCounts Operations, ToolExecution Execution, JsonElement[] Rows);
+    string? ResourceVersion, string? Cursor, OperationCounts Operations, ToolExecution Execution, JsonElement[] Rows,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int InitialOffset = 0);
 
 public sealed record EvidenceView(Guid SessionId, Guid EvidenceId, string ViewId, Guid CallId, Tool Source,
     string Namespace, DateTimeOffset Started, DateTimeOffset Ended, double DurationMs, string Status,
@@ -25,8 +27,24 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
     private readonly SemaphoreSlim gate = new(1);
     private readonly EventSubjects subjects = new();
     private long bytes;
+    internal int AdmittedTools { get; private set; }
+    internal int StartedTools { get; private set; }
+    internal int RecordedTools { get; private set; }
 
-    private void Append(object record)
+    internal string Digest()
+    {
+        try
+        {
+            using var stream = File.OpenRead(Path.Combine(directory, $"{Id}.jsonl"));
+            return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new EvidencePersistenceException(ex);
+        }
+    }
+
+    internal void Append(object record)
     {
         var data = JsonSerializer.SerializeToUtf8Bytes(record, Catalogue.Json);
         try
@@ -56,22 +74,31 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         _ => (tool, null)
     };
 
-    public async Task<IReadOnlyList<EvidenceView>> Execute(IReadOnlyList<Tool> batch, CancellationToken token)
+    private void ValidateBatch(IReadOnlyList<Tool> batch, bool requireKnownEventSubject)
+    {
+        if (batch.Count is < 1 or > 3 || batch.Any(t => !Catalogue.Valid(t)))
+            Reject(Status.InvalidArguments);
+        foreach (var tool in batch)
+        {
+            if (requireKnownEventSubject && tool is Events events && subjects.Name(events.PodUid) == null)
+                Reject(Status.InvalidArguments);
+            var (query, cursor) = Page(tool);
+            if (cursor != null && (!cursors.TryGetValue(cursor, out var binding) || binding.Query != query))
+                Reject(Status.Unavailable);
+            if (tool is History h && (!records.TryGetValue(h.EvidenceId, out var obs) ||
+                h.Offset > 0 && h.Offset >= obs.Rows.Length))
+                Reject(Status.Unavailable);
+        }
+    }
+
+    public async Task<IReadOnlyList<EvidenceView>> Execute(IReadOnlyList<Tool> batch, CancellationToken token,
+        bool requireKnownEventSubject = false)
     {
         await gate.WaitAsync(token);
         try
         {
-            if (batch.Count is < 1 or > 3 || batch.Any(t => !Catalogue.Valid(t)))
-                Reject(Status.InvalidArguments);
-            foreach (var tool in batch)
-            {
-                var (query, cursor) = Page(tool);
-                if (cursor != null && (!cursors.TryGetValue(cursor, out var binding) || binding.Query != query))
-                    Reject(Status.Unavailable);
-                if (tool is History h && (!records.TryGetValue(h.EvidenceId, out var obs) ||
-                    h.Offset > 0 && h.Offset >= obs.Rows.Length))
-                    Reject(Status.Unavailable);
-            }
+            ValidateBatch(batch, requireKnownEventSubject);
+            AdmittedTools += batch.Count;
 
             var views = new List<EvidenceView>();
             foreach (var tool in batch)
@@ -80,6 +107,9 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 var start = DateTimeOffset.UtcNow;
                 var timer = Stopwatch.StartNew();
                 var callId = Guid.NewGuid();
+                if (requireKnownEventSubject)
+                    Append(new { type = "toolStart", sessionId = Id, callId, tool, started = start });
+                StartedTools++;
                 var counts = new OperationCounts();
                 ToolExecution Execution() => new(callId, tool, start, DateTimeOffset.UtcNow, timer.Elapsed.TotalMilliseconds);
                 if (tool is History h)
@@ -89,6 +119,7 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                     var view = View(original, h.Offset) with { Operations = counts, Execution = Execution() };
                     Append(new { sessionId = Id, view.Execution, view.Operations, view.EvidenceId, view.ViewId,
                         originalCallId = original.CallId });
+                    RecordedTools++;
                     views.Add(view);
                     continue;
                 }
@@ -103,6 +134,11 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                     collected = await source.Read(tool, cursor == null ? null : cursors[cursor].Token, subjects, deadline.Token);
                     status = collected.Outcome;
                 }
+                catch (InvestigationLimit limit)
+                {
+                    status = Status.Partial;
+                    collected = new([], limit.Message);
+                }
                 catch (Exception ex) when (FailureStatus(ex) != null)
                 {
                     status = FailureStatus(ex)!.Value;
@@ -113,6 +149,12 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                         _ => "Collection did not complete"
                     };
                     collected = new([], failureReason);
+                }
+                catch (Exception) when (requireKnownEventSubject)
+                {
+                    Append(new { type = "collectorFailure", sessionId = Id, callId, operations = counts,
+                        durationMs = timer.Elapsed.TotalMilliseconds });
+                    throw;
                 }
                 finally { OperationCounts.Current.Value = null; }
                 var rows = new List<JsonElement>();
@@ -148,15 +190,16 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 if (token.IsCancellationRequested) status = Status.Cancelled;
                 if (status == Status.Success && limitation != null) status = Status.Partial;
                 var execution = Execution();
-                var observation = new Observation(Id, callId, Guid.NewGuid(), "incident-lab", tool,
-                    start, execution.Ended, execution.DurationMs, status.ToString(), limitation,
-                    collected.ResourceVersion, next, counts, execution, rows.ToArray());
-                Append(observation);
-                records.Add(observation.EvidenceId, observation);
                 var offset = tool is Deployment { Section: "containers" } or Pod { Section: "containers" }
                     ? containersOffset ?? 0 : 0;
+                var observation = new Observation(Id, callId, Guid.NewGuid(), "incident-lab", tool,
+                    start, execution.Ended, execution.DurationMs, status.ToString(), limitation, collected.ResourceVersion,
+                    next, counts, execution, rows.ToArray(), requireKnownEventSubject ? offset : 0);
+                Append(observation);
+                RecordedTools++;
+                records.Add(observation.EvidenceId, observation);
                 views.Add(View(observation, offset));
-                if (status == Status.Cancelled) break;
+                if (status == Status.Cancelled || OperationBudget.Current.Value?.Remaining == 0) break;
             }
             return views;
         }

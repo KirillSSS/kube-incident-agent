@@ -4,15 +4,25 @@ using System.Text.Json;
 using IncidentAgent;
 using k8s;
 
+// Exercise the CLI's cold-start order before any other serializer has initialized options.
+using (var coldClient = new HttpClient(new StubHandler()))
+    _ = new Groq(coldClient, Groq.Primary).Request("Synthetic cold start");
 var temp = Directory.CreateTempSubdirectory();
 try
 {
+    if (args is ["--trace-fixture"])
+    {
+        await InvestigationContracts.TypedEvidenceRoundTrip(temp.FullName, export: true);
+        return 0;
+    }
     await FailureDiagnostics(temp.FullName);
     await Contracts(temp.FullName);
     await Provider(temp.FullName);
     await ResourceContracts(temp.FullName);
     await ConfigurationProjectionContracts(temp.FullName);
     await ReviewContracts.Run(temp.FullName);
+    await InvestigationContracts.Run(temp.FullName);
+    Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");
     return 0;
 }

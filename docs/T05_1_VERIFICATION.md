@@ -1,0 +1,247 @@
+# T05.1 verification — first LLM investigation
+
+## Status and provenance
+
+The second follow-up verified all four remaining findings offline. The GPT-OSS 120B synthetic smoke passed on 2 December 2026. Groq returned HTTP 429 for Qwen 3.8 27B, so Qwen compatibility remains unverified. Rollout, live isolation and RBAC, the first independent live S01 diagnosis, and recovery remain pending.
+
+T04 live acceptance is recorded on 30 November in [T04 verification](T04_VERIFICATION.md). Those four controller runs used the reader. They supply no LLM result. The experiment controller, scenario definitions, workload images and T04 deployment recipe are independent of this change. A separate Kustomize overlay reuses the T04 Deployment, Service and scoped identity.
+
+The approved [architecture](ARCHITECTURE.md), especially §§4–8, 14 and 16–17, governs the implementation. The checkout lacked the referenced `docs/LLM_STRATEGY.md`. A local copy titled *LLM Strategy*, dated 26 November, with the same project and target path, was consulted (SHA-256 `1aceabd1e71fc6ec97db66a73e7fcb58b3df738476da74e49d0d842bb3428b70`). Its model selection agrees with §7. The architecture resolves its earlier open protocol choices.
+
+## Second follow-up — 2 December 2026
+
+| Finding | Correction and verification |
+| --- | --- |
+| H2 — Evidence verification | The previous verifier compared a slice sized by the presented view. A shorter view therefore passed. The verifier now reconstructs each projection from its journaled observation and the initial offset or exact history call. It applies the original count and UTF-16 length limits, reconstructs the target identity and computes the next offset. It compares the ordered complete list of projected views with each outbound request, and rejects duplicate JSON properties. Tests recompute the receipt digest after removing rows or entire views, changing the next offset, substituting identity or using an unrequested history offset. All are rejected. A journal from the actual .NET writer also passed. |
+| M3 — Secret mount | The checker verifies the read-only volume root at `/run/groq`, rejecting `subPath`, `subPathExpr`, duplicate mount paths and optional Secret projections. The live checker includes a reader-container probe for a regular, readable, nonempty `/run/groq/key`. The probe does not print file contents. The synthetic mount cases and Kustomize rendering passed. The Pod check awaits deployment. |
+| M4 — Completion limit | The Python verifier checks each reported completion against its request. The .NET adapter marks over-limit usage inconsistent, the investigation ends before executing the decision, and the smoke predicate rejects the receipt. Regression fixtures cover exactly 2,000 and 2,001 tokens. [Groq Chat Completions API](https://console.groq.com/docs/api-reference) |
+| Smoke diagnostics | The CLI emits a sanitized JSON receipt with a stage and exit status, including credential, initialization and transport failures. Response codes distinguish HTTP failure, wrong model, malformed provider JSON, truncation, refusal, missing decision content, malformed decision JSON, schema mismatch and invalid intent or payload. The host runner saves a receipt when Docker or the process fails before the application can report. No raw provider or process error body is included. Tests exercised empty and invalid application output, Docker timeout, initialization failure, missing credentials and DNS failure. |
+
+### Recorded smoke requests
+
+The two authorized requests used runtime image `sha256:ffa64ec65691e73b57eca0253a98f3475fada08b86959ee83d48af1137618994`, medium reasoning effort and a 2,000-token completion cap. Both receipts are in `~/.local/state/kube-incident-agent/t05-groq-followup.oPNMvjsl/`. The directory is mode 0700 and the receipts mode 0600. A host-side check confirmed the key value was absent from both receipts.
+
+| Model | Receipt |
+| --- | --- |
+| GPT-OSS 120B | HTTP 200, `stop`, `Abstain` passed, exit 0. Groq reported 1,420 input and 149 completion tokens, including 108 reasoning tokens. Total 1,569, cached usage unreported. The request ID was `req_01m8t2a1smeqbt4b10ev629j2e`. |
+| Qwen 3.8 27B | HTTP 429 `rate_limit_exceeded`, exit 1. No completion or usage was returned. The request ID was `req_01m8t2a39aeh6vvbxnbcgjxc35`. Groq reported 1,000 remaining daily requests and 8,000 remaining minute tokens, with no `Retry-After` delay. Those counters cover two of Groq's organizational limit dimensions. The receipt confirms provider throttling but does not identify which limit fired. [Groq rate limits](https://console.groq.com/docs/rate-limits) |
+
+The two-request window is exhausted. A new approved Qwen smoke is needed to clear the existing compatibility gate before formal S01 acceptance. Use the Qwen request ID to reconcile the limit with the organization settings or Groq support if needed. Live S01 still needs authorized rollout, Secret file readiness and RBAC checks, private trace export, independent diagnosis assessment and verified comparable recovery.
+
+### Verification executed
+
+- `python3 -m unittest discover -s tests -p test_first_investigation.py` passed all 10 focused tests.
+- Docker test image `sha256:81ad97ed5f0c1e099b11c1b80f35e99b6646ee523d951749899cf6f7943bd14d` passed the T04 and T05.1 contracts with networking disabled and the root filesystem read-only. The separate `--trace-fixture` run passed the independent Python verifier.
+- The smoke runtime produced matching status-1 receipts for missing key file and offline DNS failure. The investigator overlay rendered, Python compilation passed, and the updated runbook passed Bash syntax and whitespace checks. Earlier integration results are recorded below.
+
+## Independent review follow-up — 30 November 2026
+
+### Two real inference requests on Groq Free
+
+The operator-provided key file was owned by the invoking user with mode 0600. Docker mounted that single file read-only, ran with dropped capabilities and a read-only root, and had no Kubernetes or experiment mount. The command line contained the file path. No key value, raw model output or private reasoning was logged. Owner-only receipts and process exit codes are under `~/.local/state/kube-incident-agent/t05-groq.te2KAf9f/`. The initial stdout files are empty; preserve them as failed artifacts.
+
+| Request | Observed result | Scope of evidence |
+| --- | --- | --- |
+| GPT-OSS 120B, strict schema, medium, 2,000 requested completion tokens | HTTP 200, matching model and one choice, finish `stop`. Prompt 1,392, completion 337, total 1,729, including 291 reasoning tokens. Cached input missing. Remaining 999 daily requests and 6,372 minute tokens. | `gpt-oss-http.json` recorded `valid=false` and exit 1. Groq accepted the configured request; the local abstention contract did not pass. This receipt lacks the rejection reason and raw decision. Neither provider nonconformance nor a particular model decision can be inferred. |
+| Qwen 3.8 27B, JSON object, hidden reasoning format, medium, 2,000 requested completion tokens | The original CLI failed initializing the local decision schema after receiving a response. Its validation branch is reached only after a successful HTTP response, matching model, one completed assistant choice and non-null content. | The response supports model availability and request acceptance. The local exception preceded receipt serialization, so exact usage, identifiers, status code and JSON/abstention validity are unavailable. No second Qwen inference was performed. |
+
+**Cold-start defect.** The original CLI accidentally relied on another call first populating a serializer resolver. A new first-in-process regression reproduced the .NET schema-export exception. The exact original image with a dummy key and networking disabled failed before HTTP for GPT-OSS and reached the HTTP transport for Qwen. Hence the initial GPT-OSS process did not consume an inference; only its corrected invocation sent a request. Both configurations now initialize the explicit resolver before dispatch. Future receipts distinguish missing content, schema/JSON, semantic validation and unexpected intent without saving private reasoning. A follow-up successful smoke for each profile requires fresh authorization.
+
+**Free-profile feasibility.** The measured GPT-OSS synthetic request used 5,832 wire bytes. The old estimate was 2,980 tokens against 1,392 reported. In a replay of the independent fixture, the original three-tool estimates were 3,077 before collection and 4,788 afterward. Changing the stable-prefix estimate avoids charging transport/schema bytes at the dynamic-evidence rate. Three bytes per static token is more conservative than the observed approximately 4.19 wire bytes per input token. Only one short synthetic request was measured. The real KubernetesClient regression for two Deployments, Service and empty EndpointSlice now fits all three views under 4,500; it checks that the old estimate exceeded the target. Raising the cap would spend more of the available minute quota. Dropping rows or packing by priority would change visibility. Neither change is necessary for this case. GPT-OSS and Qwen have documented 131,072-token model contexts, independently of the application's input target, session aggregate and account throughput. Groq lists 8K TPM, 30 RPM, 200K TPD and 1K RPD on Free for these models. A single 4,500 + 2,000 request can fit a fresh minute quota; successive calls can still get a 429. One sample establishes neither sustained throughput nor S01 success. [Groq rate limits](https://console.groq.com/docs/rate-limits)
+
+### Findings and regression evidence
+
+| Finding | Reproduction, correction and verification |
+| --- | --- |
+| H1 | The original collector counterexample committed one observation then reported zero executions. Admission, call start and durable observation/retrieval counts now advance at their actual boundaries. Each investigation call has a pre-execution record. An unexpected collector failure retains the call ID and partial operation counts. A three-member fault regression verifies 3 admitted, 2 started, 1 recorded, no third dispatch and incomplete trace. |
+| H2 | The old final-record equality gate accepted a one-line journal. The new independent host verifier checks a SHA-256 digest of the exact preterminal bytes bound to the stdout result, record order, IDs, attempts, reported usage, proposal/execution linkage, source observations, exposed references and terminal counters. It checks the finalized controller result, same run, S01 metadata and ACTIVE-to-RESETTING time window. A matching digest alone is insufficient. Removal of each required record and each invalid controller flag have negative tests. Recovery precedes structural and independent semantic acceptance. |
+| M1 | The original validator admitted both a Backend Pod probe and a Backend container log request on an exposed API Pod. It now rejects contradicting workload/name and visible app label bindings across the whole decision. A compatible UID/name/container still passes; execution rechecks current Pod identity and ownership. |
+| M2 | Both the original review binary and the new real projection regression reproduce the old admission failure. The static-only change preserves the complete dynamic context, completion reservation, all hard caps and explicit overflow. |
+| M3 | The admitted-Pod checker verifies effective UID/GID, runAsNonRoot, fsGroup, RuntimeDefault seccomp, zero added capabilities and exact 64Mi emptyDir. Live PID 1 status must confirm effective IDs, capability masks, seccomp filtering and NoNewPrivs. Stubbed negative tests cover container overrides, missing storage limit, kernel security mismatches and the exact named Secret GET; a 404 or an allowed read cannot pass. Actual admitted Pod and authenticated 403 checks await rollout. |
+| M4 | Former rejection records had no reason; incompatible token subsets were accepted as ordinary measurements. Records now classify rejection, retain bounded provider request/completion IDs and error code when available, preserve nullable raw counts and flag contradictions. Admission conservatively retains at least the reservation for inconsistent usage. Acceptance requires complete consistent usage for every inference. Tests cover mismatched subsets, boundary equality, absent fields and private reasoning exclusion. |
+
+### Follow-up verification actually run
+
+The Release .NET suites passed on SDK 10.0.404 and in the pinned non-root test container with networking disabled, read-only root and a bounded tmpfs. The final container printed **4,773 → 3,813 estimated input tokens** for the three-tool regression, including the exact evidence rows. Values can differ by a token with serialized timestamps. The additional `--trace-fixture` container entry point sent the real writer's synthetic journal and independently returned result through `python3 tests/verify_first_investigation.py --offline-fixture`; that cross-language check passed and now runs in CI.
+
+| Verification | Result |
+| --- | --- |
+| `python3 -m unittest discover -s tests -p 'test_*.py'` | 76 passed. The focused acceptance, isolation and named Secret denial tests also passed separately. |
+| Final local Docker config IDs | Runtime `sha256:50ce2b998d784c71a9fd01bb8b13604b91832bc9b9060b18f038ce9692234f29`. Tests `sha256:6adf0682589cd10b164758555b514a4c8c7b465b16109a8bd70c20df6d3ab06b`. No image was loaded into kind. |
+| Static checks | Base workload, T04 reader and investigator overlay rendered; ConfigMap RBAC checks passed for both agent renders. Python compilation, Bash syntax (including the documented command blocks), and whitespace checks passed. Hosted Actions has not been observed. |
+
+Self-review also exercised missing records even with a recomputed digest, a terminal-only trace, a changed evidence row, failed comparability after recovery, and a container-level identity override. The time-window checker handles .NET timestamps on Ubuntu's Python 3.10. S01 remains gated on both successful model smokes, deployment/isolation and authenticated RBAC receipts, private trace preservation, independent diagnosis review and valid comparable recovery. Repeating inference needs a new explicit request; this follow-up made no Kubernetes changes.
+
+## What runs
+
+Invoke the same .NET binary with `investigate MODEL` in-cluster, or append `--reader-config /reader.json` for the explicit T04 external reader identity. A single bounded stdin document carries a neutral symptom, namespace and fresh opaque incident UUID. Trust settings come from the invocation. Each admitted investigation owns a fresh evidence session, runs sequentially, and writes its terminal result to stdout. A process-held file lock excludes concurrent manual investigations sharing the evidence volume. Operators reserve the lab exclusively, including across execution modes. Process or transport loss requires manual reconciliation. The authenticated session API, automatic dispatch/restart handling and incremental host export belong to T05.3.
+
+| Selection | Chat Completions request |
+| --- | --- |
+| `openai/gpt-oss-120b` | Strict named JSON Schema generated from the decision types and the existing polymorphic T04 tool catalogue. |
+| `qwen/qwen3.8-27b` | JSON object mode, explicit envelope and tool shapes, hidden reasoning format. |
+
+Both use the exact model ID, fixed medium effort, maximum 2,000 completion tokens, application tool requests and non-streaming HTTPS to Groq. The client rejects redirects, mismatched returned model, incomplete choices, native tool calls and refusals. It never switches models. Smoke commands use synthetic input and the investigation wire format; they require no Kubernetes credential. The provider documents the strict-object restrictions, Qwen reasoning format and account-dependent quotas. Availability, compatible parameter combinations, actual usage fields and organization settings need separate live evidence. [Groq structured outputs](https://console.groq.com/docs/structured-outputs) · [GPT-OSS](https://console.groq.com/docs/model/openai/gpt-oss-120b) · [Qwen](https://console.groq.com/docs/model/qwen/qwen3.8-27b) · [Rate limits](https://console.groq.com/docs/rate-limits) · [Data controls](https://console.groq.com/docs/your-data)
+
+Each decision selects Investigate with 1–3 independent typed requests, Finalize with a structured candidate, or Abstain with limitations. The engine validates the entire envelope, reference scope, visible view IDs, target identities, tool bounds and historical bindings before the first member runs. Operational failures can produce partial results after admission. Baseline structural validation allows empty claim support. An accepted candidate still needs independent causal review.
+
+| Resource | T05.1 policy |
+| --- | --- |
+| Model | 12 logical iterations, 16 physical attempts, one correction per invalid decision, two corrections across a run. Transport/authentication/429/5xx errors terminate the first slice explicitly. |
+| Time | 180 s investigation, 45 s per inference, cancellation propagated through tools. Reuses T04's tighter eight-second collection deadline. |
+| Tokens | 4,500 estimated input tokens for free, 6,000 for paid, 60,000 aggregate input and 16,000 aggregate output. Missing input/output usage keeps the corresponding reservation. Reasoning and cached tokens are reported subsets. |
+| Evidence | 20 requested tools, 60 underlying Kubernetes requests + workload probes. Counters are checked at transport boundaries. The exact request body is journaled before inference. The next request includes the compact views returned so far. Overflow terminates explicitly. |
+| Storage | One 8 MiB bounded, flushed JSONL journal per session on the 64 MiB evidence volume. Persistence failure stops new work and yields an incomplete trace. Export before Pod replacement. |
+
+For GPT-OSS the estimator charges one token per three UTF-8 bytes of the fixed request with empty user content, one per two incremental bytes for evidence/context, and 64 framing tokens, rounding up each segment. Qwen retains the original two-byte estimate plus margin. These are admission estimates, not provider tokenizer counts. Application input and completion caps fit well within the documented model windows. The free profile does not guarantee that successive calls fit the organization's remaining minute quota. The first slice records rate headers and fails on HTTP 429. Reversible context packing, finalization reservation, retry scheduling and treatment comparison are T05.2 work.
+
+## Verification and self-review
+
+The .NET contracts run the actual request builder, HTTP response parser, decision validator, loop and T04 journal with fake HTTP and evidence boundaries. Both model profiles performed a two-inference investigation, acquired a new observation and referenced its runtime view ID in a diagnosis. Recorded reasoning-token counts, absent cache counters and exclusion of provider reasoning text were checked separately. Other cases include duplicate keys, unknown tools, invalid arguments, mixed invalid batches, unknown history, unseen references, truncation followed by correction, abstention, partial tool failure, cancellation after dispatch, quota/auth/5xx failures, reported token overrun, missing output usage, blocked transport at the operation limit and persistence failure.
+
+Self-review reproduced a free-profile Qwen request exceeding 4,500 estimated tokens **before its first inference** when the expanded strict schema was embedded in system text. The Qwen wire profile now uses a compact typed description, and both profiles must complete on the free target. Inspection of the .NET schema exporter also found that it hoisted the tool union's object type above its variants. Each variant now explicitly names its type, required properties, discriminator and closed-object policy. Tests inspect the transmitted schema. The journal records nullable usage separately from conservative admission totals. The final review added pre-execution rejection of unseen Pod UIDs in a mixed batch and ensured that daily request and minute token headers retain distinct meanings.
+
+The existing CI job runs both .NET suites inside the network-disabled test image and renders the overlay. Hosted CI has not been observed for these uncommitted changes.
+
+### Initial implementation receipts (before the independent review fixes)
+
+Worktree based on `7f65ea85c689ee1a6aabd72a00d7e9a2ae2de159`, with the T05.1 changes uncommitted.
+
+| Command or boundary | Observation |
+| --- | --- |
+| `DOTNET_CLI_HOME=/tmp/t05-cli /tmp/t04-sdk/dotnet run --project agent/Tests -c Release --no-restore -p:UseSharedCompilation=false` | SDK 10.0.404 with the restored T04 packages. Both suites exited 0. A second test drove the real Kubernetes C# Deployment list deserializer, T04 field projection, a second Groq request and the persisted diagnosis. It checked desired zero, omitted actual replicas, the returned UID and exclusion of a private annotation. The HTTP responses were synthetic. |
+| `python3 -m unittest discover -s tests -p 'test_*.py'` | 71 tests passed. |
+| Docker builds in the next section | Runtime config ID `sha256:629331100e7e417491c015334998cc6d4176f2f04434c8f9865cc4433ff60edc`. Final test image `sha256:84d1a866f0f23726305c198fe415a1c056e1ab9f8dacdc9318d3ee204185922a`. Runtime inspection under a network-disabled, read-only root reported 1654:1654, tar/env/cat present, and no /src, controller directory or baked key. |
+| `docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1` | Final test image exited 0 and printed both T04 and T05.1 suite success messages, including the typed evidence round trip. |
+| `kubectl kustomize infra/investigator`, `python3 tests/check_reader_render.py /tmp/t05-base-render.yaml /tmp/t05-investigator-render.yaml` | Overlay rendered with the new image, original RBAC and read-only key projection. ConfigMap allowlist matched the rendered base workload. |
+| `scripts/experiment status --json` | IDLE, reachable, null run ID, recoveryRequired=false. This read-only check did not establish a fresh workload baseline. |
+| Runbook and repository checks | Bash syntax of the command blocks, Python compilation of the isolation checker and `git diff --check` passed. Live commands below remain opt-in procedures. |
+
+## Ubuntu build and offline verification
+
+Run in Bash from the repository root. Use Docker, kubectl, kind, jq and Python 3. These steps do not deploy anything.
+
+```bash
+set -euo pipefail
+umask 077
+image=kube-incident-investigator:t05-1
+tests=kube-incident-investigator-tests:t05-1
+root="$HOME/.local/state/kube-incident-agent"
+mkdir -p "$root"
+receipts=$(mktemp -d "$root/t05-1.XXXXXXXX")
+git rev-parse HEAD > "$receipts/source.txt"
+git status --short >> "$receipts/source.txt"
+docker build --target tests -f agent/Dockerfile -t "$tests" agent
+docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m "$tests"
+docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m "$tests" --trace-fixture |
+  python3 tests/verify_first_investigation.py --offline-fixture
+docker build -f agent/Dockerfile -t "$image" agent
+docker image inspect --format '{{.Id}}' "$image" | tee "$receipts/image.txt"
+kubectl kustomize infra/investigator > "$receipts/investigator.yaml"
+python3 -m unittest discover -s tests -p 'test_*.py'
+git diff --check
+```
+
+## Credential and provider smokes (separate opt-in)
+
+For this workspace, use `keyfile="$HOME/.config/kube-incident-agent/groq-api-key"`. Confirm the account's model permissions, limits and data controls with the owner. Use a dedicated Groq key. For an existing mode-0600 key file outside Git set `keyfile` to its absolute path. To **provision** a new local key file after permission, use a hidden prompt in the same shell. Keep shell tracing disabled. The key itself must never enter command arguments, receipts or chat.
+
+```bash
+set +x
+keydir=$(mktemp -d "$root/groq-credential.XXXXXXXX")
+keyfile="$keydir/key"
+IFS= read -rs -p 'Groq API key: ' provider_key
+printf '\n'
+printf '%s' "$provider_key" > "$keyfile"
+unset provider_key
+chmod 600 "$keyfile"
+```
+
+For a separately authorized smoke window, run one request per approved model. The helper creates each receipt exclusively with mode 0600 before launching Docker. It checks the key file's owner and mode, mounts just the key read-only and records the application stage and exit status or a Docker failure code. The synthetic user message supplies an explicit evidence-free abstention example. A passing receipt requires HTTP success, a locally valid abstention and complete, consistent usage within the per-request completion limit.
+
+```bash
+smoke_rc=0
+for model in openai/gpt-oss-120b qwen/qwen3.8-27b; do
+  python3 scripts/groq-smoke.py "$image" "$model" "$keyfile" "$receipts/smoke-${model##*/}.json" || smoke_rc=1
+done
+test "$smoke_rc" = 0
+```
+
+Preserve both receipts. Reconcile failure stages and provider request IDs before seeking approval for further inference.
+
+## Guarded deployment
+
+After **Secret provisioning and rollout approval**, reserve the dedicated lab exclusively. Continue in the same shell on the accepted T04 installation. Verify the target and archive its current ephemeral evidence before changing the agent Pod. The create-only Secret command stops on a name collision. For an already approved provisioned Secret, use that existing Secret after confirming its provenance with the operator.
+
+```bash
+unset XDG_STATE_HOME
+k=(kubectl --kubeconfig "$root/kubeconfig" --context kind-kube-incident-agent)
+a=("${k[@]}" -n agent-system)
+idle() { scripts/experiment status --json | jq -e '.state=="IDLE" and .data.target=="reachable" and (.data.recoveryRequired==false)' >/dev/null; }
+idle
+bash scripts/cluster.sh check
+bash scripts/workloads.sh verify base
+scripts/experiment check --json > "$receipts/preflight.json"
+"${a[@]}" exec deployment/incident-agent -- tar -C /evidence -cf - . > "$receipts/prior-evidence.tar"
+tar -tf "$receipts/prior-evidence.tar" > "$receipts/prior-files.txt"
+"${a[@]}" create secret generic incident-agent-groq --from-file="key=$keyfile"
+kind load docker-image --name kube-incident-agent "$image"
+generation=$("${a[@]}" get deployment incident-agent -o jsonpath='{.metadata.generation}')
+"${k[@]}" apply -k infra/investigator
+if [[ $generation == "$("${a[@]}" get deployment incident-agent -o jsonpath='{.metadata.generation}')" ]]; then
+  "${a[@]}" rollout restart deployment/incident-agent
+fi
+"${a[@]}" rollout status deployment/incident-agent --timeout=120s
+python3 tests/verify_reader_isolation.py --investigator --expected-image-id "$(cat "$receipts/image.txt")" | tee "$receipts/isolation.txt"
+reader_dir=$(mktemp -d)
+python3 scripts/reader-config.py "$reader_dir/kubeconfig"
+bash scripts/verify-reader.sh "$reader_dir/kubeconfig" | tee "$receipts/rbac.txt"
+rm -- "$reader_dir/kubeconfig"
+rmdir -- "$reader_dir"
+idle
+```
+
+The isolation verifier requires the Secret volume root at `/run/groq`, with no subpath or subpath expression. Its live check confirms that `/run/groq/key` is a readable, nonempty regular file from inside the reader container. It reports only success or failure.
+
+## First manual S01 investigation and recovery
+
+After **S01 injection, inference and reset approval**, use the controller to verify fault establishment. Bind receipts on the host to the exact Pod and controller run. Generate only a neutral UUID and symptom for the agent. Use one invocation; retain unsuccessful attempts. Select the paid input profile only for an account where it was explicitly chosen before the run.
+
+```bash
+idle
+scripts/experiment check
+pod=$("${a[@]}" get pods -l app=incident-agent -o json | jq -er '.items | select(length==1) | .[0].metadata.name')
+"${a[@]}" get pod "$pod" -o json | jq '{uid:.metadata.uid, runtime:.status.containerStatuses[0]|{containerID,imageID,restartCount}}' > "$receipts/instance.json"
+iid=$(cat /proc/sys/kernel/random/uuid)
+jq -n --arg id "$iid" '{schemaVersion:1,incidentId:$id,namespace:"incident-lab",symptom:"Item lookup request failed"}' > "$receipts/incident.json"
+scripts/experiment inject S01 --json > "$receipts/injection.json"
+run=$(jq -er 'select(.state=="ACTIVE") | .runId | strings | select(length>0)' "$receipts/injection.json")
+rc=0
+"${a[@]}" exec -i "$pod" -- env GROQ_PROFILE=free dotnet Reader.dll investigate openai/gpt-oss-120b \
+  < "$receipts/incident.json" > "$receipts/result.json" || rc=$?
+printf '%s\n' "$rc" > "$receipts/investigation.exit"
+sid=$(jq -er --arg iid "$iid" 'select(.incidentId==$iid) | .sessionId | strings | select(test("^[0-9a-f-]{36}$"))' "$receipts/result.json")
+export_rc=0
+"${a[@]}" exec "$pod" -- cat "/evidence/$sid.jsonl" > "$receipts/agent.jsonl" || export_rc=$?
+"${a[@]}" get pod "$pod" -o json | jq '{uid:.metadata.uid, runtime:.status.containerStatuses[0]|{containerID,imageID,restartCount}}' | cmp - "$receipts/instance.json"
+scripts/experiment status --json | jq -e --arg run "$run" '.state=="ACTIVE" and .runId==$run'
+scripts/experiment reset --json | tee "$receipts/reset.json"
+scripts/experiment check --json | tee "$receipts/postflight.json"
+idle
+test "$export_rc" = 0
+python3 tests/verify_first_investigation.py "$receipts" "$root/experiments/runs/$run"
+```
+
+If injection, exec, result, identity, export or terminal checks fail, preserve all files. Inspect `scripts/experiment status --json`. A disconnected exec or a network timeout can leave the process running. Under exclusive ownership establish process exit or original instance loss before resetting the same run; follow [controller recovery](CONTROLLER_OPERATIONS.md). An inconclusive or failed diagnosis with confirmed process exit still requires reset. Preserve the trial even if recovery succeeds.
+
+Inspect the terminal diagnosis, reported usage and the exact views shown. Compare the **meaning** of each material claim with the cited rows and the controller's independent S01 fault snapshot. Verify the root cause, entity and mechanism, including the distinction between zero desired Backend replicas, intermediate missing endpoints and client-visible failure. The host reviewer has the oracle. The Pod receives none of these scoring criteria.
+
+```bash
+jq . "$receipts/result.json"
+jq -c 'select(.type=="response") | {iteration,attempt,status,finish,usage,quota,durationMs}' "$receipts/agent.jsonl"
+jq -c 'select(.type=="request") | {attempt,views:(.body|fromjson|.messages[1].content|fromjson|.views)}' "$receipts/agent.jsonl"
+jq -c 'select(.execution!=null) | {evidenceId,source,status,limitation,operations}' "$receipts/agent.jsonl"
+cat "$receipts/reset.json" "$receipts/postflight.json"
+```
+
+Formal T05.1 acceptance requires recorded real-model smokes, actual Pod/image/RBAC receipts, an independently established S01, a correct evidence-grounded live diagnosis with usage, original trace export and verified recovery. Manual CLI tests establish neither autonomous controller integration nor research accuracy.

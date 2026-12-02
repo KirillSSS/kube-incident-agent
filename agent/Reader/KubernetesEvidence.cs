@@ -311,7 +311,11 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
         int? statusCode = null;
         try
         {
-            if (OperationCounts.Current.Value is { } counts) counts.HttpProbes++;
+            if (OperationCounts.Current.Value is { } counts)
+            {
+                OperationBudget.Current.Value?.Consume();
+                counts.HttpProbes++;
+            }
             using var response = await probes.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token);
             statusCode = (int)response.StatusCode;
             using var stream = await response.Content.ReadAsStreamAsync(token);

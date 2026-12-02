@@ -1,4 +1,4 @@
-name: T01–T04 quality gate
+name: T01–T05.1 quality gate
 
 on:
   pull_request:
@@ -61,8 +61,12 @@ jobs:
         run: |
           kubectl kustomize infra/agent > "$RUNNER_TEMP/reader.yaml"
           python3 tests/check_reader_render.py "$RUNNER_TEMP/base.yaml" "$RUNNER_TEMP/reader.yaml"
-      - name: Reader offline contracts and release image
+      - name: Reader and investigation offline contracts and release image
         run: |
-          docker build -f agent/Dockerfile --target tests -t kube-incident-reader-tests:t04 agent
-          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-reader-tests:t04
-          docker build -f agent/Dockerfile -t kube-incident-reader:t04 agent
+          docker build -f agent/Dockerfile --target tests -t kube-incident-investigator-tests:t05-1 agent
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --trace-fixture |
+            python3 tests/verify_first_investigation.py --offline-fixture
+          docker build -f agent/Dockerfile -t kube-incident-investigator:t05-1 agent
+          kubectl kustomize infra/investigator > "$RUNNER_TEMP/investigator.yaml"
+          grep -Fq 'image: kube-incident-investigator:t05-1' "$RUNNER_TEMP/investigator.yaml"
