@@ -12,12 +12,18 @@ This is a reproducible Software Engineering research prototype, not a production
 
 ## Source of Truth
 
-- `docs/TEST_ENVIRONMENT.md` — infrastructure architecture, implementation stages, and acceptance criteria.
 - `docs/PROJECT_FRAMING.md` — research scope and constraints.
 - `docs/ROADMAP.md` — priorities and milestones.
-- `docs/ARCHITECTURE.md` — agent architecture, once approved.
+- `docs/TEST_ENVIRONMENT.md` — infrastructure architecture, implementation stages, and acceptance criteria.
+- `docs/TEST_WORKLOADS.md` — T02 workload contracts and acceptance criteria.
+- `docs/ARCHITECTURE.md` — approved agent architecture and implementation contracts.
+- `docs/LLM_STRATEGY.md` — LLM integration and efficiency strategy.
+- `docs/EXPERIMENT_CONTROLLER.md` — experiment controller contracts.
+- `docs/CONTROLLER_OPERATIONS.md` — laboratory operations.
+- `.github/workflows/ci.yml` — current offline quality gate.
+- `docs/*_VERIFICATION.md` — stage verification records and live acceptance procedures.
 
-Consult only the documents relevant to the current task. Do not invent missing architectural decisions.
+Do not invent missing architectural decisions.
 
 ## Engineering Principles
 
@@ -33,10 +39,14 @@ Consult only the documents relevant to the current task. Do not invent missing a
 ## Task Execution
 
 - Work only within the explicitly requested task and its acceptance criteria.
-- Validate changes and report actual commands, test results, and unverified assumptions.
-- Do not claim a requirement is satisfied without evidence.
+- Report the commands run, results obtained or reused, and any unverified assumptions or requirements.
 - Do not automatically commit, push, or start the next task.
 - Explain significant trade-offs concisely.
 - Use English for source code and repository documentation.
+- Start with the requested scope and changed files. Read relevant document sections and expand to affected contracts and callers as needed.
+- Match verification to the change risk. Use focused regression checks for material failure modes and require the full documented quality gate for stage acceptance.
+- Reuse recorded builds, tests, and reviews when the relevant inputs and environment still match. Rerun checks when changes or missing evidence affect the result, or when the procedure requires a fresh run.
+- Use concise command summaries. Inspect targeted log excerpts when needed to diagnose failures.
+- Require explicit authorization before live inference, credential provisioning, Kubernetes mutations (including recovery), and fault injection. Stay within the approved target and scope.
 
 Keep implementation focused on delivering a working, independently verifiable research MVP.
