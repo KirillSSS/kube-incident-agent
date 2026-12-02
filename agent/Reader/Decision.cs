@@ -36,7 +36,6 @@ internal sealed record Decision(int SchemaVersion, string Intent, ToolRequest[] 
     private static readonly Dictionary<Type, string> ToolNames = Wire.GetTypeInfo(typeof(Tool)).PolymorphismOptions!
         .DerivedTypes.ToDictionary(t => t.DerivedType, t => (string)t.TypeDiscriminator!);
 
-    internal const int PromptVersion = 4;
     private const int Version = 1;
     private sealed record Variant(string Intent, int MinTools, int MaxTools, bool HasDiagnosis, int MinLimitations)
     {

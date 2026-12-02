@@ -22,6 +22,7 @@ internal sealed class Groq(HttpClient client, string model)
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal string Model { get; } = model is Primary or Alternative ? model :
         throw new InvalidDataException("Unsupported model");
+    internal int PromptVersion => Model == Primary ? 5 : 4;
 
     internal static HttpClient Connect()
     {
@@ -39,7 +40,8 @@ internal sealed class Groq(HttpClient client, string model)
     {
         var strict = Model == Primary;
         var instructions = Decision.Instructions;
-        if (!strict) instructions += "\n" + Decision.ToolInstructions + """
+        if (strict) instructions += "\nAlways include decision.limitations. Finalize requires both decision.limitations and decision.diagnosis.limitations. Use [] for each with no entries.";
+        else instructions += "\n" + Decision.ToolInstructions + """
 
             The decision fields are {schemaVersion,intent,toolRequests,diagnosis,limitations}.
             Each toolRequests item is {purpose,request:{tool,...arguments}}.
@@ -95,7 +97,9 @@ internal sealed class Groq(HttpClient client, string model)
                 code = Identifier(String(details, "code"));
                 type = Identifier(String(details, "type"));
                 if (status == 400 && type == "invalid_request_error")
-                    diagnostic = SafeSchemaError(String(details, "message"));
+                    diagnostic = code == "json_validate_failed"
+                        ? GenerationDiagnostic(String(details, "failed_generation"))
+                        : SafeSchemaError(String(details, "message"));
             }
             catch (JsonException) { }
             return new(status, "http_error", null, new(), quota, requestId, ErrorCode: code,
@@ -145,6 +149,17 @@ internal sealed class Groq(HttpClient client, string model)
 
     private static string? Identifier(string? value) => value is { Length: > 0 and <= 128 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? value : null;
+
+    private static string GenerationDiagnostic(string? generation)
+    {
+        // Inspect only the wire shape in memory. An error payload is never an admitted decision.
+        if (generation is { Length: > 0 and <= 32768 })
+        {
+            try { Decision.Parse(generation); }
+            catch (DecisionFailure failure) when (failure.Rule != null) { return failure.Rule; }
+        }
+        return "Provider rejected the generated decision against the response schema.";
+    }
 
     private static string? SafeSchemaError(string? message)
     {

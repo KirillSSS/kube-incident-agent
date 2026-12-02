@@ -48,7 +48,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         async Task<Result> Investigate()
         {
             evidence.Append(new { type = "start", incident, sessionId = evidence.Id, model = provider.Model,
-                protocolVersion = 1, promptVersion = Decision.PromptVersion, modelEffort = "medium", inputLimit,
+                protocolVersion = 1, promptVersion = provider.PromptVersion, modelEffort = "medium", inputLimit,
                 maxCompletion = Completion, maxInput = Input, maxOutput = Output, maxIterations = Iterations, maxAttempts = Attempts,
                 maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds, started = DateTimeOffset.UtcNow });
             for (int iteration = 1; iteration <= Iterations; iteration++)

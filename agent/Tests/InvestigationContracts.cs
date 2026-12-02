@@ -89,6 +89,21 @@ internal static class InvestigationContracts
         Check(Decision.Parse(qwenExample).Validate([]) is [Workloads { Cursor: null }], "Qwen envelope example");
         int acceptedCombinations = 0;
         var candidate = Diagnose("synthetic").Diagnosis! with { FactualClaims = [] };
+        var strictPrompt = strict.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+        Check(strictPrompt.Contains("both decision.limitations and decision.diagnosis.limitations"),
+            "Missing nested and enclosing Finalize requirements in GPT-OSS instructions");
+        foreach (bool nested in new[] { false, true })
+        {
+            var envelope = System.Text.Json.Nodes.JsonNode.Parse(Wrap(Json(Diagnose("synthetic"))))!;
+            var decision = envelope["decision"]!;
+            (nested ? decision["diagnosis"]! : decision).AsObject().Remove("limitations");
+            var incomplete = envelope.ToJsonString();
+            using var invalid = JsonDocument.Parse(incomplete);
+            Check(!MatchesSchema(schema, invalid.RootElement), "Strict schema accepted missing limitations");
+            try { Decision.Parse(incomplete); throw new Exception("Parser accepted missing limitations"); }
+            catch (DecisionFailure error) when (error.Rule ==
+                (nested ? "$.decision.diagnosis.limitations is required." : "$.decision.limitations is required.")) { }
+        }
         foreach (var intent in new[] { "Investigate", "Finalize", "Abstain", "private-intent-canary" })
         foreach (var count in new[] { 0, 1, 3, 4 })
         foreach (bool hasDiagnosis in new[] { false, true })
@@ -695,6 +710,25 @@ internal static class InvestigationContracts
                 receipt.GetProperty("errorType").GetString() == "invalid_request_error" &&
                 receipt.GetProperty("errorMessage").GetString() == expectedMessage &&
                 receipt.GetProperty("requestId").GetString() == "req_schema_fixture", "Sanitized HTTP 400 diagnostics");
+        }
+
+        var incompleteDecision = JsonSerializer.SerializeToNode(Diagnose("private-canary"), Catalogue.Json)!.AsObject();
+        incompleteDecision.Remove("limitations");
+        const string generic = "Provider rejected the generated decision against the response schema.";
+        foreach (var (generation, expected) in new (string?, string)[]
+        {
+            (Wrap(incompleteDecision.ToJsonString()), "$.decision.limitations is required."),
+            ("private-canary", "Return one JSON object with unique fields and bounded nesting."),
+            (null, generic), (new string('x', 32769), generic), (Wrap(Json(Abstain)), generic)
+        })
+        {
+            var body = Json(new { error = new { type = "invalid_request_error", code = "json_validate_failed",
+                message = "private-canary", failed_generation = generation } });
+            var receipt = await RunSmoke(() => new HttpClient(new StubHandler { Respond = _ =>
+                new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body) } }), 1);
+            Check(receipt.GetProperty("validation").GetString() == "ProviderHttpError" &&
+                receipt.GetProperty("errorMessage").GetString() == expected &&
+                !receipt.GetRawText().Contains("private-canary"), "Unsafe or imprecise generation diagnostic");
         }
 
         foreach (var tokens in new[] { 2000, 2001 })
