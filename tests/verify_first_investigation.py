@@ -52,6 +52,34 @@ def row_lengths(line):
     return lengths
 
 
+def initial_projection_offset(observation):
+    source = observation['source']
+    if source['tool'] not in ('get_pod', 'get_deployment') or source.get('section') != 'containers':
+        return 0
+
+    kind = 'Pod' if source['tool'] == 'get_pod' else 'Deployment'
+    boundary = None
+    for index, row in enumerate(observation['rows']):
+        require(isinstance(row, dict), 'invalid resource section row')
+        # The collector emits one overview followed by container rows. Split fragments
+        # retain their original row ordinal and JSON pointer in the stored observation.
+        if row.keys() == {'row', 'path', 'value'}:
+            require(type(row['row']) is int and row['row'] >= 0 and
+                    isinstance(row['path'], str) and row['path'].startswith('/'), 'invalid resource section fragment')
+            container = row['row'] > 0
+        elif 'identity' in row and (row.get('kind') == kind or kind == 'Pod' and 'failureSource' in row):
+            container = False
+        else:
+            require({'name', 'readiness', 'liveness', 'environment', 'excludedEnvironmentCount'} <= row.keys(),
+                    'invalid resource section row')
+            container = True
+        if container and boundary is None:
+            boundary = index
+        elif not container:
+            require(boundary is None, 'overview after container details')
+    return boundary if boundary is not None else 0
+
+
 def project(observation, lengths, offset):
     rows = observation['rows']
     tool = observation['source']['tool']
@@ -168,10 +196,9 @@ def trace(raw, incident, result):
                         and event['callId'] == execution['callId'], 'duplicate or inconsistent observation')
                 observation, lengths = event, row_lengths(line)
                 observations[eid] = observation, lengths
-                offset = event.get('initialOffset', 0)
-                detail = tool['tool'] in ('get_pod', 'get_deployment') and tool.get('section') == 'containers'
-                require(type(offset) is int and 0 <= offset <= len(lengths) and (offset == 0 or detail),
-                        'invalid initial projection offset')
+                offset = initial_projection_offset(observation)
+                recorded_offset = event.get('initialOffset', 0)
+                require(type(recorded_offset) is int and recorded_offset == offset, 'invalid initial projection offset')
             expected_views.append(project(observation, lengths, offset))
             current = None
             if not pending:

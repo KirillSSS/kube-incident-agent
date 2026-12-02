@@ -2,11 +2,25 @@
 
 ## Status and provenance
 
-The second follow-up verified all four remaining findings offline. The GPT-OSS 120B synthetic smoke passed on 2 December 2026. Groq returned HTTP 429 for Qwen 3.8 27B, so Qwen compatibility remains unverified. Rollout, live isolation and RBAC, the first independent live S01 diagnosis, and recovery remain pending.
+Provider compatibility is verified for both configured models. The GPT-OSS 120B synthetic smoke passed on 2 December 2026, and the Qwen 3.8 27B smoke passed in the third follow-up after the initial-offset fix. Deployment, live isolation and RBAC, the first independent live S01 diagnosis, and recovery remain pending.
 
 T04 live acceptance is recorded on 30 November in [T04 verification](T04_VERIFICATION.md). Those four controller runs used the reader. They supply no LLM result. The experiment controller, scenario definitions, workload images and T04 deployment recipe are independent of this change. A separate Kustomize overlay reuses the T04 Deployment, Service and scoped identity.
 
-The approved [architecture](ARCHITECTURE.md), especially §§4–8, 14 and 16–17, governs the implementation. The checkout lacked the referenced `docs/LLM_STRATEGY.md`. A local copy titled *LLM Strategy*, dated 26 November, with the same project and target path, was consulted (SHA-256 `1aceabd1e71fc6ec97db66a73e7fcb58b3df738476da74e49d0d842bb3428b70`). Its model selection agrees with §7. The architecture resolves its earlier open protocol choices.
+The approved architecture, especially §§4–8, 14 and 16–17, governs the implementation and resolves earlier open protocol choices. The tracked LLM Strategy dated 26 November matches the copy used in the initial review (SHA-256 `1aceabd1e71fc6ec97db66a73e7fcb58b3df738476da74e49d0d842bb3428b70`). Its model selection agrees with §7. [Architecture](ARCHITECTURE.md) · [LLM Strategy](LLM_STRATEGY.md)
+
+## Initial projection follow-up — 2 December 2026
+
+The previous verifier trusted the observation's `initialOffset` within the row array bounds. A regression changed that offset to the array length, removed all visible rows, updated the diagnosis citation and recomputed the digest. The old verifier accepted it. The verifier now independently derives the boundary for `get_deployment(section=containers)` and `get_pod(section=containers)` from the originating overview and container rows, including the original row ordinals in split fragments. The recorded offset must match the derived boundary. Other initial sections start at zero. History still uses the offset requested in the bound `get_evidence` call.
+
+When the storage limit leaves no container details, the runtime keeps the overview and its existing truncation limitation. A storage-cap regression exhausted the 250 KiB store before retaining container data. Python cases cover complete and split rows, overview requests, missing detail and the Pod ownership-failure path. The recomputed-digest regression rejects substituted offsets pointing to the overview, a later detail fragment and the end of the array.
+
+The change was verified on revision `74133fc5c35a30b84094c91e1a554a954f1bb565` with local H2 changes. All 11 focused tests passed under `python3 -m unittest discover -s tests -p test_first_investigation.py`. Isolated Docker test image `sha256:4701bc70e3893306899ae9bc3af68dc0be8ae824384cbd830c4950eb3eb46908` passed the T04 and T05.1 contracts. Its `--trace-fixture` output passed the Python verifier with a real .NET container-section observation and initial offset 1.
+
+### Qwen compatibility
+
+After offline verification, the documented single-model helper ran one authorized `qwen/qwen3.8-27b` synthetic inference using runtime image `sha256:ce99a462115af901f640d4a13ba22cb5b6bbceaf2c60ce58f4a87b8740274465` and the existing credential. Groq returned HTTP 200 and `stop`. The abstention and usage checks passed, and the helper exited 0. Groq reported 519 input tokens, 79 completion tokens including 50 reasoning tokens, and 598 total. Cached usage was unreported. The quota fields showed 999 daily requests remaining and 7,352 minute tokens remaining. The private receipt is under `~/.local/state/kube-incident-agent/t05-qwen-compat.AnLoZZfH/`.
+
+The H2 change affects evidence collection and verification. The GPT-OSS smoke receipt below remains applicable because the provider smoke path bypasses both. This completes the provider compatibility gate. Live S01 still needs authorized rollout, Secret file readiness and RBAC verification, private trace export, independent assessment of the diagnosis, and verified comparable recovery.
 
 ## Second follow-up — 2 December 2026
 
@@ -26,7 +40,7 @@ The two authorized requests used runtime image `sha256:ffa64ec65691e73b57eca0253
 | GPT-OSS 120B | HTTP 200, `stop`, `Abstain` passed, exit 0. Groq reported 1,420 input and 149 completion tokens, including 108 reasoning tokens. Total 1,569, cached usage unreported. The request ID was `req_01m8t2a1smeqbt4b10ev629j2e`. |
 | Qwen 3.8 27B | HTTP 429 `rate_limit_exceeded`, exit 1. No completion or usage was returned. The request ID was `req_01m8t2a39aeh6vvbxnbcgjxc35`. Groq reported 1,000 remaining daily requests and 8,000 remaining minute tokens, with no `Retry-After` delay. Those counters cover two of Groq's organizational limit dimensions. The receipt confirms provider throttling but does not identify which limit fired. [Groq rate limits](https://console.groq.com/docs/rate-limits) |
 
-The two-request window is exhausted. A new approved Qwen smoke is needed to clear the existing compatibility gate before formal S01 acceptance. Use the Qwen request ID to reconcile the limit with the organization settings or Groq support if needed. Live S01 still needs authorized rollout, Secret file readiness and RBAC checks, private trace export, independent diagnosis assessment and verified comparable recovery.
+That two-request window ended with Qwen throttled. The later Qwen compatibility result is recorded above.
 
 ### Verification executed
 
@@ -157,17 +171,14 @@ unset provider_key
 chmod 600 "$keyfile"
 ```
 
-For a separately authorized smoke window, run one request per approved model. The helper creates each receipt exclusively with mode 0600 before launching Docker. It checks the key file's owner and mode, mounts just the key read-only and records the application stage and exit status or a Docker failure code. The synthetic user message supplies an explicit evidence-free abstention example. A passing receipt requires HTTP success, a locally valid abstention and complete, consistent usage within the per-request completion limit.
+Run the helper once for each explicitly authorized model. The helper creates each receipt exclusively with mode 0600 before launching Docker. It checks the key file's owner and mode, mounts just the key read-only and records the application stage and exit status or a Docker failure code. The synthetic user message supplies an explicit evidence-free abstention example. A passing receipt requires HTTP success, a locally valid abstention and complete, consistent usage within the per-request completion limit.
 
 ```bash
-smoke_rc=0
-for model in openai/gpt-oss-120b qwen/qwen3.8-27b; do
-  python3 scripts/groq-smoke.py "$image" "$model" "$keyfile" "$receipts/smoke-${model##*/}.json" || smoke_rc=1
-done
-test "$smoke_rc" = 0
+model=qwen/qwen3.8-27b
+python3 scripts/groq-smoke.py "$image" "$model" "$keyfile" "$receipts/smoke-${model##*/}.json"
 ```
 
-Preserve both receipts. Reconcile failure stages and provider request IDs before seeking approval for further inference.
+Preserve each receipt. Reconcile failure stages and provider request IDs before seeking approval for further inference.
 
 ## Guarded deployment
 

@@ -90,6 +90,8 @@ internal static class InvestigationContracts
             """{"metadata":{"resourceVersion":"402252"},"items":[{"metadata":{"name":"backend-abcde","namespace":"incident-lab","uid":"f2268a74-88fd-4a0f-b4bb-a50de960bd2c","resourceVersion":"402245"},"addressType":"IPv4","endpoints":null}]}""" :
             path.Contains("/services/") ?
             """{"metadata":{"name":"backend","namespace":"incident-lab","uid":"99083818-a243-4f5d-92f9-e39c05b44158","resourceVersion":"402245","labels":{"app":"backend"}},"spec":{"selector":{"app":"backend"},"ports":[{"name":"http","port":8080,"targetPort":8080}]}}""" :
+            path.EndsWith("/deployments/backend", StringComparison.Ordinal) ?
+            """{"metadata":{"name":"backend","namespace":"incident-lab","resourceVersion":"402231"},"spec":{"replicas":0,"template":{"spec":{"containers":[{"name":"backend"}]}}}}""" :
             deployments };
         using var kubernetes = new Kubernetes(new KubernetesClientConfiguration { Host = "https://fixture.invalid" },
             new ResponseLimit(), api);
@@ -97,9 +99,20 @@ internal static class InvestigationContracts
         var session = new EvidenceSession(directory, new KubernetesEvidence(kubernetes, probes));
         var transport = new Transport((attempt, ctx) =>
         {
-            if (attempt == 1) return (Json(Inspect(Inventory, Tool(new Endpoints("backend")), Tool(new Service("backend")))), "stop");
+            if (attempt == 1)
+            {
+                Tool third = export ? new Deployment("backend", Section: "containers") : new Service("backend");
+                return (Json(Inspect(Inventory, Tool(new Endpoints("backend")), Tool(third))), "stop");
+            }
             Check(ctx.GetProperty("views").GetArrayLength() == 3,"Free profile lost a batch member");
-            var view = ctx.GetProperty("views")[0];
+            var views = ctx.GetProperty("views");
+            if (export)
+            {
+                var details = views[2];
+                Check(details.GetProperty("viewId").GetString()!.EndsWith("/1", StringComparison.Ordinal) &&
+                    details.GetProperty("rows")[0].GetProperty("name").GetString() == "backend", "Container fixture boundary");
+            }
+            var view = views[0];
             var row = view.GetProperty("rows")[1];
             Check(view.GetProperty("status").GetString() == "Success" && row.GetProperty("desired").GetInt32() == 0 &&
                 row.GetProperty("actual").ValueKind == JsonValueKind.Null, "Deployment projection changed");
@@ -110,13 +123,14 @@ internal static class InvestigationContracts
         using var http = new HttpClient(transport);
         var result = await new Investigation(session, new Groq(http, Groq.Primary), 4500).Run(Input, default);
         Check(result.Outcome == "Diagnosed" && result.RootCauseEntity?.Uid == uid && api.Calls == 3 &&
-            api.Last!.Contains("/namespaces/incident-lab/services/backend") && transport.Calls == 2, "Typed evidence round trip");
+            api.Last!.Contains(export ? "/namespaces/incident-lab/deployments/backend" : "/namespaces/incident-lab/services/backend")
+            && transport.Calls == 2, "Typed evidence round trip");
         var lastRequest = File.ReadLines(Path.Combine(directory, session.Id + ".jsonl"))
             .Select(l => JsonDocument.Parse(l).RootElement)
             .Last(r => r.TryGetProperty("type", out var t) && t.GetString() == "request");
         var oldEstimate = 64 + (Encoding.UTF8.GetByteCount(lastRequest.GetProperty("body").GetString()!) + 1) / 2;
         var estimate = lastRequest.GetProperty("estimate").GetInt32();
-        Check(oldEstimate > 4500 && estimate <= 4500, "Free-profile representative boundary");
+        Check(estimate <= 4500 && (export || oldEstimate > 4500), "Free-profile representative boundary");
         Console.Error.WriteLine($"Free-profile three-tool request: old {oldEstimate}, current {estimate} estimated input tokens.");
         Check(!File.ReadAllText(Path.Combine(directory, $"{session.Id}.jsonl")).Contains("upstream-private-canary"),
             "Unapproved Kubernetes annotation entered the journal or model prompt");
@@ -130,6 +144,22 @@ internal static class InvestigationContracts
         public Task<Collection> Read(Tool tool, string? cursor, EventSubjects subjects, CancellationToken token) =>
             tool is Service ? throw new InvalidOperationException("sensitive exception detail") :
                 Task.FromResult(new Collection(["ok"]));
+    }
+
+    private sealed class FullOverview : IEvidenceSource
+    {
+        public Task<Collection> Read(Tool tool, string? continuation, EventSubjects subjects, CancellationToken token)
+        {
+            // 64 fragments at the individual row bound exhaust the 250 KiB store limit.
+            var overview = new Dictionary<string, string>();
+            for (int i = 0; i < 64; i++)
+            {
+                var name = $"field{i:D2}";
+                var overhead = Json(new { row = 0, path = "/" + name, value = "" }).Length;
+                overview.Add(name, new string('a', 4000 - overhead));
+            }
+            return Task.FromResult(new Collection([overview, new { name = "backend" }]));
+        }
     }
 
     private static async Task ReviewFailures(string directory)
@@ -175,6 +205,11 @@ internal static class InvestigationContracts
 
     internal static async Task Run(string directory)
     {
+        var fullOverview = new EvidenceSession(directory, new FullOverview());
+        var detail = (await fullOverview.Execute([new Deployment("backend", Section: "containers")],
+            default, requireKnownEventSubject: true)).Single();
+        Check(detail.TotalStoredRows == 64 && detail.Status == "Partial" && detail.Rows.Count == 1
+            && detail.ViewId.EndsWith("/0", StringComparison.Ordinal), "Omitted container detail must retain the overview");
         await SmokeReceipts();
         await ReviewFailures(directory);
         await TypedEvidenceRoundTrip(directory);

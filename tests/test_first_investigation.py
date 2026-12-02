@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from verify_first_investigation import controller, trace
+from verify_first_investigation import controller, initial_projection_offset, trace
 from verify_reader_isolation import verify_process, verify_spec
 
 
@@ -83,7 +83,9 @@ class Acceptance(unittest.TestCase):
         self.rows[3]['decision']['toolRequests'][0]['request'] = source
         self.rows[4]['tool'] = observation['source'] = observation['execution']['tool'] = source
         # The second row fits. Adding the third would exceed the 4,000-character budget.
-        observation['rows'] = [{'identity': identity}, {'value': 'a' * 3987}, {'value': 'last'}]
+        observation['rows'] = [{'kind': 'Deployment', 'identity': identity},
+                               {'row': 1, 'path': '/environment/0/value', 'value': 'a' * 3900},
+                               {'row': 1, 'path': '/environment/1/value', 'value': 'b' * 70}]
         observation['initialOffset'] = 1
         body = json.loads(self.rows[6]['body'])
         context = json.loads(body['messages'][0]['content'])
@@ -105,6 +107,31 @@ class Acceptance(unittest.TestCase):
                 verify([dict(view, **changes)])
         with self.assertRaises(ValueError):
             verify([])
+        # Alter the stored offset, the visible view and its citation together.
+        for bad_offset, rows, next_offset in ((0, observation['rows'][:1], 1),
+                                              (2, observation['rows'][2:], None), (3, [], None)):
+            observation['initialOffset'] = bad_offset
+            bad_view = dict(view, viewId=f"{observation['evidenceId']}/{bad_offset}", rows=rows,
+                            nextOffset=next_offset)
+            candidate['factualClaims'][0]['evidenceViews'] = [bad_view['viewId']]
+            with self.subTest(offset=bad_offset), self.assertRaisesRegex(ValueError, 'invalid initial projection offset'):
+                verify([bad_view])
+
+    def test_initial_section_boundaries(self):
+        container = dict(name='backend', readiness=None, liveness=None, environment=None, excludedEnvironmentCount=0)
+        fragments = [dict(row=0, path='/kind', value='Pod'), dict(row=0, path='/containers/0/name', value='backend')]
+        for tool, kind in (('get_pod', 'Pod'), ('get_deployment', 'Deployment')):
+            overview = dict(kind=kind, identity={'name': 'backend'})
+            for rows, expected in (([overview, container], 1), ([*fragments, container], 2),
+                                   ([overview], 0), (fragments, 0), ([], 0)):
+                with self.subTest(tool=tool, rows=rows):
+                    source = dict(tool=tool, section='containers')
+                    self.assertEqual(initial_projection_offset(dict(source=source, rows=rows)), expected)
+                    source['section'] = 'overview'
+                    self.assertEqual(initial_projection_offset(dict(source=source, rows=rows)), 0)
+        issue = dict(identity={'name': 'backend'}, failureSource='ReplicaSet', ownership='unresolved')
+        self.assertEqual(initial_projection_offset(dict(source=dict(tool='get_pod', section='containers'),
+                                                        rows=[issue])), 0)
 
     def test_history_cannot_expose_an_unrequested_offset(self):
         first = self.rows[5]

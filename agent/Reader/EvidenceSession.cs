@@ -190,8 +190,9 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 if (token.IsCancellationRequested) status = Status.Cancelled;
                 if (status == Status.Success && limitation != null) status = Status.Partial;
                 var execution = Execution();
-                var offset = tool is Deployment { Section: "containers" } or Pod { Section: "containers" }
-                    ? containersOffset ?? 0 : 0;
+                // Keep the overview when no container rows survived projection or storage limits.
+                var offset = (tool is Deployment { Section: "containers" } or Pod { Section: "containers" })
+                    && containersOffset is int boundary && boundary < rows.Count ? boundary : 0;
                 var observation = new Observation(Id, callId, Guid.NewGuid(), "incident-lab", tool,
                     start, execution.Ended, execution.DurationMs, status.ToString(), limitation, collected.ResourceVersion,
                     next, counts, execution, rows.ToArray(), requireKnownEventSubject ? offset : 0);
