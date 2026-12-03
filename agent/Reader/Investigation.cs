@@ -15,11 +15,11 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
     private static string[] CorrectionFeedback(string rejection, string? rule, ToolArgumentRejection[]? errors)
     {
         if (errors is not { Length: > 0 }) return [rule ?? $"Correct {rejection}."];
-        var detailed = string.Join(" ", errors.Select(e => $"toolRequests[{e.RequestIndex}].request.{e.Field}: {e.Rule}."));
+        var detailed = string.Join(" ", errors.Select(e => $"{e.Tool} toolRequests[{e.RequestIndex}].request.{e.Field}: {e.Rule}."));
         var compact = string.Join(" ", errors.GroupBy(e => e.RequestIndex).Select(group =>
-            $"toolRequests[{group.Key}].request: {string.Join(", ", group.Select(e => e.Field))}."));
+            $"{group.First().Tool} toolRequests[{group.Key}].request: {string.Join(", ", group.Select(e => e.Field))}."));
         var first = errors[0];
-        return [detailed, $"Fix arguments in {compact}", $"Fix toolRequests[{first.RequestIndex}].request.{first.Field}."];
+        return [detailed, compact, $"{first.Tool} toolRequests[{first.RequestIndex}].request.{first.Field}."];
     }
 
     internal async Task<Result> Run(Incident incident, CancellationToken cancellation)
@@ -140,7 +140,9 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     {
                         rejection = ex switch { DecisionFailure failure => failure.Code, EvidenceFailure => "SessionBinding", _ => rejection };
                         var argumentErrors = (ex as DecisionFailure)?.ArgumentErrors;
-                        var rule = (ex as DecisionFailure)?.Rule;
+                        var rule = rejection == "Truncated"
+                            ? "Completion limit reached. Return one concise, complete decision. Keep claims and alternatives brief."
+                            : (ex as DecisionFailure)?.Rule;
                         evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                             shape = decision?.Shape(), rule, argumentErrors });
                         if (correctionsToTry != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");

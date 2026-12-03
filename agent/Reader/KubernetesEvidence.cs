@@ -79,7 +79,7 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                 var permitted = selectors?.Where(k => k.Key is "app" or "tier" or "component" or "pod-template-hash"
                     or "app.kubernetes.io/name" or "app.kubernetes.io/component").ToArray() ?? [];
                 int excluded = (selectors?.Count ?? 0) - permitted.Length;
-                var summary = new { identity = Projection.Identity(svc.Metadata), appSelector = selectors?.GetValueOrDefaultSafe("app"),
+                var summary = new { kind = "Service", identity = Projection.Identity(svc.Metadata), appSelector = selectors?.GetValueOrDefaultSafe("app"),
                     selectorKeyCount = selectors?.Count, excludedSelectorCount = excluded,
                     ports = svc.Spec.Ports?.Select(p => new { p.Name, p.Port, targetPort = p.TargetPort?.ToString() }) };
                 return new([summary, .. permitted.Where(k => k.Key != "app").Select(k => new { selectorKey = k.Key, selectorValue = k.Value })],
@@ -99,7 +99,7 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                     var endpoints = slice.Endpoints ?? [];
                     if (endpoints.Any(ep => ep?.Addresses is not { Count: > 0 }))
                         throw Missing("EndpointSlice.endpoints[].addresses");
-                    rows.Add(new { identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count });
+                    rows.Add(new { kind = "EndpointSlice", identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count });
                     rows.AddRange(endpoints.Select(ep => new { sliceUid = slice.Metadata.Uid, ep.Conditions,
                         addresses = ep.Addresses.Where(a => IPAddress.TryParse(a, out _)),
                         target = ep.TargetRef == null ? null : new { ep.TargetRef.Kind, ep.TargetRef.Name, ep.TargetRef.Uid } }));
@@ -307,7 +307,7 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
         message.Headers.Add("X-Request-ID", requestId);
         message.Headers.ConnectionClose = true;
         var timer = Stopwatch.StartNew();
-        var target = new { identity = Projection.Identity(metadata), address, path, requestId, freshConnection = true };
+        var target = new { kind = request.Target == "backend-pod" ? "Pod" : "Service", identity = Projection.Identity(metadata), address, path, requestId, freshConnection = true };
         int? statusCode = null;
         try
         {

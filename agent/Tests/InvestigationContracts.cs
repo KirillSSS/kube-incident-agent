@@ -150,7 +150,9 @@ internal static class InvestigationContracts
             catch (DecisionFailure error) when (error.Rule?.Contains(rule) == true && !error.Rule.Contains("canary")) { return; }
             throw new Exception("Missing rejection for " + rule);
         }
-        Reject(Json(Inspect(Inventory)).Replace(",\"cursor\":null", ""), ".cursor is required");
+        Reject(Json(Inspect(Inventory)).Replace(",\"cursor\":null", ""), ".cursor is required. Tool: list_workloads.");
+        Reject(Json(Inspect(Tool(new Probe("api", "item")))).Replace(",\"name\":null", ""),
+            ".name is required. Tool: probe_http.");
         Reject(Json(Inspect(Inventory)).Replace("list_workloads", "private-canary"), ".tool");
         foreach (var version in new[] { 0, 2 })
         {
@@ -228,6 +230,14 @@ internal static class InvestigationContracts
             .GetProperty("properties").GetProperty("request").GetProperty("anyOf").EnumerateArray()
             .Select(b => b.GetProperty("properties"))
             .ToDictionary(p => p.GetProperty("tool").GetProperty("enum")[0].GetString()!);
+        using var qwen = JsonDocument.Parse(new Groq(client, Groq.Alternative).Request("{}"));
+        var lines = qwen.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!.Split('\n');
+        foreach (var (tool, properties) in branches)
+        {
+            var line = lines.Single(l => l.StartsWith(tool + " ", StringComparison.Ordinal));
+            Check(line.Split(' ').Skip(1).ToHashSet().SetEquals(properties.EnumerateObject()
+                .Select(p => p.Name).Where(name => name != "tool")), $"Required Qwen arguments for {tool}");
+        }
         void Allowed(string tool, string field, params string?[] values) =>
             Check(branches[tool].GetProperty(field).GetProperty("enum").EnumerateArray().Select(e => e.GetString())
                 .SequenceEqual(values), $"Schema allowed values for {tool}.{field}");
@@ -467,6 +477,21 @@ internal static class InvestigationContracts
                 Diagnose(ctx.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop"),"Diagnosed",2,1,model);
         foreach (var model in new[] { Groq.Primary, Groq.Alternative })
         {
+            await Test((attempt, ctx) =>
+            {
+                if (attempt == 1) return (Json(Inspect(Inventory)), "stop");
+                if (attempt == 2) return (Json(Diagnose("private-citation-canary")), "stop");
+                var feedback = ctx.GetProperty("feedback").GetString()!;
+                Check(feedback.Contains("factualClaims[0].evidenceViews[0]") && !feedback.Contains("private-citation-canary"),
+                    "Correction must identify the invalid citation without echoing it");
+                return (Json(Diagnose(ctx.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop");
+            }, "Diagnosed", 3, 1, model);
+            await Test((attempt, ctx) =>
+            {
+                if (attempt == 1) return ("{}", "length");
+                Check(ctx.GetProperty("feedback").GetString()!.Contains("Completion limit"), "Truncation feedback");
+                return (Json(Abstain), "stop");
+            }, "Inconclusive", 2, 0, model);
             await Test((_, _) => (Json(Abstain), "stop"), "Inconclusive", 1, 0, model);
             await Test((attempt, ctx) =>
             {
@@ -535,8 +560,9 @@ internal static class InvestigationContracts
                 ("unavailable", _) => new([], "Collection unavailable", Outcome: Status.Unavailable),
                 ("partial", Pods) => new([], "Inventory members omitted", Outcome: Status.Partial),
                 ("partial", Endpoints) => new([new { endpointCount = 1 }]),
-                ("observed", Pods) => new([]),
-                ("observed", Endpoints) => new([new { endpointCount = 0 }]),
+                ("observed" or "ambiguous", Pods) => new([]),
+                ("observed" or "ambiguous", Endpoints) => new([new { endpointCount = 0 }]),
+                ("ambiguous", Workloads) => new([], "Inventory unavailable", Outcome: Status.Unavailable),
                 ("observed", Workloads) => new([new { kind = "Deployment", identity = new { name = "backend" }, desired = 0 }]),
                 _ => throw new Exception("Unexpected tool execution")
             };
@@ -547,7 +573,7 @@ internal static class InvestigationContracts
     private static async Task GroundedRecovery(string directory)
     {
         foreach (var model in new[] { Groq.Primary, Groq.Alternative })
-        foreach (var condition in new[] { "observed", "unavailable", "partial" })
+        foreach (var condition in new[] { "observed", "ambiguous", "unavailable", "partial" })
         {
             var transport = new Transport((attempt, ctx) =>
             {
@@ -570,6 +596,14 @@ internal static class InvestigationContracts
                     return (Json(Inspect(Inventory)), "stop");
                 }
                 var overview = views[2];
+                if (condition == "ambiguous")
+                {
+                    Check(views[0].GetProperty("status").GetString() == "Success" &&
+                        views[0].GetProperty("rows").GetArrayLength() == 0 &&
+                        views[1].GetProperty("rows")[0].GetProperty("endpointCount").GetInt32() == 0 &&
+                        overview.GetProperty("status").GetString() == "Unavailable", "Ambiguous evidence changed");
+                    return (Json(Abstain with { Limitations = ["No Backend Pods or endpoints were observed. Desired replica count is unknown."] }), "stop");
+                }
                 Check(overview.GetProperty("rows")[0].GetProperty("desired").GetInt32() == 0, "Missing decisive fact");
                 var answer = Diagnose(overview.GetProperty("viewId").GetString()!);
                 return (Json(answer with { Diagnosis = answer.Diagnosis! with { CausalMechanism = "Zero desired replicas leave no backend endpoints.",
@@ -579,9 +613,9 @@ internal static class InvestigationContracts
             using var client = new HttpClient(transport);
             var session = new EvidenceSession(directory, new PodDiscoveryFixture(condition));
             var result = await new Investigation(session, new Groq(client, model), InvestigationLimits.PaidInput).Run(Input, default);
-            bool readable = condition == "observed";
-            Check(result.Outcome == (readable ? "Diagnosed" : "Inconclusive") && result.RecordedTools == (readable ? 3 : 2)
-                && result.TraceComplete && transport.Calls == (readable ? 4 : 3), "Rejected batch leaked or recovery failed");
+            int reads = condition is "observed" or "ambiguous" ? 3 : 2;
+            Check(result.Outcome == (condition == "observed" ? "Diagnosed" : "Inconclusive") && result.RecordedTools == reads
+                && result.TraceComplete && transport.Calls == reads + 1, "Rejected batch leaked or recovery failed");
         }
     }
 
@@ -735,9 +769,9 @@ internal static class InvestigationContracts
                     Check(source.Calls == 0 && context.GetProperty("views").GetArrayLength() == 0 &&
                         context.GetProperty("iteration").GetInt32() == 1, "Rejected batch executed or advanced iteration");
                     var feedback = context.GetProperty("feedback").GetString()!;
-                    Check(feedback.Contains("toolRequests[1].request.name") && feedback.Contains("api or backend") &&
+                    Check(feedback.Contains("get_deployment toolRequests[1].request.name") && feedback.Contains("api or backend") &&
                         feedback.Contains("toolRequests[1].request.section") && feedback.Contains("overview or containers") &&
-                        feedback.Contains("toolRequests[2].request.name") && feedback.Contains("toolRequests[2].request.uid") &&
+                        feedback.Contains("probe_http toolRequests[2].request.name") && feedback.Contains("toolRequests[2].request.uid") &&
                         !feedback.Contains(privateValue), "Correction lacks sanitized argument conditions");
                     return (Json(Inspect(Inventory)), "stop");
                 }
@@ -821,12 +855,14 @@ internal static class InvestigationContracts
 
         var incompleteDecision = JsonSerializer.SerializeToNode(Diagnose("private-canary"), Catalogue.Json)!.AsObject();
         incompleteDecision.Remove("limitations");
-        const string generic = "Provider rejected the generated decision against the response schema.";
+
         foreach (var (generation, expected) in new (string?, string)[]
         {
             (Wrap(incompleteDecision.ToJsonString()), "$.decision.limitations is required."),
             ("private-canary", "Return one JSON object with unique fields and bounded nesting."),
-            (null, generic), (new string('x', 32769), generic), (Wrap(Json(Abstain)), generic)
+            (null, "Provider omitted the rejected generation."),
+            (new string('x', 32769), "Rejected generation exceeds the diagnostic inspection limit."),
+            (Wrap(Json(Abstain)), "Rejected generation parsed locally. Provider constraint unknown.")
         })
         {
             var body = Json(new { error = new { type = "invalid_request_error", code = "json_validate_failed",

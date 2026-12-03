@@ -41,6 +41,10 @@ internal static class ReviewContracts
         http.Body = """{"status":"live"}""";
         var live = await Read(new Probe("backend", "live"));
         var history = await Read(new History(live.EvidenceId));
+        var target = history.Rows.Single().GetProperty("target");
+        Expect(target.GetProperty("kind").GetString() == "Service" &&
+            target.GetProperty("path").GetString() == "/health/live" && history.Source is Probe,
+            "An agent HTTP path belongs to its probed target");
         Expect(live.Operations is { KubernetesRequests: 1, HttpProbes: 1, EvidenceRetrievals: 0 } &&
             history.Operations is { KubernetesRequests: 0, HttpProbes: 0, EvidenceRetrievals: 1 } &&
             history.CallId == live.CallId && history.Execution.CallId != history.CallId &&
@@ -178,7 +182,8 @@ internal static class ReviewContracts
         api.Body = """{"metadata":{"name":"backend"},"spec":{"selector":{"app":"backend","tier":"database","private-CANARY":"CANARY"}}}""";
         var service = await Read(new IncidentAgent.Service("backend"));
         var selector = await Read(new History(service.EvidenceId, service.NextOffset!.Value));
-        Expect(service.Status == "Partial" && service.Rows.Single().GetProperty("excludedSelectorCount").GetInt32() == 1 &&
+        Expect(service.Status == "Partial" && service.Rows.Single().GetProperty("kind").GetString() == "Service" &&
+            service.Rows.Single().GetProperty("excludedSelectorCount").GetInt32() == 1 &&
             selector.Rows.Single().GetProperty("selectorValue").GetString() == "database", "Safe selector detail");
         api.Body = """
             {"metadata":{"resourceVersion":"10","continue":"opaque-value"},"items":[{"metadata":{"uid":"slice","name":"backend-page"},"addressType":"IPv4",
@@ -226,6 +231,7 @@ internal static class ReviewContracts
             var view = await Read(placeholder.Replace("\"endpoints\":null,", endpoints));
             var summary = view.Rows.Single();
             Expect(view.Status == "Success" && view.Cursor == null && view.Limitation == null &&
+                summary.GetProperty("kind").GetString() == "EndpointSlice" &&
                 view.ResourceVersion == "20" && summary.GetProperty("endpointCount").GetInt32() == 0 &&
                 summary.GetProperty("identity").GetProperty("uid").GetString() == "slice-uid" &&
                 view.Operations.KubernetesRequests == 1, "Complete empty EndpointSlice observation");

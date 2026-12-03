@@ -22,7 +22,7 @@ internal sealed class Groq(HttpClient client, string model)
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal string Model { get; } = model is Primary or Alternative ? model :
         throw new InvalidDataException("Unsupported model");
-    internal int PromptVersion => Model == Primary ? 6 : 5;
+    internal int PromptVersion => 8;
 
     internal static HttpClient Connect()
     {
@@ -40,7 +40,7 @@ internal sealed class Groq(HttpClient client, string model)
     {
         var strict = Model == Primary;
         var instructions = Decision.Instructions;
-        if (strict) instructions += "\nAlways include decision.limitations. Finalize requires both decision.limitations and decision.diagnosis.limitations. Use [] for each with no entries.";
+        if (strict) instructions += "\nFinalize uses the same outer decision object. Include both decision.limitations and decision.diagnosis.limitations, even when empty.";
         else instructions += "\n" + Decision.ToolInstructions + """
 
             The decision fields are {schemaVersion,intent,toolRequests,diagnosis,limitations}.
@@ -158,7 +158,12 @@ internal sealed class Groq(HttpClient client, string model)
             try { Decision.Parse(generation); }
             catch (DecisionFailure failure) when (failure.Rule != null) { return failure.Rule; }
         }
-        return "Provider rejected the generated decision against the response schema.";
+        return generation switch
+        {
+            null or "" => "Provider omitted the rejected generation.",
+            { Length: > 32768 } => "Rejected generation exceeds the diagnostic inspection limit.",
+            _ => "Rejected generation parsed locally. Provider constraint unknown."
+        };
     }
 
     private static string? SafeSchemaError(string? message)
