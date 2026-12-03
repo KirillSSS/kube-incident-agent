@@ -1,184 +1,40 @@
 # Master's Thesis Roadmap
 
-## 1. Project Timeline
+The [3 December 2026 architecture](ARCHITECTURE.md#16-incremental-implementation-and-acceptance) sets the implementation gates and the minimum scope. The original eight-week plan ran from 26 October to 20 December. T01 and T02 were verified on 15 November and T03 on 18 November. The 22 November end-to-end MVP and 29 November evaluation-ready targets were missed. The revised internal target remains a thesis candidate and reproducible evaluation package by 20 December. Confirm any separate AUK presentation or submission date.
 
-- **Planning period:** 26 October–20 December 2026 (eight weeks).
-- **Capacity:** One developer, working mainly on weekday evenings and substantially longer during weekends.
-- **Planning target:** A final thesis candidate and reproducible prototype/evaluation package by 20 December 2026. This is a project planning target, not an official university submission deadline.
-- **Mandatory milestone:** A demonstrable, repeatable working MVP by the end of Week 4, **22 November 2026**.
-- **Capacity buffer:** Keep approximately 20–25% of available capacity unallocated for debugging, failed experiments, research-driven changes, and critical reruns.
+## Verified starting point on 3 December 2026
 
-## 2. Eight-Week Roadmap
+| Stage | Recorded status |
+| --- | --- |
+| T01–T03 | Local kind foundation, HTTP workloads and S01–S04 controller injection/recovery accepted. [T01](T01_VERIFICATION.md), [T02](T02_VERIFICATION.md), [T03](T03_VERIFICATION.md) |
+| T04 | Live acceptance passed on 30 November. The scoped reader and evidence access were verified across S01–S04. [T04 verification](T04_VERIFICATION.md) |
+| T05.1 | Both Groq profiles operational. Historical exploratory B0 includes a grounded autonomous GPT-OSS S01. The latest candidate has offline and saved-transition receipts. Independent review and narrow live verification are pending at G0. [T05.1 verification](T05_1_VERIFICATION.md) |
+| T05.2 onward | Remaining architecture gates and formal evaluation are planned. |
 
-### Week 1 — Research Consolidation and Experimental Requirements
+## Revised critical path
 
-**Dates:** 26 October–1 November 2026
+| Internal target | Gate and deliverable |
+| --- | --- |
+| 4–5 December | **G0 / T05.1 closure and capability checks.** Independently review the latest candidate, run targeted offline regressions and a narrow authorized live smoke, and record revision, image/configuration, trace and recovery. Preserve semantic failures. |
+| 6–9 December | **G1 / T05.2 shared contracts.** Prototype narrow handles and validate typed factual assertions and whole-decision rejection. Freeze the normalized diagnosis contract. Screen compact JSON on matched contexts and retain v4 if the candidate lacks material benefit. The bounded evidence-only Sol pilot is approved and nonblocking. |
+| 6–9 December | **RQ3 recommendation foundation after G1.** Build both normalized diagnosis paths, a shared planner contract, typed catalogue and independent policy tests. This work can proceed independently of G2. |
+| 10–12 December | **G2 / T05.2 controlled policy.** Verify B1/C1 equivalence, C1 hypothesis revision, discriminating questions, sufficiency and progress intervention, and shared reversible packing, finalization reserve and bounded retry scheduling. Engineering acceptance does not require a positive accuracy effect. |
+| 10–12 December | **G3 / T05.3 integration.** Verify controller invocation, identity, cancellation, durable export and the reset barrier. CLI-first is conditional on all lifecycle checks in Architecture §12. The approved HTTP lifecycle contract remains the fallback. |
+| 10–12 December | **G4 / remediation execution.** Verify the separate scoped executor, durable intent, conditional S01 scale write, uncertain-write recovery and independent pre-reset checks. If G4 is blocked, disable live execution, continue recommendation/policy evaluation and report the unmet live requirement. |
+| 13–16 December | **G5–G6 / screening, freeze and main evaluation.** Screen both Groq profiles before selecting and freezing the primary configuration. Formal diagnosis trials require G2/G3, and executable trials require G4. Freeze rubric, eligibility, order, counts, build/configuration, practical effect criterion and RQ3 input equivalence before the main trials. Independently score eligible trials and retain failures, partial artifacts and recovery outcomes. |
+| 17–20 December | **Analysis and thesis integration.** Complete scoring, trajectory analysis, Results, Discussion and reproducibility materials. Report measured, negative or inconclusive outcomes with their limitations. |
 
-- **Focus:** Stabilize the research and experimental requirements sufficiently to begin implementation without prematurely freezing deferred decisions.
-- **Key Activities:**
-  - Consolidate the critical literature findings on terminology, research gap, fair baseline, stochastic-agent evaluation, and diagnosis-to-action validity.
-  - Review the preliminary RQ1–RQ3 framing; keep RQ2 neutral about whether controls help or overconstrain investigation, and treat RQ3 novelty as provisional.
-  - Define preliminary variables, outputs, ground truth, core metrics, system requirements, and minimum scenario requirements.
-  - Select only architecture and tooling decisions required to start implementation.
-  - In parallel, convert literature notes into `Background and Related Work` material.
-- **Deliverable:** `Research and Experimental Requirements v1`, preliminary RQs, and confirmed MVP boundaries.
-- **Exit Criteria:** The project can state what will be compared, what will be measured, and which artifacts the prototype must record.
-- **Risk / Fallback:** If novelty or RQ3 remains unresolved, keep it provisional and preserve adaptable instrumentation rather than delaying implementation.
+G0 precedes G1 and G1 precedes G2. After G1, RQ3 planner/policy work may proceed on the stable diagnosis contract while controller integration may proceed once its lifecycle contracts are stable. G3 and G4 do not depend on a positive RQ2 result. G5 precedes G6. Keep one active experiment per lab and write methodology, design rationale and results structure alongside implementation.
 
-### Week 2 — Architecture and Executable Foundation
+## Evaluation planning targets
 
-**Dates:** 2–8 November 2026
+- Protect the four validated core scenarios S01–S04. An independently validated additional mechanism is conditional.
+- Plan 16 live B1/C1 screening investigations across both Groq models, then 40 main RQ1/RQ2 trials (four scenarios × two treatments × five repetitions) on one frozen primary configuration.
+- Plan 16 RQ3 path-specific trials (four scenarios × two diagnosis paths × two repetitions). Use selected S01 trials for live execution and recovery after G4.
+- Freeze final counts at G5. B0 is historical exploratory evidence. Report the B1/C1 treatment bundle and scope of generalization.
 
-- **Focus:** Turn the research requirements into a minimal architecture and an executable technical foundation.
-- **Key Activities:**
-  - Define `Architecture v1`: single-agent loop, controlled tools, investigation state, evidence records, diagnosis/remediation schemas, policy gate, and experiment logger.
-  - Establish a reproducible local Kubernetes testbed with a basic microservice workload.
-  - Implement initial read-only diagnostic tools for resource state, events, and logs; add metrics only where selected incidents require them.
-  - Complete a tool-orchestration spike for one reproducible incident and persist the run as a structured artifact.
-  - In parallel, document architecture rationale and begin `Research Methodology`.
-- **Deliverable:** Running testbed, working agent/tool spike, and `Architecture v1` specification.
-- **Exit Criteria:** One injected incident can be reproduced, investigated through controlled tools, and recorded as a structured run.
+## Capacity and scope protection
 
-### Week 3 — End-to-End Diagnostic Vertical Slice
+Plan around 40–45 active human hours where feasible. Architecture §16.1 gives optimistic (22–28) and conservative (40–55) active-hour estimates, excluding full thesis writing. Automated execution adds uncertain elapsed time and can overlap other work. Protect writing time throughout.
 
-**Dates:** 9–15 November 2026
-
-- **Focus:** Complete the first end-to-end workflow before the MVP deadline.
-- **Key Activities:**
-  - Implement iterative investigation, structured investigation state, and evidence-linked structured diagnosis.
-  - Implement otherwise equivalent baseline and bounded/evidence-grounded configurations using the same model, tools, scenarios, permissions, and output contract.
-  - Add a small remediation catalogue, deterministic `Policy Gate`, and at least one whitelisted low-risk action.
-  - Add recovery verification, complete trajectory logging, and automated incident run/reset support.
-  - Prepare several reproducible incidents without exposing hidden ground truth to the agent.
-- **Deliverable:** `End-to-End Prototype v0.1`: incident → investigation → diagnosis → remediation decision → policy check → selected execution → verification → log.
-- **Exit Criteria:** Several distinct incidents complete the full workflow without manual intervention in the investigation process.
-- **Risk / Fallback:** If observability setup delays the vertical slice, use Kubernetes state, events, logs, and only essential metrics; do not add distributed tracing.
-
-### Week 4 — Working MVP
-
-**Dates:** 16–22 November 2026
-
-- **Focus:** Produce a demonstrable, repeatable MVP that is sufficient for meaningful experimentation.
-- **Key Activities:**
-  - Resolve critical reliability problems in the agent/tool loop and repeatable environment setup.
-  - Expand toward approximately 8–12 validated scenarios, prioritizing a smaller reliable set over weak or unstable coverage.
-  - Verify treatment equivalence and complete experiment logging, scenario reset, hidden ground truth, and leakage checks.
-  - Smoke-test diagnosis, evidence support, remediation validity, policy decisions, and recovery metrics.
-  - In parallel, complete the main `Research Methodology` content and document the implemented system.
-- **Deliverable:** **`MVP v1.0` and repeatable experiment harness by 22 November 2026.**
-- **Exit Criteria:** From a clean environment, an incident can be reproduced; both investigation conditions can run; structured diagnosis, remediation, policy, verification, and result artifacts are produced; and the run can be repeated.
-- **Risk / Fallback:** If the target scenario count is not fully validated, retain a smaller strong suite. The core end-to-end workflow, fair baseline, ground truth, logging, and repeatability must not be deferred.
-
-### Week 5 — Evaluation-Ready System
-
-**Dates:** 23–29 November 2026
-
-- **Focus:** Freeze the core system and shift effort from feature development to experimental validity.
-- **Key Activities:**
-  - Finalize the validated incident suite and ground-truth annotations.
-  - Use pilot runs to finalize metric definitions, repetitions, aggregation, and analysis procedures.
-  - Implement the ground-truth-diagnosis-to-remediation path needed to separate diagnosis error from action-selection error.
-  - Run the pilot experiment and fix only blockers, reliability defects, or data-quality problems.
-  - In parallel, finish `Research Methodology` and most of `Prototype Design and Implementation`.
-- **Deliverable:** `Evaluation Protocol v1.0` and frozen `Evaluation Build`.
-- **Exit Criteria:** A complete pilot dataset flows from scenario injection to analysis-ready results without changing the procedure between conditions.
-- **Risk / Fallback:** Apply a feature freeze after Week 5; accept new work only when it is necessary to answer a research question.
-
-### Week 6 — Main Experimental Evaluation
-
-**Dates:** 30 November–6 December 2026
-
-- **Focus:** Produce the main experimental dataset for RQ1–RQ3.
-- **Key Activities:**
-  - Execute planned repeated runs for every selected scenario and investigation condition.
-  - Run separate remediation trials using agent-produced and ground-truth diagnoses.
-  - Track failed, incomplete, repeated, and invalid trajectories and document invalidation reasons.
-  - Collect quantitative metrics and complete trajectories, including diagnosis, evidence support, efficiency, action validity, policy, and recovery outcomes.
-  - In parallel, classify recurring failure modes and prepare the `Experimental Results` structure.
-- **Deliverable:** Complete or near-complete `Experimental Dataset`.
-- **Exit Criteria:** Sufficient valid observations exist for the planned comparisons, and missing or invalid runs can be explained or rerun.
-
-### Week 7 — Results, Discussion, and Thesis Integration
-
-**Dates:** 7–13 December 2026
-
-- **Focus:** Convert experimental data into defensible thesis findings.
-- **Key Activities:**
-  - Complete quantitative analysis for RQ1–RQ3 and qualitative analysis of trajectories and failure modes.
-  - Separate observed results from interpretation and avoid broad novelty or safety claims unsupported by the evidence.
-  - Write `Experimental Results` and the main `Discussion`, including limitations and threats to validity.
-  - Align the Introduction, RQs, contribution, and terminology with what the implemented system and evidence actually demonstrate.
-- **Deliverable:** **Substantially Complete Thesis Draft**, including Results and the main Discussion.
-- **Exit Criteria:** Each research question has an evidence-backed preliminary answer, and all major figures, tables, and results are present in the thesis draft.
-
-### Week 8 — Thesis Completion and Contingency
-
-**Dates:** 14–20 December 2026
-
-- **Focus:** Complete a coherent thesis and use remaining capacity only for critical evidence or document gaps.
-- **Key Activities:**
-  - Complete `Discussion`, `Conclusions`, limitations, and future work.
-  - Verify consistency among RQs, methodology, results, contribution, and conclusions.
-  - Check citations, terminology, figures, tables, reproducibility claims, and the wording of constrained-remediation claims.
-  - Perform final technical verification of the key experiment artifacts and reproducibility package.
-  - Use contingency capacity only for critical reruns or missing thesis evidence.
-- **Deliverable:** **Final Thesis Candidate and reproducible prototype/evaluation package.**
-- **Exit Criteria:** The thesis is ready for supervisor review with no missing core section or unfinished key experiment.
-
-## 3. Parallel Work
-
-- Convert verified literature notes into `Background and Related Work` during Weeks 1–3.
-- Record architecture and implementation rationale as decisions are made during Weeks 2–5.
-- Write `Research Methodology` while the testbed, scenarios, metrics, and evaluation harness are being finalized during Weeks 2–5.
-- Prepare `Experimental Results` structure during Week 6 while experiments are running.
-- Keep documentation work parallel to implementation and evaluation; do not postpone thesis writing until experiments are complete.
-
-## 4. Scope Control
-
-### Must Complete
-
-- Reproducible local Kubernetes testbed and validated incidents with hidden ground truth.
-- Controlled diagnostic tools and a single-agent investigation workflow.
-- Fair baseline and bounded/evidence-grounded treatment with structured diagnosis and evidence.
-- Predefined remediation action space, deterministic policy gate, selected low-risk execution, and recovery verification.
-- Complete experiment logging, repeatable evaluation, Results, and Discussion.
-
-### Can Be Reduced If Behind Schedule
-
-- Number of incidents, executable remediation actions, and nonessential telemetry sources.
-- Repetitions beyond a defensible minimum and sophistication of the failure-mode taxonomy.
-- Breadth of secondary efficiency and cost analysis.
-
-### Optional
-
-- Distributed tracing, RAG/runbooks, UI, multi-agent design, extra models, Kafka scenarios, richer rollback, and approval workflows.
-
-## 5. Major Milestones
-
-| Week | Date | Milestone |
-|---|---|---|
-| 1 | 1 November 2026 | **Research Foundation Complete** |
-| 2 | 8 November 2026 | **Architecture Ready** |
-| 2–3 | 15 November 2026 | **Experimental Environment Ready** |
-| 4 | 22 November 2026 | **MVP Ready** |
-| 5 | 29 November 2026 | **Evaluation-Ready System** |
-| 6 | 6 December 2026 | **Experiments Complete** |
-| 7 | 13 December 2026 | **Thesis Substantially Complete** |
-| 8 | 20 December 2026 | **Final Thesis Ready** |
-
-## 6. Critical Path and Dependencies
-
-`Research Evidence → Experimental and Design Decisions → Architecture and Testbed → MVP → Evaluation Protocol → Experiments → Results → Thesis Conclusions`
-
-- Research evidence must stabilize the RQs, fair baseline, key metrics, and minimum design requirements sufficiently for implementation.
-- The MVP must generate structured evidence, diagnosis, remediation, policy, verification, and run artifacts needed by the evaluation.
-- The evaluation harness and scenarios must be reproducible before the main experiment begins.
-- Main experiments must finish before final Results, Discussion, and Conclusions can be completed.
-- Architecture perfection, UI, richer observability, and advanced remediation must not enter the critical path.
-
-## 7. Schedule Protection Rules
-
-- **Primary schedule risk:** Kubernetes, observability, or agent infrastructure work displacing evaluation and thesis writing.
-- **Latest acceptable MVP point:** End of Week 4, **22 November 2026**. If the end-to-end workflow is not working, Week 5 becomes a recovery and scope-reduction week, not a feature-development week.
-- **Cut first if behind:** Distributed traces → UI → extra models → RAG → multi-agent design → richer remediation → additional scenarios.
-- **Do not cut:** Fair baseline equivalence, hidden ground truth, experiment logging, repeatability, core evaluation, or thesis Results and Discussion.
+Cut additional finalization review, native migration, a full Sol adapter, extra comparisons and derived facts, additional scenarios, independent detection and extra executable actions first. Reduce repetitions only before the freeze, or agree calendar changes. Preserve autonomy, safety gates, isolation of ground truth, equivalent treatment conditions, complete eligible-trial accounting and recovery verification. Architecture §17.3 records mandatory, conditional, deferred and excluded scope.
