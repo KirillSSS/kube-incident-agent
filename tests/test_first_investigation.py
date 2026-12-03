@@ -87,6 +87,21 @@ class Acceptance(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'correction budget'):
                     self.check_rows(rows)
 
+    def test_paid_context_budget(self):
+        for limit in (4500, 6000, 12000):
+            with self.subTest(limit=limit):
+                rows = copy.deepcopy(self.rows)
+                rows[0]['inputLimit'] = limit
+                rows[6]['estimate'] = limit
+                self.check_rows(rows)
+                rows[6]['estimate'] += 1
+                with self.assertRaisesRegex(ValueError, 'request over budget'):
+                    self.check_rows(rows)
+
+        self.rows[0]['inputLimit'] = 12001
+        with self.assertRaisesRegex(ValueError, 'unexpected manual investigation profile'):
+            self.check_rows(self.rows)
+
     def test_controller(self):
         run = str(uuid4())
         saved = dict(runId=run, reset='verified',verification='passed',valid=True,comparable=True,

@@ -404,6 +404,13 @@ internal static class InvestigationContracts
             throw new Exception("Known Pod contradiction accepted");
         }
         Check(Inspect(Inventory,Tool(new Logs(name,uid,"api"))).Validate([view]).Length == 2,"Valid Pod target rejected");
+        Check(Inspect(Tool(new Pod(name))).Validate([view]).Length == 1, "Exposed Pod name rejected");
+        foreach (var evidence in new EvidenceView[][] { [], [view with { Source = new Service("api") }] })
+        {
+            try { Inspect(Inventory, Tool(new Pod(name))).Validate(evidence); }
+            catch (DecisionFailure error) when (error.Code == "UnseenPodIdentity" && error.Rule!.Contains("No Pod identity")) { continue; }
+            throw new Exception("Unobserved well-formed Pod name passed");
+        }
         var wire = new StubHandler { Body = """{"model":"qwen/qwen3.8-27b","id":"chatcmpl-fixture","x_groq":{"id":"req_fixture"},"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{}","tool_calls":[]}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":11},"completion_tokens_details":{"reasoning_tokens":6}}}""" };
         using var http = new HttpClient(wire);
         var reply = await new Groq(http,Groq.Alternative).Send("{}",default);
@@ -431,6 +438,8 @@ internal static class InvestigationContracts
         ToolArgumentSchema();
         await ToolArgumentCorrections(directory);
         await CorrectionContextLimit(directory);
+        await GroundedRecovery(directory);
+        await PaidContextLimit(directory);
         await TypedEvidenceRoundTrip(directory);
         async Task Test(Func<int,JsonElement,(string,string)> steps, string outcome, int calls, int reads,
             string model = Groq.Primary, int status = 200, CancellationTokenSource? stop = null, int? reportedInput = 1100, int? reportedOutput = 600, string? reason = null)
@@ -517,6 +526,65 @@ internal static class InvestigationContracts
         finally { OperationBudget.Current.Value = null; OperationCounts.Current.Value = null; }
     }
 
+    private sealed class PodDiscoveryFixture(string condition) : IEvidenceSource
+    {
+        public Task<Collection> Read(Tool tool, string? continuation, EventSubjects subjects, CancellationToken token)
+        {
+            Collection observation = (condition, tool) switch
+            {
+                ("unavailable", _) => new([], "Collection unavailable", Outcome: Status.Unavailable),
+                ("partial", Pods) => new([], "Inventory members omitted", Outcome: Status.Partial),
+                ("partial", Endpoints) => new([new { endpointCount = 1 }]),
+                ("observed", Pods) => new([]),
+                ("observed", Endpoints) => new([new { endpointCount = 0 }]),
+                ("observed", Workloads) => new([new { kind = "Deployment", identity = new { name = "backend" }, desired = 0 }]),
+                _ => throw new Exception("Unexpected tool execution")
+            };
+            return Task.FromResult(observation);
+        }
+    }
+
+    private static async Task GroundedRecovery(string directory)
+    {
+        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var condition in new[] { "observed", "unavailable", "partial" })
+        {
+            var transport = new Transport((attempt, ctx) =>
+            {
+                var views = ctx.GetProperty("views");
+                if (attempt == 1) return (Json(Inspect(Tool(new Pods("backend")), Tool(new Endpoints("backend")))), "stop");
+                if (attempt == 2) return (Json(Inspect(Inventory, Tool(new Pod("backend")), Tool(new Logs("backend", Guid.Empty.ToString(), "backend")))), "stop");
+                if (attempt == 3)
+                {
+                    Check(views.GetArrayLength() == 2 && ctx.GetProperty("feedback").GetString()!.Contains("No Pod identity"),
+                        "Correction did not explain unavailable Pod prerequisite");
+                    if (views[0].GetProperty("status").GetString() == "Unavailable")
+                        return (Json(Abstain with { Limitations = ["Pod and endpoint inventory could not be collected."] }), "stop");
+                    if (views[0].GetProperty("status").GetString() == "Partial")
+                    {
+                        Check(views[0].GetProperty("limitation").GetString() == "Inventory members omitted" &&
+                            views[1].GetProperty("rows")[0].GetProperty("endpointCount").GetInt32() == 1,
+                            "Mixed observations or limitations lost on correction");
+                        return (Json(Abstain with { Limitations = ["An endpoint is present and Pod inventory is incomplete."] }), "stop");
+                    }
+                    return (Json(Inspect(Inventory)), "stop");
+                }
+                var overview = views[2];
+                Check(overview.GetProperty("rows")[0].GetProperty("desired").GetInt32() == 0, "Missing decisive fact");
+                var answer = Diagnose(overview.GetProperty("viewId").GetString()!);
+                return (Json(answer with { Diagnosis = answer.Diagnosis! with { CausalMechanism = "Zero desired replicas leave no backend endpoints.",
+                    FactualClaims = [new("Backend desired replicas are zero", [overview.GetProperty("viewId").GetString()!]),
+                        new("Backend endpoint count is zero", [views[1].GetProperty("viewId").GetString()!])] } }), "stop");
+            }, model, 200);
+            using var client = new HttpClient(transport);
+            var session = new EvidenceSession(directory, new PodDiscoveryFixture(condition));
+            var result = await new Investigation(session, new Groq(client, model), InvestigationLimits.PaidInput).Run(Input, default);
+            bool readable = condition == "observed";
+            Check(result.Outcome == (readable ? "Diagnosed" : "Inconclusive") && result.RecordedTools == (readable ? 3 : 2)
+                && result.TraceComplete && transport.Calls == (readable ? 4 : 3), "Rejected batch leaked or recovery failed");
+        }
+    }
+
     private sealed class PaddedEvidence(int padding) : IEvidenceSource
     {
         public int Reads;
@@ -525,6 +593,45 @@ internal static class InvestigationContracts
             Reads++;
             return Task.FromResult(new Collection([new { marker = "decisive-fact", payload = new string('x', padding) }]));
         }
+    }
+
+    private static async Task PaidContextLimit(string directory)
+    {
+        var free = InvestigationLimits.InputForProfile("free");
+        var paid = InvestigationLimits.InputForProfile("paid");
+        Check(free == 4500 && InvestigationLimits.InputForProfile(null) == free && paid == 12000,
+            "Unexpected configured profile limits");
+        try
+        {
+            InvestigationLimits.InputForProfile("12000");
+            throw new Exception("Unrecognized profile was accepted");
+        }
+        catch (InvalidDataException) { }
+
+        async Task Trial(int limit, int padding, string reason, int expectedCalls, int reportedInput = 1100)
+        {
+            var transport = new Transport((attempt, ctx) =>
+            {
+                if (attempt <= 2)
+                    return (Json(Inspect(Inventory, Tool(new Service("api")), Tool(new Service("backend")))), "stop");
+                var views = ctx.GetProperty("views");
+                Check(views.GetArrayLength() == 6, "Paid context lost earlier evidence");
+                return (Json(Diagnose(views[0].GetProperty("viewId").GetString()!)), "stop");
+            }, Groq.Primary, 200, reportedInput: reportedInput, reportedOutput: null);
+            using var http = new HttpClient(transport);
+            var source = new PaddedEvidence(padding);
+            var session = new EvidenceSession(directory, source);
+            var result = await new Investigation(session, new Groq(http, Groq.Primary), limit).Run(Input, default);
+            var start = JsonSerializer.Deserialize<JsonElement>(File.ReadLines(Path.Combine(directory, session.Id + ".jsonl")).First());
+            Check(start.GetProperty("inputLimit").GetInt32() == limit, "Journal did not record the effective limit");
+            Check(result.TerminationReason == reason && transport.Calls == expectedCalls && source.Reads == 3 * (expectedCalls == 3 ? 2 : expectedCalls),
+                $"Unexpected context admission for {limit}: {result.TerminationReason}/{transport.Calls}/{source.Reads}");
+        }
+
+        await Trial(free, 1600, "ContextBudgetExceeded", 1);
+        await Trial(paid, 1600, "ModelFinalized", 3);
+        await Trial(paid, 3400, "ContextBudgetExceeded", 2);
+        await Trial(paid, 1600, "TokenBudgetExhausted", 1, reportedInput: 59000);
     }
 
     private static async Task CorrectionContextLimit(string directory)

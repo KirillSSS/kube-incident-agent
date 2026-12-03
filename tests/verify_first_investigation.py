@@ -110,7 +110,7 @@ def trace(raw, incident, result):
     sid = result['sessionId']
     require(incident['schemaVersion'] == 1 and incident['namespace'] == 'incident-lab'
             and incident['symptom'] == 'Item lookup request failed' and start['model'] == 'openai/gpt-oss-120b'
-            and start['inputLimit'] in (4500,6000), 'unexpected manual investigation profile')
+            and start['inputLimit'] in (4500, 6000, 12000), 'unexpected manual investigation profile')
     require(str(UUID(sid)) == sid and start['sessionId'] == sid and start['type'] == 'start'
             and start['incident'] == incident and result['incidentId'] == incident['incidentId'], 'session binding')
     require(end['type'] == 'terminal' and end['result'] == result and result['traceComplete'] is True

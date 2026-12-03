@@ -22,7 +22,7 @@ internal sealed class Groq(HttpClient client, string model)
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal string Model { get; } = model is Primary or Alternative ? model :
         throw new InvalidDataException("Unsupported model");
-    internal int PromptVersion => Model == Primary ? 5 : 4;
+    internal int PromptVersion => Model == Primary ? 6 : 5;
 
     internal static HttpClient Connect()
     {

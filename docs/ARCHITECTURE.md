@@ -276,7 +276,7 @@ Use a small provider adapter over long-lived HTTP connections. Normalize request
 
 | Limit | Initial value |
 | --- | ---: |
-| Input target, Free / paid profile | 4,500 / 6,000 estimated tokens |
+| Input target, Free / paid profile | 4,500 / 12,000 estimated tokens |
 | Requested max completion per call | 2,000 tokens |
 | Analytical iterations, including final decision | 12 |
 | Physical LLM attempts | 16 |

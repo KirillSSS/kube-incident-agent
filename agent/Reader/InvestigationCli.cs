@@ -81,8 +81,7 @@ internal static class InvestigationCli
 
     internal static async Task<int> Run(string model, EvidenceSession session)
     {
-        int limit = Environment.GetEnvironmentVariable("GROQ_PROFILE") switch
-        { null or "free" => 4500, "paid" => 6000, _ => throw new InvalidDataException() };
+        int limit = InvestigationLimits.InputForProfile(Environment.GetEnvironmentVariable("GROQ_PROFILE"));
         var buffer = new char[1025];
         var count = await Console.In.ReadBlockAsync(buffer.AsMemory());
         if (count == buffer.Length) throw new InvalidDataException();

@@ -25,7 +25,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
     internal async Task<Result> Run(Incident incident, CancellationToken cancellation)
     {
         if (incident.SchemaVersion != 1 || incident.IncidentId == Guid.Empty || incident.Namespace != "incident-lab" ||
-            !Decision.Text(incident.Symptom, 256) || inputLimit is not (4500 or 6000)) throw new InvalidDataException();
+            !Decision.Text(incident.Symptom, 256) || inputLimit is not (FreeInput or PaidInput)) throw new InvalidDataException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(WallSeconds));
         var token = deadline.Token;
