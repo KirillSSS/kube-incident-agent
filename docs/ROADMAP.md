@@ -8,7 +8,7 @@ The [3 December 2026 architecture](ARCHITECTURE.md#16-incremental-implementation
 | --- | --- |
 | T01–T03 | Local kind foundation, HTTP workloads and S01–S04 controller injection/recovery accepted. [T01](T01_VERIFICATION.md), [T02](T02_VERIFICATION.md), [T03](T03_VERIFICATION.md) |
 | T04 | Live acceptance passed on 30 November. The scoped reader and evidence access were verified across S01–S04. [T04 verification](T04_VERIFICATION.md) |
-| T05.1 | Both Groq profiles operational. Historical exploratory B0 includes a grounded autonomous GPT-OSS S01. The latest candidate has offline and saved-transition receipts. Independent review and narrow live verification are pending at G0. [T05.1 verification](T05_1_VERIFICATION.md) |
+| T05.1 | Both Groq profiles operational. Historical exploratory B0 includes a grounded autonomous GPT-OSS S01. G0 closed on the reviewed `a004d43` candidate with a valid autonomous live S01 termination and verified recovery. The semantic assessment retains grounding errors. [T05.1 verification](T05_1_VERIFICATION.md) |
 | T05.2 onward | Remaining architecture gates and formal evaluation are planned. |
 
 ## Revised critical path
