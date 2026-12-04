@@ -287,21 +287,23 @@ internal sealed record Decision(int SchemaVersion, string Intent, ToolRequest[] 
         if (Intent == "Investigate")
         {
             var tools = ToolRequests.Select(r => r.Request).ToArray();
-            foreach (var request in tools)
+            for (int index = 0; index < tools.Length; index++)
             {
+                var request = tools[index];
                 var target = request switch
                 {
-                    Pod p => (p.Name, (string?)null),
-                    Events e => (null, e.PodUid),
-                    Logs l => (l.Name, l.Uid),
-                    Probe { Target: "backend-pod" } p => (p.Name, p.Uid),
-                    _ => (null, null)
+                    Pod p => (Name: p.Name, Uid: (string?)null, Fields: "name"),
+                    Events e => (Name: (string?)null, Uid: e.PodUid, Fields: "podUid"),
+                    Logs l => (Name: l.Name, Uid: l.Uid, Fields: "name and uid"),
+                    Probe { Target: "backend-pod" } p => (Name: p.Name, Uid: p.Uid, Fields: "name and uid"),
+                    _ => default
                 };
                 var workload = request switch { Logs l => l.Container, Probe { Target: "backend-pod" } => "backend", _ => null };
-                if (workload != null && target.Item1 != null && !target.Item1.StartsWith(workload + "-", StringComparison.Ordinal))
+                if (workload != null && target.Name != null && !target.Name.StartsWith(workload + "-", StringComparison.Ordinal))
                     throw new DecisionFailure("PodWorkloadMismatch", rule: "Use the container or probe target matching the observed Pod.");
-                if ((target.Item1 != null || target.Item2 != null) && !SeenIdentity(views, "Pod", target.Item1, target.Item2, workload))
-                    throw new DecisionFailure("UnseenPodIdentity", rule: PodRule());
+                if ((target.Name != null || target.Uid != null) && !SeenIdentity(views, "Pod", target.Name, target.Uid, workload))
+                    throw new DecisionFailure("UnseenPodIdentity", rule:
+                        $"{ToolNames[request.GetType()]} toolRequests[{index}].request fields {target.Fields}: {PodRule()}");
             }
             return tools;
         }

@@ -8,6 +8,14 @@ T04 live acceptance is recorded on 30 November in [T04 verification](T04_VERIFIC
 
 The approved architecture, especially §§4–8, 14 and 16–17, governs the implementation and resolves earlier open protocol choices. The original 26 November LLM Strategy copy used in the initial review had SHA-256 `1aceabd1e71fc6ec97db66a73e7fcb58b3df738476da74e49d0d842bb3428b70`. The current strategy is synchronized with the 3 December architecture. [Architecture](ARCHITECTURE.md) · [LLM Strategy](LLM_STRATEGY.md)
 
+## G0 closure review follow-up — 4 December 2026
+
+The blocking P2 on `9e79b5a` was reproduced offline. A mixed decision with a valid inventory request followed by a well-formed unseen Pod target failed validation. Its correction supplied the Pod identity rule without the tool name or argument fields. The rejected batch is absent from the correction context, so the model could not associate the rule with the offending request. [Architecture §4.1](ARCHITECTURE.md#41-decision-envelope)
+
+`UnseenPodIdentity` now records the allowlisted tool, zero-based request index and relevant fields in the same sanitized rule sent to the model. This covers `get_pod` (`name`), `get_events` (`podUid`), `get_container_logs` and direct Backend Pod `probe_http` (the `name` and `uid` pair). The rule requests a matching exposed identity when one exists or invites a scoped read that needs no Pod. It contains no rejected literal. Validation still rejects the entire batch before admission and allows the correction to select a different tool.
+
+The regression failed against the original validator and passed after the fix. Validation cases cover all four tools, an empty view set, a same-named non-Pod row and a mismatched name/UID pair. Production-loop fixtures for both profiles verify that a mixed batch adds no admitted, started or recorded reads and that a corrected plan can continue. The pinned Docker test target passed T04 and T05.1 under `--network none` and `--read-only`. The real writer fixture passed `python3 -B tests/verify_first_investigation.py --offline-fixture`. The previously recorded Python suite and historical provider and cluster evidence were reused for their original scope. The narrow candidate live smoke remains pending for G0.
+
 ## Diagnostic reliability follow-up — 3 December 2026
 
 **Decision.** Keep the paid completion cap at 2,000. Submit the evidence, instructions and correction changes for independent review. The previous ten live trials established one grounded S01 for T05.1. The candidate improved specific saved decision transitions. None of five independent investigations of a held-out snapshot produced a diagnosis or justified abstention. Reliability gains across incidents remain unverified.

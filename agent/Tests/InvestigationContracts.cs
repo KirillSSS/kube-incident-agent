@@ -415,11 +415,34 @@ internal static class InvestigationContracts
         }
         Check(Inspect(Inventory,Tool(new Logs(name,uid,"api"))).Validate([view]).Length == 2,"Valid Pod target rejected");
         Check(Inspect(Tool(new Pod(name))).Validate([view]).Length == 1, "Exposed Pod name rejected");
+        foreach (var (request, tool, fields) in new (Tool, string, string)[]
+        {
+            (new Pod(name), "get_pod", "name"),
+            (new Events(uid), "get_events", "podUid"),
+            (new Logs(name, uid, "api"), "get_container_logs", "name and uid"),
+            (new Probe("backend-pod", "ready", "backend-ab-cd", uid), "probe_http", "name and uid")
+        })
         foreach (var evidence in new EvidenceView[][] { [], [view with { Source = new Service("api") }] })
         {
-            try { Inspect(Inventory, Tool(new Pod(name))).Validate(evidence); }
-            catch (DecisionFailure error) when (error.Code == "UnseenPodIdentity" && error.Rule!.Contains("No Pod identity")) { continue; }
-            throw new Exception("Unobserved well-formed Pod name passed");
+            try { Inspect(Inventory, Tool(request)).Validate(evidence); }
+            catch (DecisionFailure error) when (error.Code == "UnseenPodIdentity")
+            {
+                Check(error.Rule!.Contains($"{tool} toolRequests[1].request fields {fields}: No Pod identity") &&
+                    !error.Rule.Contains(name) && !error.Rule.Contains(uid) && !error.Rule.Contains("backend-ab-cd"),
+                    "Unseen Pod rejection lost tool or field attribution, or disclosed a rejected identity");
+                continue;
+            }
+            throw new Exception("Unobserved well-formed Pod target passed");
+        }
+        try
+        {
+            Inspect(Tool(new Logs(name, Guid.NewGuid().ToString(), "api"))).Validate([view]);
+            throw new Exception("Log target accepted with an exposed name and a different UID");
+        }
+        catch (DecisionFailure error) when (error.Code == "UnseenPodIdentity")
+        {
+            Check(error.Rule!.Contains("get_container_logs toolRequests[0].request fields name and uid: Copy the matching exposed Pod identity"),
+                "Unseen Pod pair should require a matching exposed identity");
         }
         var wire = new StubHandler { Body = """{"model":"qwen/qwen3.8-27b","id":"chatcmpl-fixture","x_groq":{"id":"req_fixture"},"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{}","tool_calls":[]}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":11},"completion_tokens_details":{"reasoning_tokens":6}}}""" };
         using var http = new HttpClient(wire);
@@ -579,11 +602,15 @@ internal static class InvestigationContracts
             {
                 var views = ctx.GetProperty("views");
                 if (attempt == 1) return (Json(Inspect(Tool(new Pods("backend")), Tool(new Endpoints("backend")))), "stop");
-                if (attempt == 2) return (Json(Inspect(Inventory, Tool(new Pod("backend")), Tool(new Logs("backend", Guid.Empty.ToString(), "backend")))), "stop");
+                const string unseenPod = "backend-private-canary";
+                if (attempt == 2) return (Json(Inspect(Inventory, Tool(new Pod(unseenPod)))), "stop");
                 if (attempt == 3)
                 {
-                    Check(views.GetArrayLength() == 2 && ctx.GetProperty("feedback").GetString()!.Contains("No Pod identity"),
-                        "Correction did not explain unavailable Pod prerequisite");
+                    var feedback = ctx.GetProperty("feedback").GetString()!;
+                    Check(views.GetArrayLength() == 2 &&
+                        feedback.Contains("get_pod toolRequests[1].request fields name: No Pod identity") &&
+                        feedback.Contains("scoped read") && !feedback.Contains(unseenPod),
+                        "Correction did not identify the rejected Pod tool and field or explain the safe replan");
                     if (views[0].GetProperty("status").GetString() == "Unavailable")
                         return (Json(Abstain with { Limitations = ["Pod and endpoint inventory could not be collected."] }), "stop");
                     if (views[0].GetProperty("status").GetString() == "Partial")
@@ -615,7 +642,8 @@ internal static class InvestigationContracts
             var result = await new Investigation(session, new Groq(client, model), InvestigationLimits.PaidInput).Run(Input, default);
             int reads = condition is "observed" or "ambiguous" ? 3 : 2;
             Check(result.Outcome == (condition == "observed" ? "Diagnosed" : "Inconclusive") && result.RecordedTools == reads
-                && result.TraceComplete && transport.Calls == reads + 1, "Rejected batch leaked or recovery failed");
+                && result.AdmittedTools == reads && result.StartedTools == reads && result.TraceComplete &&
+                transport.Calls == reads + 1, "Rejected batch leaked or recovery failed");
         }
     }
 
