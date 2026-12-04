@@ -125,50 +125,80 @@ The affected offline gate passed Python compilation, all 95 Python tests, networ
 
 The documented offline block passed for all four trajectories on these identities. GPT-OSS and Qwen each produced a verified diagnosis and a separate verified abstention. Each run exited zero. Targeted independent review and authorized real-provider verification remain pending.
 
-### Minimum real-provider continuation
+### Real-provider acceptance procedure
 
-The replay driver runs `InvestigationCli.Investigate` from the exact release reader assembly. Only the evidence source and, in `offline` mode, the provider transport are substituted. The diagnosis replay uses a frozen set of sanitized workload, Deployment, Service, EndpointSlice or ConfigMap snapshots. Unlisted requests return explicit `Unavailable` and history uses the runtime archive. The driver schedules no tools. The public fixtures in `tests/fixtures/g1-replay/` rehearse the procedure. For the real check, freeze and independently inspect one held-out evidence-bearing file and one no-evidence file in the same format, with identical bytes per case across providers. Use ordinary compact retained rows and omit scenario labels, expected causes and other evaluator data from the inputs.
+The replay driver invokes the shared `InvestigationCli.Investigate` from the exact release `Reader.dll`. The acceptance image supplies the frozen evidence source and a bounded HTTP transport. The loop retains ownership of prompts, serialization, model validation, collection admission, correction and terminal decisions. Unlisted snapshot reads return `Unavailable` and history uses the runtime archive. The test image has no Kubernetes access requirement.
 
-Use the reviewed immutable images, schema grounding v1 and prompt 10, medium reasoning, and the same budgets for each case across profiles. The diagnosis case uses the paid 12,000-input profile and the abstention case uses the free 4,500-input profile. Both use a 2,000-token completion cap, 60,000 input and 16,000 output in aggregate, 12 iterations, 16 physical attempts, 20 tool calls, 60 operations, and 180/45 second session and request limits. The driver prints the replay input and reader assembly hashes, incident, result and complete JSONL journal as a receipt. The verifier binds the receipt to the pinned release assembly, selected model, input bytes, expected profile and original replay rows.
+Use the reviewed immutable images, grounding v1 and prompt 10, medium reasoning, and identical case bytes across both profiles. The diagnosis case uses paid with a 12,000-token input cap and the abstention case uses free with 4,500. Both use a 2,000-token completion cap, 60,000 input and 16,000 output in aggregate, 12 iterations, 16 runtime attempts, 20 tool calls, 60 operations, and 180/45 second session and request limits. The existing one correction per decision and two per session rules still apply. The experiment dispatch caps are five per diagnosis and three per abstention, for at most 16 physical requests across the matrix. The caps include baseline and correction requests, failed sends and uncertain delivery. Remaining slots from a trajectory never transfer to another.
 
-After targeted independent review and explicit authorization for provider use, set `G1_REPLAY_DIR` to an owner-only directory with the two frozen inputs and `G1_GROQ_KEY_FILE` to an existing authorized credential readable by the driver's UID 1654. Keep credentials outside the evidence directory. Substitute reviewed image IDs below if a subsequent reviewed build supersedes this candidate. This block records a separate receipt, exit code and stderr for each run.
+Each request reserves one slot before entering the upstream handler. A production decision may request additional investigations within the allowance. On cutoff, the shared loop records its ordinary `attemptFailure` and complete `ProviderFailed / ProviderTransportOrEnvelope` result. The acceptance receipt records that the last attempted send was denied before dispatch. The independent replay verifier reconciles the journal with this separate counter. This outcome is censored and fails trajectory acceptance. The attempt counter in the runtime journal can be one higher than the dispatch count. DNS, TLS and ambiguous transport failures use a slot conservatively, regardless of provider billing or whether a request reached the provider.
+
+For real requests the acceptance transport sends the original body to Groq with certificate verification, exact HTTP/1.1 and a fresh handler and connection per reserved slot. It disables redirects, proxy use and cookies, uses only the configured bearer credential and forbids opening a second connection for the same send. The HTTP connection is closed after the one request, so retries, redirects and challenges cannot issue an additional POST. The host runner launches each model/case slot at most once in the canonical suite directory. It creates the live run directory atomically and leaves it and any launched slots in place after interruption. Treat an incomplete slot's full allowance as consumed. A second live invocation against that suite is refused. Keep that directory intact and do not copy it to obtain more runs under the same authorization.
+
+Use the frozen suite and SHA-256 recorded below. The runner checks source revision, unchanged production source, both local image IDs, the assembly hash in both images, exact fixture bytes and the rubric digest. Run from the repository root. The offline modes mount no credential and use Docker with `--network none`.
 
 ```bash
-set -euo pipefail
-umask 077
-: "${G1_REPLAY_DIR:?Set the frozen replay directory}"
-: "${G1_GROQ_KEY_FILE:?Set the authorized credential path}"
-test_image=sha256:ef7ff2ea0360f715bdd5e6a40ad0cf135ea79c20f20f59cae52caf28908ff1b9
-release_image=sha256:93006fbfdc71f4144938335edd0b8bec0d3d94ab88cdb2d550f7998d5b1ae24d
-receipts=$(mktemp -d "$G1_REPLAY_DIR/receipts.XXXXXX")
-reader_hash=$(docker run --pull=never --rm --network none --read-only \
-  --entrypoint sha256sum "$release_image" /app/Reader.dll)
-reader_hash=${reader_hash%% *}
-printf '%s\n' "$test_image" "$release_image" "$reader_hash" > "$receipts/images.txt"
-git rev-parse HEAD > "$receipts/source-revision.txt"
-git status --porcelain > "$receipts/source-status.txt"
-sha256sum "$G1_REPLAY_DIR"/{diagnosis,abstain}.json > "$receipts/inputs.sha256"
-
-gate_failed=0
-for model in openai/gpt-oss-120b qwen/qwen3.8-27b; do
-  for case in diagnosis abstain; do
-    input=$G1_REPLAY_DIR/$case.json
-    base=$receipts/${model##*/}-$case
-    exit_code=0
-    docker run --pull=never --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -i \
-      --mount "type=bind,src=$G1_GROQ_KEY_FILE,dst=/run/groq/key,readonly" \
-      "$test_image" --provider-replay "$model" authorized-provider \
-      < "$input" > "$base.json" 2> "$base.stderr" || exit_code=$?
-    printf '%s\n' "$exit_code" > "$base.exit"
-    python3 tests/verify_g1_replay.py --model "$model" --mode authorized-provider \
-      --case "$case" --input "$input" --reader-sha256 "$reader_hash" \
-      < "$base.json" > "$base.verification" 2>&1 || gate_failed=1
-    if test "$exit_code" != 0; then gate_failed=1; fi
-  done
+set -e
+suite="$HOME/.local/state/kube-incident-agent/g1-frozen-47aea97-v1"
+manifest=ee74b6a8bd94c423d299bbb6a0afe756d897a8f5fcc4925dffc2c492dda50dc1
+for mode in offline offline-corrections offline-exhaust offline-http-failure; do
+  python3 -B tests/run_g1_acceptance.py --suite "$suite" --manifest-sha256 "$manifest" --mode "$mode"
 done
-test "$gate_failed" = 0
 ```
 
-For offline rehearsal, use the public fixtures, remove the credential mount, add `--network none` and select `offline` in both commands. The final gate executes that variant for all four trajectories. Use `--foundation-journal JOURNAL INCIDENT RESULT` for direct checking of the decoded journal, including technical terminations that do not satisfy the acceptance cases.
+For the real gate, obtain explicit authorization for one run of this suite with the 5/3/5/3 physical dispatch caps and the existing Groq credential. Inspect the frozen private inputs, rubric and acceptance-only transport independently before dispatch. Set `G1_GROQ_KEY_FILE` to an existing authorized credential outside the suite readable by UID 1654 through the read-only mount. Permit Docker egress to Groq on the default bridge. Use the same command once with `--mode authorized-provider`. The runner preserves exit code, stderr, raw receipt and verifier output for each launched slot. It stops before further trials on an integrity error, ambiguous execution or a provider failure other than the verified experimental cutoff. A verified unsuccessful trajectory remains in the record. Any later rerun requires a separate authorization and an explicit accounting of prior sends.
 
-Require one model-selected `Investigate` followed by a `Finalize` with at least one independently matching typed assertion, plus a separate complete `Abstain` per profile. Retain all attempts, request and model identifiers, token reservations and usage, quota, latency and any correction, schema failure or incompatible result. Independently assess causal claims against the actual exposed views. The procedure assesses compatibility using bounded snapshots. Live Kubernetes behavior, treatment effectiveness and handle benefits require separate evidence. The additional schema and context still consume the existing budgets, and representative GPT-OSS histories can exceed the free context cap. Independent engineering review and real-provider evidence remain required before G1 acceptance and contract freeze. [Architecture §§16–17](ARCHITECTURE.md#16-incremental-implementation-and-acceptance)
+Technical acceptance requires at least one model-selected `Investigate` followed by a `Finalize` with an independently matching typed assertion, plus a separate complete `Abstain` per profile. Use `verify_g1_replay.py --integrity-only` for direct verification of unsuccessful receipts, together with the original input, mode, model and release assembly hash. Apply the frozen rubric against the actual exposed views to grade every material claim and causal clause. Record provider compatibility, technical correctness and semantic correctness separately. Preserve all outcomes. These bounded snapshots do not measure treatment effectiveness or live cluster diagnosis. [Architecture §§16–17](ARCHITECTURE.md#16-incremental-implementation-and-acceptance)
+
+### Final real-provider acceptance attempt — 4 December 2026
+
+**Status.** The launch gate stopped before inference. All four real-provider trajectories remain pending. The authorized allowance was six baseline requests and up to four corrections, with ten physical Groq requests in total. The documented command launches a full investigation loop with up to 16 attempts per session. A valid additional `Investigate` can dispatch another baseline request without consuming a correction. The replay driver has no pre-dispatch control for either the four-run allowance or the six baseline requests. Counting receipt attempts after a session cannot enforce authorization. No Groq requests were sent and no provider tokens, corrections, quota events or provider failures were observed.
+
+The candidate was clean at preflight on `feature/agent-reliability-foundation`, revision `47aea976e9362447f2597cfe49e2f065f5093f99`. The reported independent review closed the remaining P2. Cached Docker builds from that revision returned the test and release IDs in the Pod registration request accounting section. Both images contain the recorded `Reader.dll` hash and run as UID/GID 1654. The start records from both replay profiles confirm prompt 10, medium reasoning, Decision Protocol v4 (journal discriminator 1), grounding v1, evidence journal v2 and the disabled handle pilot. GPT-OSS uses strict JSON Schema and Qwen uses JSON object mode. Input caps are 12,000 for diagnosis and 4,500 for abstention. Both use a 2,000-token completion cap, 60,000/16,000 aggregate input/output tokens, 12 iterations, 16 physical attempts, 20 tool calls, 60 operations and 180/45 second session/request limits. Source inspection confirms one correction per decision and two per session.
+
+The available rehearsal copies matched the public fixtures byte for byte. The diagnosis fixture contains scoped Deployment rows and the abstention fixture contains zero reads. Their respective SHA-256 digests are `51003dd48c03f813dae5ddd0539c520f67df7299a5a8004360836a1b2b4edd27` and `973f88310c66face1251f3ee2abe9c666302f43982311cff8f643bbd6c868cb0`. No separate frozen held-out pair was identified for provider acceptance. The public fixtures were used for the offline rehearsal.
+
+| Trajectory | Real-provider result | Fresh offline rehearsal |
+| --- | --- | --- |
+| GPT-OSS `Investigate → Finalize` | Unstarted | Passed in two stub attempts. The typed assertion matches the exposed desired replica count of 3. |
+| GPT-OSS `Abstain` | Unstarted | Passed in one stub attempt. Complete `Inconclusive / ModelAbstained`. |
+| Qwen `Investigate → Finalize` | Unstarted | Passed in two stub attempts. The typed assertion matches the exposed desired replica count of 3. |
+| Qwen `Abstain` | Unstarted | Passed in one stub attempt. Complete `Inconclusive / ModelAbstained`. |
+
+Both independent entry points, `verify_g1_replay.py` and `verify_first_investigation.py --foundation-journal`, accepted all four complete offline v2 journals. Checks cover whole-decision validity, frozen rows, view and assertion grounding, and accounting. Normalized admission accepted both stubbed diagnoses and rejected both abstentions. The observed counts support the fixture's replica shortfall. They do not establish the cause of the reported backlog. Provider compatibility and real-provider semantic assessment remain unverified. Diagnostic effectiveness is outside the bounded replay measurement.
+
+All 95 Python tests and the read-only, network-disabled .NET contracts passed. The independent writer check accepted 14 current G1 journals and rejected 306 digest-resealed mutations. The superseded pre-accounting writer output failed the current registration accounting check as expected. The recorded workload and Kustomize results apply to the unchanged workload and deployment inputs. An initial build with networking disabled failed during restore. The documented cached builds then completed with both expected image IDs.
+
+Private local artifacts are under `/tmp/g1-final-47aea97.Wt0ELR/`, including the revision and image identities, snapshot hashes, build and test logs, rehearsal receipts, decoded journals, independent verification and normalized admission results. There was no Kubernetes activity or recovery. G1 acceptance remains pending a verified frozen held-out pair, an authorized means to enforce the aggregate dispatch allowance, and the four independently verified real-provider trajectories. The normalized diagnosis contract remains a candidate.
+
+### Frozen experimental suite and offline preparation — 4 December 2026
+
+The earlier preflight exposed two gaps in the experimental procedure. The driver had no pre-dispatch cap below the production 16-attempt session ceiling, and the available input copies matched the public rehearsal fixtures. The preparation adds the bounded transport to the test/replay image, a once-only live matrix runner and independent dispatch reconciliation. It reuses the candidate revision, release image and reader assembly shown below. The production loop, prompts, protocol, model profiles and limits are unchanged. The earlier G1 workload, render and RBAC results still apply to the unchanged inputs.
+
+| Identity | Value |
+| --- | --- |
+| Production source candidate | `47aea976e9362447f2597cfe49e2f065f5093f99` |
+| Production release image | `sha256:93006fbfdc71f4144938335edd0b8bec0d3d94ab88cdb2d550f7998d5b1ae24d` |
+| Acceptance test/replay image | `sha256:3f4941b16324b45aa4c273318ac1c90229a27442d7008cc66696590c65e1b364` |
+| `Reader.dll` in both images | `eaa973d6851d213f3e3045bf4167e6250e5b73218f74101549db4be8e868ce58` |
+| Suite manifest v1 SHA-256 | `ee74b6a8bd94c423d299bbb6a0afe756d897a8f5fcc4925dffc2c492dda50dc1` |
+| Diagnosis input SHA-256 | `5cc07a3f8a4dcd08192d945bebae7d7a58b69bfffdf2618c33b01f6e39ff0c70` |
+| Abstention input SHA-256 | `d8e8801dfe057e90439024cba87900babdc47ecdc09859205921b3f2c42ec751` |
+| Private rubric v1 SHA-256 | `ba3e67f9ae5291988802a4146ae72e687d62c95a0df8a33fb13362bc0c608b68` |
+
+The inputs are newly authored synthetic snapshots based on the sanitized projection contract at the production candidate. They were fixed before rehearsal and any real-provider outcome on the pair. Both providers receive identical input bytes within each case. The diagnosis case contains workload, Deployment, Service and EndpointSlice observations. The abstention case has no observations. The exact fixtures were held out from previous provider runs by construction. The diagnosis fault family has appeared in historical lab runs, so these inputs do not establish fault-family novelty or independence from model training. The owner-only suite at `~/.local/state/kube-incident-agent/g1-frozen-47aea97-v1/` retains the generator, manifest, frozen inputs and grader-only details. The model receives only the ordinary incident and the loop's retained observations.
+
+The rubric fixes decision and evidence checks before inference. Score direct observations at the cited view and row, then score causal inferences against the exposed evidence. A reported symptom alone does not establish a cause. A diagnosis needs the correct scoped entity, decisive evidence for the claimed mechanism and no material unsupported or contradicted assertions. Abstention requires a complete `ModelAbstained` with a limitation that explains the missing corroboration. Report provider compatibility, technical correctness and semantic correctness separately. Apply this rubric to the real receipts before closure.
+
+The Docker build used the pinned agent Dockerfile and its tests target. The following network-disabled matrices ran through the production investigation loop and independent v2 verification. The figures below apply to each model separately.
+
+| Mode | Diagnosis | Abstention input |
+| --- | --- | --- |
+| Baseline rehearsal, repeated | Two admitted investigations and a typed, normalized diagnosis. Three stub dispatches. | Complete `ModelAbstained`. One stub dispatch. |
+| Corrections | Five stub dispatches including two policy corrections. Finalize passed. | Two stub dispatches including one policy correction. Abstain passed. |
+| Exhaustion | Five valid stub dispatches, sixth attempt blocked. Complete unsuccessful journal. | Three valid stub dispatches, fourth attempt blocked. Complete unsuccessful journal. |
+| HTTP failure | One stub HTTP 429 counted, zero retries and corrections. Complete unsuccessful journal. | One stub HTTP 429 counted, zero retries and corrections. Complete unsuccessful journal. |
+
+The .NET tests exercised the acceptance HTTP transport over loopback, including success, a redirect, an authentication challenge, and a disconnect after receiving the body. They observed no second wire connection. The host regression simulates interruption after launching a slot and confirms that a second invocation cannot dispatch. The pinned container's reader and investigation checks passed, the G0 writer verified, and the G1 verifier accepted 14 current writer journals and rejected 306 digest-resealed mutations. The final host suite passed 96 Python tests and whitespace checks. The durable suite contains trial receipts, verification summaries, image and source hashes, and the regression logs.
+
+No Groq requests, credential provisioning or Kubernetes actions occurred. The acceptance harness is ready for targeted review and authorization of one real matrix, using caps of 5/3/5/3 with a maximum of 16 physical requests and an already authorized Groq key readable by the replay container. The earlier ten-request authorization does not cover this proposed run. Real-provider compatibility, semantic results, formal G1 acceptance and contract freeze remain pending.

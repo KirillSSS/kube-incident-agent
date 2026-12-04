@@ -31,6 +31,7 @@ try
     await EvidenceAssertionContracts.Run(temp.FullName);
     await FoundationContracts.Run(temp.FullName);
     await InvestigationContracts.Run(temp.FullName);
+    await ReplayTransportContracts.Run();
     Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");
     return 0;

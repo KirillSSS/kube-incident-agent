@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using IncidentAgent;
 
-// Acceptance driver. Only the provider transport and collection source vary from the supported loop.
+// Acceptance driver. The production loop owns all decisions and runtime limits.
 internal static class ProviderReplay
 {
     private sealed record ReplayInput(Incident Incident, string Profile, ReplayRead[] Reads);
@@ -10,7 +10,8 @@ internal static class ProviderReplay
 
     internal static async Task<int> Run(string directory, string model, string mode)
     {
-        if (model is not (Groq.Primary or Groq.Alternative) || mode is not ("offline" or "authorized-provider"))
+        if (model is not (Groq.Primary or Groq.Alternative) ||
+            mode is not ("offline" or "offline-corrections" or "offline-exhaust" or "offline-http-failure" or "authorized-provider"))
             return 2;
 
         using var input = Console.OpenStandardInput();
@@ -27,7 +28,13 @@ internal static class ProviderReplay
             specification.Reads.Select(read => read.Tool).Distinct().Count() != specification.Reads.Length)
             throw new InvalidDataException("Replay requires distinct scoped snapshot reads.");
 
-        using var http = mode == "offline" ? FixtureProvider(model, specification) : Groq.Connect();
+        bool live = mode == "authorized-provider";
+        string? key = live ? File.ReadAllText("/run/groq/key").Trim() : null;
+        if (key != null && (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)))
+            throw new InvalidDataException("Invalid credential file.");
+        var transport = new ReplayTransport(specification.Profile == "paid" ? 5 : 3,
+            live ? new ReplayTransport.SingleRequest() : FixtureProvider(model, specification, mode));
+        using var http = ReplayTransport.Client(transport, key);
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += cancel;
@@ -40,7 +47,7 @@ internal static class ProviderReplay
             {
                 mode, model, inputSha256 = Digest(bytes.AsSpan(0, length)),
                 readerSha256 = Digest(File.ReadAllBytes(typeof(EvidenceSession).Assembly.Location)),
-                incident = specification.Incident, result,
+                incident = specification.Incident, result, dispatch = transport.Accounting,
                 journal = File.Exists(path) ? Convert.ToBase64String(File.ReadAllBytes(path)) : null
             }, Catalogue.Json));
             return result is { Outcome: "Diagnosed" or "Inconclusive", TraceComplete: true } ? 0 : 1;
@@ -67,31 +74,46 @@ internal static class ProviderReplay
         }
     }
 
-    private static HttpClient FixtureProvider(string model, ReplayInput specification)
+    private static StubHandler FixtureProvider(string model, ReplayInput specification, string mode)
     {
         var transport = new StubHandler();
         transport.Respond = request =>
         {
-            // This deterministic provider is used only for the rehearsal.
-            if (specification.Reads.Length == 0)
-                return FoundationContracts.Reply(model, new(1, "Abstain", [], null, ["No corroborating observations"]), []);
+            if (mode == "offline-http-failure")
+                return new(System.Net.HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") };
             using var body = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
             using var context = JsonDocument.Parse(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
-            var views = context.RootElement.GetProperty("views");
-            if (views.GetArrayLength() == 0)
+            int iteration = context.RootElement.GetProperty("iteration").GetInt32();
+            bool diagnostic = specification.Reads.Length != 0;
+            if (mode == "offline-corrections" && iteration <= (diagnostic ? 2 : 1) &&
+                context.RootElement.GetProperty("feedback").ValueKind == JsonValueKind.Null)
+                return FoundationContracts.Reply(model, new(1, "Abstain", [], null, ["Truncated"]), [], finish: "length");
+            if (mode == "offline-exhaust" || diagnostic && iteration <= 2)
+            {
+                Tool tool = new Workloads();
+                if (diagnostic && iteration == 2)
+                    tool = specification.Reads.Select(read => read.Tool).OfType<Deployment>().FirstOrDefault() ?? tool;
                 return FoundationContracts.Reply(model, new(1, "Investigate",
-                    [new("Inspect the workload inventory", new Workloads())], null, []), []);
+                    [new("Inspect the workload configuration", tool)], null, []), []);
+            }
+            if (!diagnostic)
+                return FoundationContracts.Reply(model, new(1, "Abstain", [], null, ["No corroborating observations"]), []);
+            var views = context.RootElement.GetProperty("views");
             var view = views[0];
             var row = view.GetProperty("rows")[0];
             var identity = row.GetProperty("identity");
             var root = new Entity("Deployment", specification.Incident.Namespace,
                 identity.GetProperty("name").GetString()!, identity.GetProperty("uid").GetString());
             string viewId = view.GetProperty("viewId").GetString()!;
+            var desired = row.GetProperty("desired");
+            bool scaledDown = desired.GetInt32() == 0;
+            var mechanism = scaledDown ? "The Deployment is configured for zero replicas." : "The workload has a replica shortfall.";
             var candidate = new Candidate(specification.Incident.Symptom, root, "WorkloadAvailability",
-                "The workload has a replica shortfall.", [new("The workload has a configured replica count.", [viewId])], [], []);
+                mechanism, [new($"The Deployment has {desired.GetInt32()} desired replicas.", [viewId])], [],
+                ["The available snapshot does not trace a failed application request."]);
             return FoundationContracts.Reply(model, new(1, "Finalize", [], candidate, []),
                 [new(viewId, 0, root, nameof(EvidenceField.DeploymentDesiredReplicas), row.GetProperty("desired"))]);
         };
-        return new HttpClient(transport);
+        return transport;
     }
 }

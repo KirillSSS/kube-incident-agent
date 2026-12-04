@@ -8,6 +8,9 @@ import sys
 from foundation_trace import ALTERNATIVE, PRIMARY, canonical, current_evidence_journal, verified_normalized_diagnosis
 from verify_first_investigation import parse_json, require, trace
 
+MODE_OFFLINE = ('offline', 'offline-corrections', 'offline-exhaust', 'offline-http-failure')
+LIMITS = {'diagnosis': 5, 'abstain': 3}
+
 
 def verify(receipt, raw_input, model, mode, case, reader_sha256):
     specification = parse_json(raw_input)
@@ -25,6 +28,18 @@ def verify(receipt, raw_input, model, mode, case, reader_sha256):
             'replay journal configuration mismatch')
     result = receipt['result']
     trace(raw, incident, result, foundation=True)
+    dispatch = receipt['dispatch']
+    limit = LIMITS[case]
+    sent, blocked = dispatch['forwarded'], dispatch['blocked']
+    require(type(dispatch['limit']) is int and dispatch['limit'] == limit
+            and type(sent) is int and 0 <= sent <= limit and type(blocked) is int and blocked in (0, 1)
+            and end['attempts'] == sent + blocked, 'dispatch ledger differs from journal attempts')
+    if blocked:
+        terminal_pair = result['outcome'], result['terminationReason']
+        require(sent == limit and events[-1].get('type') == 'attemptFailure'
+                and terminal_pair in (('ProviderFailed', 'ProviderTransportOrEnvelope'),
+                                      ('Cancelled', 'Requested'), ('BudgetExceeded', 'Deadline')),
+                'experimental dispatch cutoff lacks a matching failed attempt')
     reads = {canonical(observation['tool']): observation for observation in specification['reads']}
     for event in events:
         if 'source' not in event:
@@ -41,20 +56,26 @@ def verify(receipt, raw_input, model, mode, case, reader_sha256):
                     and event['operations']['kubernetesRequests'] == 1, 'replayed evidence differs from the frozen snapshot')
 
     decision = next((event for event in events if event.get('type') == 'terminalDecision'), None)
-    if case == 'diagnosis':
-        require(reads and any(event.get('type') == 'proposedTools' for event in events)
-                and decision and decision['decision']['intent'] == 'Finalize' and decision['assertions'],
-                'diagnosis replay must investigate and finalize with verified typed evidence')
+    case_passed = False
+    require(bool(reads) == (case == 'diagnosis'), 'snapshot availability differs from acceptance case')
+    if case == 'diagnosis' and any(event.get('type') == 'proposedTools' for event in events) and (
+            decision and decision['decision']['intent'] == 'Finalize' and decision['assertions']):
         verified_normalized_diagnosis(raw, incident, result)
-    else:
-        require(not reads and decision and decision['decision']['intent'] == 'Abstain'
-                and result['outcome'] == 'Inconclusive', 'abstention replay must record a complete Abstain')
-    return end['attempts']
+        case_passed = True
+    if case == 'abstain' and decision and decision['decision']['intent'] == 'Abstain':
+        case_passed = result['outcome'] == 'Inconclusive'
+    requests = [event for event in events if event.get('type') == 'request']
+    corrections = sum(parse_json(parse_json(event['body'])['messages'][-1]['content'])['feedback'] is not None
+                      for event in requests[:sent])
+    return {'journalAttempts': end['attempts'], 'forwarded': sent, 'blocked': blocked,
+            'corrections': corrections, 'casePassed': case_passed, 'outcome': result['outcome'],
+            'reason': result['terminationReason']}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=('offline', 'authorized-provider'), required=True)
+    parser.add_argument('--mode', choices=(*MODE_OFFLINE, 'authorized-provider'), required=True)
+    parser.add_argument('--integrity-only', action='store_true', help='Also allow a verified unsuccessful trajectory.')
     parser.add_argument('--model', choices=(PRIMARY, ALTERNATIVE), required=True)
     parser.add_argument('--case', choices=('diagnosis', 'abstain'), required=True)
     parser.add_argument('--input', type=Path, required=True)
@@ -62,9 +83,10 @@ def main():
     args = parser.parse_args()
     require(len(args.reader_sha256) == 64 and all(char in '0123456789abcdef' for char in args.reader_sha256),
             'reader assembly hash must be lowercase SHA-256')
-    attempts = verify(parse_json(sys.stdin.buffer.read()), args.input.read_bytes(), args.model, args.mode, args.case,
-                      args.reader_sha256)
-    print(f'Verified {args.mode} {args.model} {args.case} replay with {attempts} provider attempt(s).')
+    checked = verify(parse_json(sys.stdin.buffer.read()), args.input.read_bytes(), args.model, args.mode, args.case,
+                     args.reader_sha256)
+    print(f'Verified {args.mode} {args.model} {args.case}: {checked}')
+    require(args.integrity_only or checked['casePassed'], 'trajectory did not meet its required decision outcome')
 
 
 if __name__ == '__main__':
