@@ -257,7 +257,10 @@ internal sealed record Decision(int SchemaVersion, string Intent, ToolRequest[] 
                 if (!value.TryGetProperty(name, out var item)) return $"{path}.{name} is required.";
                 if (ShapeProblem(item, field!, $"{path}.{name}") is { } problem) return problem;
             }
-            if (value.EnumerateObject().Any(p => !fields.ContainsKey(p.Name))) return $"{path} contains an undeclared field.";
+            if (value.EnumerateObject().Any(p => !fields.ContainsKey(p.Name)))
+                return fields.ContainsKey("tool")
+                    ? $"{path} permits only {string.Join(", ", fields.Select(field => field.Key))}."
+                    : $"{path} contains an undeclared field.";
         }
         if (type == "array" && schema["items"] is { } items)
         {

@@ -10,6 +10,8 @@ using (var coldClient = new HttpClient(new StubHandler()))
 var temp = Directory.CreateTempSubdirectory();
 try
 {
+    if (args is ["--decision-probe", var arm, var cap, var probeMode])
+        return await DecisionProbe.Run(arm, cap, probeMode);
     if (args is ["--provider-replay", var model, var mode])
         return await ProviderReplay.Run(temp.FullName, model, mode);
     if (args is ["--trace-fixture"])

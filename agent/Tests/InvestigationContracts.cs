@@ -165,6 +165,10 @@ internal static class InvestigationContracts
             throw new Exception("Missing rejection for " + rule);
         }
         Reject(Json(Inspect(Inventory)).Replace(",\"cursor\":null", ""), ".cursor is required. Tool: list_workloads.");
+        var deploymentBatch = Json(Inspect(Inventory, Tool(new Deployment("backend", "overview"))));
+        foreach (var extra in new[] { "cursor", "private-canary" })
+            Reject(deploymentBatch.Replace("\"section\":\"overview\"", $"\"section\":\"overview\",\"{extra}\":null"),
+                "toolRequests[1].request permits only tool, name, section. Tool: get_deployment.");
         Reject(Json(Inspect(Tool(new Probe("api", "item")))).Replace(",\"name\":null", ""),
             ".name is required. Tool: probe_http.");
         Reject(Json(Inspect(Inventory)).Replace("list_workloads", "private-canary"), ".tool");
