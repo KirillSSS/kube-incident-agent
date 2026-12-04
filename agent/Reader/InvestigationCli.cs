@@ -16,18 +16,17 @@ internal static class InvestigationCli
             stage = "credential";
             using var http = connect();
             stage = "requestInitialization";
-            var provider = new Groq(http, selectedModel);
-            _ = Decision.ProviderSchema; // Initialize both profiles before dispatch.
+            var provider = SharedProvider(http, selectedModel);
             var body = provider.Request("""
                 Synthetic protocol check. There is no evidence. Return this JSON decision:
-                {"decision":{"schemaVersion":1,"intent":"Abstain","toolRequests":[],"diagnosis":null,"limitations":["No evidence available"]}}
+                {"decision":{"schemaVersion":1,"intent":"Abstain","toolRequests":[],"diagnosis":null,"limitations":["No evidence available"],"assertions":[]}}
                 """);
             var estimate = provider.EstimateInput(body);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(InvestigationLimits.AttemptSeconds));
             stage = "providerRequest";
             var reply = await provider.Send(body, timeout.Token);
             stage = "responseValidation";
-            var (validDecision, validation, intent) = ValidateSmoke(reply);
+            var (validDecision, validation, intent) = ValidateSmoke(reply, provider);
             var usageValidation = reply.Usage switch
             {
                 { CompletionLimitExceeded: true } => "CompletionLimitExceeded",
@@ -62,7 +61,7 @@ internal static class InvestigationCli
         return exitStatus;
     }
 
-    internal static (bool ValidDecision, string Validation, string? Intent) ValidateSmoke(Reply reply)
+    internal static (bool ValidDecision, string Validation, string? Intent) ValidateSmoke(Reply reply, Groq? provider = null)
     {
         if (reply.Status is < 200 or >= 300) return (false,"ProviderHttpError",null);
         if (reply.Finish == "model_mismatch") return (false,"UnexpectedModel",null);
@@ -71,7 +70,7 @@ internal static class InvestigationCli
         string? intent = null;
         try
         {
-            var decision = Decision.Parse(reply.Content);
+            var decision = provider == null ? Decision.Parse(reply.Content) : provider.ParseDecision(reply.Content);
             intent = decision.Intent is "Investigate" or "Finalize" or "Abstain" ? decision.Intent : null;
             decision.Validate([]);
             return intent == "Abstain" ? (true,"Passed",intent) : (false,"UnexpectedIntent",intent);
@@ -93,10 +92,16 @@ internal static class InvestigationCli
         Console.CancelKeyPress += cancel;
         try
         {
-            var result = await new Investigation(session, new Groq(http, model), limit).Run(incident, stop.Token);
+            var result = await Investigate(model, session, http, limit, incident, stop.Token);
             Console.WriteLine(JsonSerializer.Serialize(result, Catalogue.Json));
             return result.Outcome is "Diagnosed" or "Inconclusive" ? 0 : 1;
         }
         finally { Console.CancelKeyPress -= cancel; }
     }
+
+    internal static Task<Result> Investigate(string model, EvidenceSession session, HttpClient http, int inputLimit,
+        Incident incident, CancellationToken token) =>
+        new Investigation(session, SharedProvider(http, model), inputLimit).Run(incident, token);
+
+    private static Groq SharedProvider(HttpClient http, string model) => new(http, model, DecisionProtocol.Foundation);
 }

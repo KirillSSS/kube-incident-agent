@@ -1,4 +1,4 @@
-# T01–T05.1 quality gate
+# T01–T05.2 quality gate
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to `main` and `feature/**`,
 and manual dispatch. One Ubuntu 24.04 GitHub-hosted job has a 20-minute timeout,
@@ -27,7 +27,7 @@ The workflow uses existing executable checks:
    base and storage configurations, rejecting unresolved image placeholders.
    The CLI is pinned to v1.36.1 with its official SHA-256 checksum checked.
 6. Render `infra/agent` and check its RBAC against the generated base workload configuration using `tests/check_reader_render.py`.
-7. Build the investigator test image and run the offline .NET contracts with no network and a read-only root. Pipe its writer fixture to `tests/verify_first_investigation.py --offline-fixture`. Build the investigator release image, render `infra/investigator` and check the rendered image reference.
+7. Build the investigator test image and run the offline .NET contracts with no network and a read-only root. Pipe the G0 writer fixture to `tests/verify_first_investigation.py --offline-fixture`. Pipe G1 writer fixtures to `tests/test_foundation_trace.py --writer-fixtures`. Rehearse diagnosis and abstention for both profiles with `tests/verify_g1_replay.py` and match the reader assembly to the release image. Render `infra/investigator` and check its image reference.
 
 The offline gate covers reader and investigation contracts. G0 closure and any later stage acceptance also require the applicable review and live receipts in Architecture §16.
 

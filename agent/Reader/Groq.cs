@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace IncidentAgent;
 
@@ -17,13 +18,69 @@ internal sealed record Reply(int Status, string Finish, string? Content, Usage U
     string? RequestId = null, string? CompletionId = null, string? ErrorCode = null, string? Rejection = null,
     string? ErrorType = null, string? ErrorMessage = null);
 
-internal sealed class Groq(HttpClient client, string model)
+internal enum DecisionProtocol { V4, Compact, Foundation }
+
+internal sealed class Groq(HttpClient client, string model, DecisionProtocol protocol = DecisionProtocol.V4,
+    bool podHandlePilot = false)
 {
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal const string GenerationRejected = "ProviderGenerationRejected";
     internal string Model { get; } = model is Primary or Alternative ? model :
         throw new InvalidDataException("Unsupported model");
-    internal int PromptVersion => 8;
+    internal int PromptVersion => Foundation ? 10 : Compact ? 9 : 8;
+    internal bool Compact => protocol == DecisionProtocol.Compact;
+    internal bool Foundation => protocol == DecisionProtocol.Foundation;
+    internal bool Handles => Foundation && podHandlePilot;
+    internal Decision ParseDecision(string content) => ParseDecision(content, out _);
+
+    internal Decision ParseDecision(string content, out EvidenceAssertion[] assertions)
+    {
+        assertions = [];
+        if (!Foundation) return Decision.Parse(content, Compact);
+        JsonObject? root;
+        try
+        {
+            root = JsonNode.Parse(content, documentOptions:
+                new JsonDocumentOptions { MaxDepth = 16, AllowDuplicateProperties = false }) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            throw new DecisionFailure("MalformedDecisionJson", rule: "Return one JSON object with unique fields and bounded nesting.");
+        }
+        if (root is not { Count: 1 } || root["decision"] is not JsonObject fields)
+            return Decision.Parse(content);
+        if (!fields.TryGetPropertyValue("assertions", out var value) ||
+            value is not JsonArray { Count: <= 16 })
+            throw new DecisionFailure("InvalidEvidenceAssertion", rule: "Include assertions as an array of at most 16 entries.");
+        try { assertions = value.Deserialize<EvidenceAssertion[]>(Decision.Wire)!; }
+        catch (JsonException)
+        {
+            throw new DecisionFailure("InvalidEvidenceAssertion", rule: "Each assertion requires viewId, row, subject, field and value.");
+        }
+        fields.Remove("assertions");
+        var decision = Decision.Parse(root.ToJsonString());
+        if (assertions.Length != 0 && decision.Intent != "Finalize")
+            throw new DecisionFailure("InvalidEvidenceAssertion", rule: "Only Finalize may include typed assertions.");
+        return decision;
+    }
+
+    private static readonly JsonNode FoundationSchema = EvidenceSchema();
+
+    private static JsonNode EvidenceSchema()
+    {
+        var schema = Decision.ProviderSchema.DeepClone();
+        var assertions = EvidenceAssertions.WireSchema.DeepClone();
+        assertions["items"]!["properties"]!["field"]!["enum"] =
+            JsonSerializer.SerializeToNode(Enum.GetNames<EvidenceField>());
+        foreach (var branch in schema["properties"]!["decision"]!["anyOf"]!.AsArray())
+        {
+            var fields = branch!["properties"]!;
+            fields["assertions"] = (string?)fields["intent"]!["enum"]![0] == "Finalize" ? assertions :
+                new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "null" }, ["maxItems"] = 0 };
+            branch["required"]!.AsArray().Add("assertions");
+        }
+        return schema;
+    }
 
     internal static HttpClient Connect()
     {
@@ -40,9 +97,16 @@ internal sealed class Groq(HttpClient client, string model)
     internal string Request(string context)
     {
         var strict = Model == Primary;
-        var instructions = Decision.Instructions;
-        if (strict) instructions += "\nFinalize uses the same outer decision object. Include both decision.limitations and decision.diagnosis.limitations, even when empty.";
-        else instructions += "\n" + Decision.ToolInstructions + """
+        var instructions = Decision.Instructions(Compact);
+        if (strict) instructions += Compact
+            ? "\nFinalize uses the same object. Include both limitations and diagnosis.limitations, even when empty."
+            : "\nFinalize uses the same outer decision object. Include both decision.limitations and decision.diagnosis.limitations, even when empty.";
+        else
+        {
+            const string example = """{"schemaVersion":1,"intent":"Investigate","toolRequests":[{"purpose":"Inspect workload inventory","request":{"tool":"list_workloads","cursor":null}}],"diagnosis":null,"limitations":[]}""";
+            var decisionExample = Foundation ? example[..^1] + ",\"assertions\":[]}" : example;
+            string formattedExample = Compact ? decisionExample : "{\"decision\":" + decisionExample + "}";
+            instructions += "\n" + Decision.ToolInstructions + $$$"""
 
             The decision fields are {schemaVersion,intent,toolRequests,diagnosis,limitations}.
             Each toolRequests item is {purpose,request:{tool,...arguments}}.
@@ -50,17 +114,37 @@ internal sealed class Groq(HttpClient client, string model)
             faultCategory,causalMechanism,factualClaims:[{statement,evidenceViews:[string]}],
             alternativeHypotheses:[string],limitations:[string]}. Use null for absent UID.
             Include every decision field and every diagnosis field when diagnosis is present.
-            JSON envelope example:
-            {"decision":{"schemaVersion":1,"intent":"Investigate","toolRequests":[{"purpose":"Inspect workload inventory","request":{"tool":"list_workloads","cursor":null}}],"diagnosis":null,"limitations":[]}}
-            Use exactly the outer key "decision" for every intent.
+            {{{(Compact ? "JSON example:" : "JSON envelope example:")}}}
+            {{{formattedExample}}}
+            {{{(Compact ? "Use the same root fields for every intent." : """Use exactly the outer key "decision" for every intent.""")}}}
             """;
+        }
+        if (Foundation)
+            instructions += """
+
+                Inside decision include assertions=[] unless Finalize supplies a typed fact. Each fact uses
+                {viewId,row,subject:{kind,namespace,name,uid},field,value}, with a zero-based exposed row and exact UID.
+                Use assertions for material facts that match these fields and are exposed. A null value is unknown unless
+                a complete named lookup or map establishes absence. An omitted row/field or an unavailable read supplies no value.
+                A named NotFound applies only to that lookup and time. A cursor, nextOffset or collection limit constrains completeness.
+                EndpointSliceEndpointCount counts entries in one slice (endpointsWereNil means normalized zero), regardless of readiness.
+                In a Service summary, appSelector=null with selectorKeyCount means the app key is absent.
+                ConfigUpstreamTimeoutMs is the parsed permitted ConfigMap
+                setting, not a container's effective environment. ProbeHttpStatus is the returned status for the shown target/path,
+                not an inference about kubelet checks, routing, or failures before a response.
+                """ + " Fields: " + string.Join(", ", Enum.GetNames<EvidenceField>()) + ".";
+        if (Handles)
+            instructions += " For get_pod, get_container_logs and backend-pod probes you may copy a podHandles handle into name. " +
+                "Use uid=\"\" with that handle when the tool has a uid field.";
         var body = new Dictionary<string, object>
         {
             ["model"] = Model, ["reasoning_effort"] = "medium", ["max_completion_tokens"] = InvestigationLimits.Completion,
             ["stream"] = false, ["messages"] = new[] { new { role = "system", content = instructions },
                 new { role = "user", content = context } },
             ["response_format"] = strict ? new { type = "json_schema", json_schema = new
-                { name = "investigation_v1", strict = true, schema = Decision.ProviderSchema } } : new { type = "json_object" }
+                { name = Foundation ? "investigation_v4_grounding_v1" : Compact ? "investigation_compact_v1" : "investigation_v1",
+                    strict = true, schema = Foundation ? FoundationSchema : Compact ? Decision.Schema : Decision.ProviderSchema } } :
+                new { type = "json_object" }
         };
         if (!strict) body["reasoning_format"] = "hidden";
         return JsonSerializer.Serialize(body, TransportJson);
@@ -162,12 +246,12 @@ internal sealed class Groq(HttpClient client, string model)
     private static string? Identifier(string? value) => value is { Length: > 0 and <= 128 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? value : null;
 
-    private static string? RejectedDecisionRule(string? generation)
+    private string? RejectedDecisionRule(string? generation)
     {
         // Inspect only the wire shape in memory. An error payload is never an admitted decision.
         if (generation is { Length: > 0 and <= 32768 })
         {
-            try { Decision.Parse(generation); }
+            try { ParseDecision(generation); }
             catch (DecisionFailure failure) when (failure.Rule != null) { return failure.Rule; }
         }
         return null;
@@ -183,8 +267,13 @@ internal sealed class Groq(HttpClient client, string model)
         if (message == discriminator + "intent, schemaVersion" + suffix ||
             message == discriminator + "schemaVersion, intent" + suffix)
             return message;
-        return message?.StartsWith(prefix, StringComparison.Ordinal) == true
-            ? "Provider rejected the investigation_v1 response schema." : null;
+        if (message?.StartsWith(prefix, StringComparison.Ordinal) == true)
+            return "Provider rejected the investigation_v1 response schema.";
+        if (message?.StartsWith("invalid JSON schema for response_format: 'investigation_v4_grounding_v1': ", StringComparison.Ordinal) == true)
+            return "Provider rejected the investigation_v4_grounding_v1 response schema.";
+        return message?.StartsWith("invalid JSON schema for response_format: 'investigation_compact_v1': ", StringComparison.Ordinal) == true ||
+            message?.StartsWith("invalid JSON schema for response_format: 'investigation_foundation_v1': ", StringComparison.Ordinal) == true
+            ? "Provider rejected the pilot response schema." : null;
     }
 
     private static Usage ReadUsage(JsonElement root)

@@ -103,19 +103,43 @@ def project(observation, lengths, offset):
                 totalStoredRows=len(rows), nextOffset=end if end < len(rows) else None, targetIdentity=identity)
 
 
-def trace(raw, incident, result):
+def trace(raw, incident, result, foundation=False):
+    if foundation:
+        try:
+            return _trace(raw, incident, result, foundation)
+        except (KeyError, TypeError, IndexError, AttributeError) as error:
+            raise ValueError(f'malformed Foundation artifact ({type(error).__name__})') from error
+    return _trace(raw, incident, result, foundation)
+
+
+def _trace(raw, incident, result, foundation):
     lines = raw.splitlines(keepends=True)
     records = list(map(parse_json, lines))
     start, *events, end = records
     sid = result['sessionId']
-    require(incident['schemaVersion'] == 1 and incident['namespace'] == 'incident-lab'
-            and incident['symptom'] == 'Item lookup request failed' and start['model'] == 'openai/gpt-oss-120b'
-            and start['inputLimit'] in (4500, 6000, 12000), 'unexpected manual investigation profile')
+    if foundation:
+        import foundation_trace as g1
+        legacy, handle_pilot = g1.profile(start, incident, result)
+        hardened = g1.current_evidence_journal(start)
+        last_time, terminal_time = g1.instant(start['started']), g1.instant(end['ended'])
+        require(last_time <= terminal_time, 'terminal timestamp precedes start')
+    else:
+        require(incident['schemaVersion'] == 1 and incident['namespace'] == 'incident-lab'
+                and incident['symptom'] == 'Item lookup request failed' and start['model'] == 'openai/gpt-oss-120b'
+                and start.get('protocolVersion', 1) == 1 and 'foundationVersion' not in start
+                and start['inputLimit'] in (4500, 6000, 12000), 'unexpected manual investigation profile')
     require(str(UUID(sid)) == sid and start['sessionId'] == sid and start['type'] == 'start'
             and start['incident'] == incident and result['incidentId'] == incident['incidentId'], 'session binding')
     require(end['type'] == 'terminal' and end['result'] == result and result['traceComplete'] is True
-            and result['outcome'] == 'Diagnosed' and result['traceSha256'] == hashlib.sha256(b''.join(lines[:-1])).hexdigest(),
+            and (foundation or result['outcome'] == 'Diagnosed')
+            and result['traceSha256'] == hashlib.sha256(b''.join(lines[:-1])).hexdigest(),
             'incomplete or inconsistent terminal receipt')
+    if foundation:
+        require(g1.canonical(start['incident']) == g1.canonical(incident), 'incident differs in JSON type or value')
+        require(g1.canonical(end['result']) == g1.canonical(result), 'terminal and external result differ in JSON type or value')
+        require(all(g1.integer(result[key], 0, 20) for key in ('admittedTools', 'startedTools', 'recordedTools'))
+                and all(g1.integer(end[key], 0, 20) for key in ('toolsUsed', 'executedTools', 'recordedTools'))
+                and g1.integer(end['attempts'], 0, 16), 'invalid terminal counter type or bounds')
     observations, calls, visible = {}, set(), set()
     expected_views = []
     attempts = iteration = admitted = 0
@@ -125,9 +149,23 @@ def trace(raw, incident, result):
     current = proposal = candidate = None
     generation_rule = None
     original_request = None
+    correction_options = None
+    termination = None
+    cursors, bindings, event_subjects = {}, {}, {}
+    cancelled_collection = False
     phase = 'next'
     for event, line in zip(events, lines[1:-1]):
         kind = event.get('type')
+        if foundation:
+            require(not cancelled_collection or kind == 'batchStopped' and event['reason'] == 'Cancelled',
+                    'journal continued after a cancelled collection')
+            for key, maximum in (('attempt', 16), ('iteration', 12)):
+                require(key not in event or g1.integer(event[key], 1, maximum), 'invalid attempt or iteration counter')
+            if hardened and kind in ('request', 'response', 'attemptFailure', 'proposedTools', 'batchStopped',
+                                     'rejected', 'terminalDecision'):
+                recorded = g1.instant(event['time'])
+                require(last_time <= recorded <= terminal_time, 'decision timestamp outside causal order')
+                last_time = recorded
         if kind == 'request':
             require(phase in ('next', 'correction') and not pending and current is None, 'missing batch or response')
             if phase == 'next':
@@ -139,7 +177,7 @@ def trace(raw, incident, result):
             attempts += 1
             require((event['attempt'], event['iteration']) == (attempts, iteration), 'attempt sequence')
             estimate = event['estimate']
-            require(0 < estimate <= start['inputLimit'] and iteration <= 12 and attempts <= 16
+            require(type(estimate) is int and 0 < estimate <= start['inputLimit'] and iteration <= 12 and attempts <= 16
                     and spent_input + estimate <= 60000 and spent_output + 2000 <= 16000, 'request over budget')
             body = parse_json(event['body'])
             require(body['reasoning_effort'] == 'medium' and body['max_completion_tokens'] == 2000, 'request settings')
@@ -159,12 +197,44 @@ def trace(raw, incident, result):
                     'request binding')
             require(json.dumps(ctx['views'], sort_keys=True) == json.dumps(expected_views, sort_keys=True),
                     'model-visible projection differs from tool outputs')
+            if foundation:
+                handles = g1.request_context(start, body, event['body'], ctx, incident, iteration, attempts, admitted,
+                                             operations, estimate, expected_views, phase == 'correction', handle_pilot)
+                if phase == 'correction':
+                    require(ctx['feedback'] in correction_options, 'correction feedback differs from recorded rejection')
             visible = {view['viewId'] for view in expected_views}
             phase = 'reply'
+        elif kind == 'attemptFailure' and foundation:
+            require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration)
+                    and g1.integer(event['reservedInput'], estimate, estimate)
+                    and g1.integer(event['reservedOutput'], 2000, 2000), 'unbound failed attempt')
+            phase = 'attemptFailure'
         elif kind == 'response':
             require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration),
                     'response binding')
             usage = event['usage']
+            if foundation:
+                require(g1.integer(event['status'], 100, 599), 'invalid provider status')
+                spent_input, spent_output, overrun = g1.account_usage(event, estimate, spent_input, spent_output)
+                generated_rejection = event.get('rejection') == 'ProviderGenerationRejected'
+                require(not generated_rejection or (event['status'] == 400 and event['finish'] == 'http_error'
+                        and event.get('errorType') == 'invalid_request_error'
+                        and event.get('errorCode') == 'json_validate_failed'
+                        and g1.text(event.get('errorMessage'))), 'invalid generation rejection')
+                if event['finish'] == 'model_mismatch':
+                    termination = ('ProviderFailed', 'UnexpectedModel')
+                elif not 200 <= event['status'] < 300 and not generated_rejection:
+                    termination = ('ProviderFailed', f"ProviderHttp{event['status']}")
+                elif overrun or spent_input > 60000 or spent_output > 16000:
+                    termination = ('BudgetExceeded', 'ReportedCompletionOverrun' if overrun else 'ReportedTokenOverrun')
+                if termination:
+                    phase = 'providerStopped'
+                elif generated_rejection:
+                    generation_rule = event['errorMessage']
+                    phase = 'generation-rejected'
+                else:
+                    phase = 'decision' if event['finish'] == 'stop' and event.get('rejection') is None else 'invalid'
+                continue
             if event['status'] != 200:
                 require(event['status'] == 400 and event['finish'] == 'http_error'
                         and event.get('errorType') == 'invalid_request_error'
@@ -204,22 +274,45 @@ def trace(raw, incident, result):
         elif kind == 'proposedTools':
             require(phase == 'decision' and event['iteration'] == iteration and
                     event['decision']['intent'] == 'Investigate', 'unexpected tool proposal')
+            if foundation:
+                g1.validate_decision(event['decision'], 'Investigate', expected_views, incident['namespace'])
+                require(g1.resolved_proposal(event, handles) and (legacy or event['assertions'] == []), 'invalid resolved Pod proposal')
+                bindings = {binding['requestIndex']: binding['pod'] for binding in event['bindings']}
+                for item in event['decision']['toolRequests']:
+                    g1.validate_tool(item['request'], expected_views, cursors, observations, event_subjects)
+                admitted += len(event['decision']['toolRequests'])
+                require(admitted <= 20 and (operations < 60 or
+                        all(item['request']['tool'] == 'get_evidence' for item in event['decision']['toolRequests'])),
+                        'batch admitted past budget')
             proposal = [r['request'] for r in event['decision']['toolRequests']]
             require(1 <= len(proposal) <= 3, 'invalid batch')
             phase = 'proposal'
         elif kind == 'toolStart':
             if phase == 'proposal':
                 pending = proposal.copy()
-                admitted += len(pending)
+                if not foundation:
+                    admitted += len(pending)
                 phase = 'batch'
-            require(phase == 'batch' and current is None and pending and event['tool'] == pending.pop(0)
+            require(phase == 'batch' and current is None and pending
                     and event['sessionId'] == sid and event['callId'] not in calls, 'unbound execution')
+            requested = pending.pop(0)
+            require((g1.canonical(event['tool']) == g1.canonical(requested)) if foundation else event['tool'] == requested,
+                    'tool start differs from admitted request')
             current = event
+            if foundation:
+                require(g1._uid(event['callId']), 'invalid call identity')
+                started = g1.instant(event['started'])
+                require(last_time <= started <= terminal_time, 'tool start outside causal order')
+                last_time = started
             calls.add(event['callId'])
         elif 'execution' in event:
             execution = event['execution']
             require(phase == 'batch' and current and event['sessionId'] == sid and
                     execution['callId'] == current['callId'] and execution['tool'] == current['tool'], 'unbound observation')
+            if foundation:
+                require(kind is None and g1.canonical(execution['tool']) == g1.canonical(current['tool']),
+                        'invalid Foundation observation record or execution tool')
+                last_time = g1.execution_end(execution, current, last_time, terminal_time)
             counts = event['operations']
             for field in ('kubernetesRequests','httpProbes'):
                 require(type(counts[field]) is int and counts[field] >= 0, 'invalid operation count')
@@ -228,12 +321,19 @@ def trace(raw, incident, result):
             eid = event['evidenceId']
             tool = execution['tool']
             if tool['tool'] == 'get_evidence':
+                require(eid in observations, 'unknown historical observation')
                 observation, lengths = observations[eid]
                 offset = tool['offset']
                 require(eid == tool['evidenceId'] and observation['callId'] == event['originalCallId']
                         and type(offset) is int and (offset == 0 or 0 < offset < len(lengths))
                         and event['viewId'] == f'{eid}/{offset}',
                         'unbound history')
+                if foundation:
+                    require(observation['sessionId'] == sid and observation['namespace'] == incident['namespace']
+                            and 'eventSubjectsAdded' not in event
+                            and counts == dict(kubernetesRequests=0, httpProbes=0, evidenceRetrievals=1)
+                            and g1.integer(counts['evidenceRetrievals'], 1, 1)
+                            and 'eventSubjectsAdded' not in event, 'historical read changed scope or collected fresh evidence')
             else:
                 require(eid not in observations and event['source'] == current['tool']
                         and event['callId'] == execution['callId'], 'duplicate or inconsistent observation')
@@ -242,28 +342,64 @@ def trace(raw, incident, result):
                 offset = initial_projection_offset(observation)
                 recorded_offset = event.get('initialOffset', 0)
                 require(type(recorded_offset) is int and recorded_offset == offset, 'invalid initial projection offset')
+                if foundation:
+                    require(g1._uid(eid) and event['namespace'] == incident['namespace'] and event['status'] in g1.STATUSES
+                            and event['started'] == execution['started'] == current['started']
+                            and event['ended'] == execution['ended']
+                            and type(event['durationMs']) in (float, int) and event['durationMs'] == execution['durationMs']
+                            and g1.canonical(event['source']) == g1.canonical(tool)
+                            and g1.integer(counts.get('evidenceRetrievals'), 0, 0), 'invalid live observation provenance')
+                    bound_pod = bindings.get(len(proposal) - len(pending) - 1)
+                    g1.observation_identity(event, tool, bound_pod, event_subjects)
+                    g1.event_registrations(event, tool, event_subjects, hardened,
+                                           bound_pod=bound_pod,
+                                           operations_exhausted=operations == g1.LIMITS['maxOperations'])
+                    cancelled_collection = event['status'] == 'Cancelled'
+                    if (cursor := event['cursor']) is not None:
+                        require(g1._uid(cursor) and cursor not in cursors and 'cursor' in tool, 'invalid observation cursor')
+                        cursors[cursor] = g1.same_query(tool)
             expected_views.append(project(observation, lengths, offset))
             current = None
             if not pending:
                 phase = 'next'
         elif kind == 'batchStopped':
-            require(phase == 'batch' and operations == 60 and current is None and event['reason'] == 'OperationLimit'
+            stop_for_operations = operations == 60 and event['reason'] == 'OperationLimit'
+            stop_for_cancel = foundation and event['reason'] == 'Cancelled' and (
+                result['outcome'], result['terminationReason']) in (('Cancelled', 'Requested'), ('BudgetExceeded', 'Deadline'))
+            require(phase == 'batch' and (stop_for_operations or stop_for_cancel) and current is None
                     and event['iteration'] == iteration and event['remaining'] == len(pending), 'unexplained partial batch')
+            if foundation:
+                require(g1.integer(event['remaining'], 1, 2), 'invalid stopped batch size')
             pending.clear()
             phase = 'next'
         elif event.get('rejected') is True:
-            require(phase == 'proposal' and event['sessionId'] == sid, 'unexpected binding failure')
+            require(not foundation and phase == 'proposal' and event['sessionId'] == sid, 'unexpected binding failure')
         elif kind == 'rejected':
             require((event['attempt'],event['iteration']) == (attempts,iteration), 'unexpected rejection')
             if phase == 'generation-rejected':
                 require(event['reason'] == 'ProviderGenerationRejected' and event.get('rule') == generation_rule
                         and event.get('shape') is None, 'unbound provider generation rejection')
             else:
-                require(phase in ('proposal','decision','invalid') and event['reason']
+                require(phase in (('decision', 'invalid') if foundation else ('proposal','decision','invalid')) and event['reason']
                         and event['reason'] != 'ProviderGenerationRejected', 'unexpected rejection')
+            if foundation:
+                correction_options = g1.feedback_options(event)
             phase = 'correction'
         elif kind == 'terminalDecision':
             decision = event['decision']
+            if foundation:
+                intent = decision['intent']
+                require(phase == 'decision' and event['iteration'] == iteration and intent in ('Finalize', 'Abstain'),
+                        'invalid terminal transition')
+                g1.validate_decision(decision, intent, expected_views, incident['namespace'])
+                candidate = decision['diagnosis']
+                assertions = event.get('assertions')
+                require((intent == 'Finalize' or assertions == []) and
+                        g1.typed_assertions(assertions, expected_views, incident['namespace'], legacy),
+                        'invalid terminal typed assertion')
+                g1.terminal_decision(result, incident, decision)
+                phase = 'done'
+                continue
             require(phase == 'decision' and event['iteration'] == iteration and decision['intent'] == 'Finalize'
                     and not decision['toolRequests'], 'invalid finalization')
             candidate = decision['diagnosis']
@@ -278,6 +414,18 @@ def trace(raw, incident, result):
             phase = 'done'
         else:
             raise ValueError('unexpected journal record')
+    if foundation:
+        require(not cancelled_collection or (result['outcome'], result['terminationReason']) in (
+            ('Cancelled', 'Requested'), ('BudgetExceeded', 'Deadline')), 'cancelled collection has an incompatible outcome')
+        require(current is None and attempts == end['attempts'] and admitted == end['toolsUsed'] == result['admittedTools']
+                and len(calls) == end['executedTools'] == end['recordedTools'] == result['startedTools'] == result['recordedTools'],
+                'Foundation terminal accounting mismatch')
+        if phase != 'done':
+            g1.technical_terminal(result, incident, phase, termination, corrected_iterations, iteration, attempts,
+                                  admitted, operations)
+        begin, finish = timestamp(start['started']), timestamp(end['ended'])
+        require(begin <= finish, 'terminal timestamp precedes start')
+        return begin, finish
     require(phase == 'done' and observations and attempts == end['attempts']
             and admitted == end['toolsUsed'] == result['admittedTools']
             and len(calls) == end['executedTools'] == end['recordedTools'] == result['startedTools'] == result['recordedTools'],
@@ -318,5 +466,12 @@ if __name__ == '__main__':
         fixture = json.load(sys.stdin)
         trace(base64.b64decode(fixture['journal'], validate=True), fixture['incident'], fixture['result'])
         print('Verified real writer output from offline investigation fixture.')
+    elif sys.argv[1:] == ['--offline-foundation-fixture']:
+        from foundation_trace import verify_fixtures
+        verify_fixtures(sys.stdin)
+    elif len(sys.argv) == 5 and sys.argv[1] == '--foundation-journal':
+        journal, incident, result = map(Path, sys.argv[2:])
+        trace(journal.read_bytes(), parse_json(incident.read_bytes()), parse_json(result.read_bytes()), foundation=True)
+        print('Verified G1 artifact integrity and decision contracts.')
     else:
         main(*map(Path, sys.argv[1:]))

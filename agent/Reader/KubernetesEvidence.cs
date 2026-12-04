@@ -23,6 +23,11 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
 
     private static EvidenceFailure Missing(string path) => new(Status.Partial, $"Missing required Kubernetes field: {path}");
 
+    private static void RequireIdentity(V1ObjectMeta metadata, string name)
+    {
+        if (metadata.NamespaceProperty != Ns || metadata.Name != name) throw Forbidden();
+    }
+
     private static Collection WithContainers(object overview, IEnumerable<V1Container> containers, string? version)
     {
         var projected = containers.Select(Projection.Container).ToArray();
@@ -40,10 +45,13 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                 var deployments = await client.AppsV1.ListNamespacedDeploymentAsync(Ns, limit: Limit,
                     continueParameter: continuation, cancellationToken: token);
                 if (deployments?.Metadata == null || deployments.Items == null || deployments.Items.Any(d => d?.Metadata == null || d.Spec == null)) throw Incomplete();
-                return Page(deployments.Items.Where(d => Catalogue.App(d.Metadata.Name)).Select(Projection.Deployment), deployments.Metadata);
+                var scoped = deployments.Items.Where(d => Catalogue.App(d.Metadata.Name)).ToArray();
+                if (scoped.Any(d => d.Metadata.NamespaceProperty != Ns)) throw Forbidden();
+                return Page(scoped.Select(Projection.Deployment), deployments.Metadata);
             case Deployment d:
                 var deployment = await client.AppsV1.ReadNamespacedDeploymentAsync(d.Name, Ns, cancellationToken: token);
                 if (deployment?.Metadata == null || deployment.Spec?.Template?.Spec?.Containers == null) throw Incomplete();
+                RequireIdentity(deployment.Metadata, d.Name);
                 return WithContainers(Projection.Deployment(deployment), deployment.Spec.Template.Spec.Containers
                     .Where(c => c.Name == d.Name), deployment.Metadata.ResourceVersion);
             case Pods p:
@@ -75,11 +83,14 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             case Service s:
                 var svc = await client.CoreV1.ReadNamespacedServiceAsync(s.Name, Ns, cancellationToken: token);
                 if (svc?.Metadata == null || svc.Spec == null) throw Incomplete();
+                RequireIdentity(svc.Metadata, s.Name);
                 var selectors = svc.Spec.Selector;
                 var permitted = selectors?.Where(k => k.Key is "app" or "tier" or "component" or "pod-template-hash"
                     or "app.kubernetes.io/name" or "app.kubernetes.io/component").ToArray() ?? [];
                 int excluded = (selectors?.Count ?? 0) - permitted.Length;
-                var summary = new { kind = "Service", identity = Projection.Identity(svc.Metadata), appSelector = selectors?.GetValueOrDefaultSafe("app"),
+                var appSelector = selectors?.GetValueOrDefaultSafe("app");
+                if (appSelector == null && selectors?.ContainsKey("app") == true) throw Incomplete();
+                var summary = new { kind = "Service", identity = Projection.Identity(svc.Metadata), appSelector,
                     selectorKeyCount = selectors?.Count, excludedSelectorCount = excluded,
                     ports = svc.Spec.Ports?.Select(p => new { p.Name, p.Port, targetPort = p.TargetPort?.ToString() }) };
                 return new([summary, .. permitted.Where(k => k.Key != "app").Select(k => new { selectorKey = k.Key, selectorValue = k.Value })],
@@ -94,20 +105,24 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                 {
                     if (string.IsNullOrEmpty(slice?.Metadata?.Name)) throw Missing("EndpointSlice.metadata.name");
                     if (string.IsNullOrEmpty(slice.Metadata.Uid)) throw Missing("EndpointSlice.metadata.uid");
+                    if (slice.Metadata.NamespaceProperty != Ns) throw Forbidden();
                     if (string.IsNullOrEmpty(slice.AddressType)) throw Missing("EndpointSlice.addressType");
                     // discovery/v1 allows a controller placeholder with a nil endpoints slice.
                     var endpoints = slice.Endpoints ?? [];
                     if (endpoints.Any(ep => ep?.Addresses is not { Count: > 0 }))
                         throw Missing("EndpointSlice.endpoints[].addresses");
-                    rows.Add(new { kind = "EndpointSlice", identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count });
+                    rows.Add(new { kind = "EndpointSlice", identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count,
+                        endpointsWereNil = slice.Endpoints == null });
                     rows.AddRange(endpoints.Select(ep => new { sliceUid = slice.Metadata.Uid, ep.Conditions,
                         addresses = ep.Addresses.Where(a => IPAddress.TryParse(a, out _)),
-                        target = ep.TargetRef == null ? null : new { ep.TargetRef.Kind, ep.TargetRef.Name, ep.TargetRef.Uid } }));
+                        target = ep.TargetRef == null ? null : new { ep.TargetRef.Kind, ep.TargetRef.Name, ep.TargetRef.Uid,
+                            ep.TargetRef.NamespaceProperty } }));
                 }
                 return Page(rows, slices.Metadata);
             case Config c:
                 var config = await client.CoreV1.ReadNamespacedConfigMapAsync(c.Name, Ns, cancellationToken: token);
                 if (config?.Metadata == null) throw Incomplete();
+                RequireIdentity(config.Metadata, c.Name);
                 var settings = config.Data?.Where(k => Projection.OperationalSetting(k.Key))
                     .ToDictionary(k => k.Key, k => Projection.Setting(k.Key, k.Value));
                 var restrictedSettings = settings?.Where(k => k.Value == null).Select(k => k.Key).ToArray() ?? [];
@@ -149,15 +164,20 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
     {
         var (name, uid) = tool switch
         {
-            Pod p => (p.Name, null),
+            Pod p => (p.Name, p.BoundPodUid),
             Logs l => (l.Name, l.Uid),
             Probe p => (p.Name!, p.Uid),
             _ => throw Forbidden()
         };
         var pod = await client.CoreV1.ReadNamespacedPodAsync(name, Ns, cancellationToken: token);
         if (pod?.Metadata == null) throw Incomplete();
-        if (pod.Metadata.NamespaceProperty != Ns || pod.Metadata.Name != name ||
-            uid != null && pod.Metadata.Uid != uid) throw Forbidden();
+        RequireIdentity(pod.Metadata, name);
+        if (uid != null && pod.Metadata.Uid != uid)
+        {
+            if (tool.BoundPodUid != null)
+                return new([], "The Pod handle identifies a previous instance. Rediscover the Pod.", Outcome: Status.NotFound);
+            throw Forbidden();
+        }
         var issue = await OwnershipIssue(pod, subjects, token);
         if (issue != null) return issue;
         if (pod.Spec?.Containers == null) return PodIssue(pod, "Pod.spec", Status.Partial, "verified");
@@ -207,8 +227,8 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             if (string.IsNullOrEmpty(dep?.Metadata?.Uid)) return PodIssue(pod, source, Status.Partial, failureTarget: relatedName);
             if (dep.Metadata.Uid != controller.Uid || dep.Metadata.Name != app || dep.Metadata.NamespaceProperty != Ns)
                 return PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName);
-            subjects.Remember(pod.Metadata.Uid, pod.Metadata.Name);
-            return null;
+            return subjects.Remember(pod.Metadata.Uid, pod.Metadata.Name) ? null :
+                PodIssue(pod, "Pod.metadata", Status.Forbidden, "outsideScope");
         }
         catch (Exception ex) when (EvidenceSession.FailureStatus(ex) is { } status)
         {
@@ -294,14 +314,14 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             var service = await client.CoreV1.ReadNamespacedServiceAsync(request.Target, Ns, cancellationToken: token);
             if (service?.Metadata == null || service.Spec == null) throw Incomplete();
             metadata = service.Metadata;
+            RequireIdentity(metadata, request.Target);
             address = service.Spec.ClusterIP;
             if (service.Spec.Type != "ClusterIP" || service.Spec.Ports?.Any(p => p.Port == 8080 && p.Protocol == "TCP") != true)
                 throw Forbidden();
         }
         if (!IPAddress.TryParse(address, out var ip) || ip.GetAddressBytes() is not [10, var subnet, _, _] ||
             (request.Target == "backend-pod" ? subnet != 244 : subnet is < 96 or > 111)) throw Forbidden();
-        string path = request.Endpoint switch { "ready" => "/health/ready", "live" => "/health/live",
-            _ => request.Target == "api" ? "/v1/items/item-1" : "/internal/v1/items/item-1" };
+        string path = Catalogue.ProbePath(request);
         string requestId = Guid.NewGuid().ToString("N");
         using var message = new HttpRequestMessage(HttpMethod.Get, $"http://{ip}:8080{path}");
         message.Headers.Add("X-Request-ID", requestId);

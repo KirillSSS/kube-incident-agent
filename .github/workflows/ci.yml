@@ -1,4 +1,4 @@
-name: T01–T05.1 quality gate
+name: T01–T05.2 quality gate
 
 on:
   pull_request:
@@ -67,6 +67,19 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --trace-fixture |
             python3 tests/verify_first_investigation.py --offline-fixture
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --foundation-fixture |
+            python3 tests/test_foundation_trace.py --writer-fixtures
           docker build -f agent/Dockerfile -t kube-incident-investigator:t05-1 agent
+          reader_hash=$(docker run --rm --network none --read-only --entrypoint sha256sum kube-incident-investigator:t05-1 /app/Reader.dll)
+          reader_hash=${reader_hash%% *}
+          for model in openai/gpt-oss-120b qwen/qwen3.8-27b; do
+            for case in diagnosis abstain; do
+              input=tests/fixtures/g1-replay/$case.json
+              docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -i \
+                kube-incident-investigator-tests:t05-1 --provider-replay "$model" offline < "$input" |
+                python3 tests/verify_g1_replay.py --model "$model" --mode offline --case "$case" \
+                  --input "$input" --reader-sha256 "$reader_hash"
+            done
+          done
           kubectl kustomize infra/investigator > "$RUNNER_TEMP/investigator.yaml"
           grep -Fq 'image: kube-incident-investigator:t05-1' "$RUNNER_TEMP/investigator.yaml"

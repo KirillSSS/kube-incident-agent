@@ -16,7 +16,11 @@ namespace IncidentAgent;
 [JsonDerivedType(typeof(Config), "get_config_map")]
 [JsonDerivedType(typeof(Probe), "probe_http")]
 [JsonDerivedType(typeof(History), "get_evidence")]
-public abstract record Tool;
+public abstract record Tool
+{
+    [JsonIgnore]
+    internal string? BoundPodUid { get; init; }
+}
 public sealed record Workloads(string? Cursor = null) : Tool;
 public sealed record Deployment(string Name, string Section = "overview") : Tool;
 public sealed record Pods(string? App = null, string? Cursor = null) : Tool;
@@ -53,6 +57,12 @@ public static class Catalogue
     internal static bool Id(string? value) => Guid.TryParseExact(value, "D", out _);
     internal static bool Correlation(string? value) => value is { Length: > 0 and <= 64 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
+
+    internal static string ProbePath(Probe request) => request.Endpoint switch
+    {
+        "ready" => "/health/ready", "live" => "/health/live",
+        _ => request.Target == "api" ? "/v1/items/item-1" : "/internal/v1/items/item-1"
+    };
 
     public static bool Valid(Tool tool) => InvalidArguments(tool).Count == 0;
 
@@ -144,7 +154,22 @@ public sealed record Collection(IReadOnlyList<object> Rows, string? Limitation =
 public sealed class EventSubjects
 {
     private readonly Dictionary<string, string> names = [];
-    internal void Remember(string uid, string name) => names[uid] = name;
+    private Dictionary<string, string> additions = [];
+
+    internal bool Remember(string uid, string name)
+    {
+        if (!names.TryAdd(uid, name)) return names[uid] == name;
+        additions.Add(uid, name);
+        return true;
+    }
+
+    internal Dictionary<string, string> TakeAdditions()
+    {
+        var recorded = additions;
+        additions = [];
+        return recorded;
+    }
+
     internal string? Name(string uid) => names.GetValueOrDefault(uid);
 }
 

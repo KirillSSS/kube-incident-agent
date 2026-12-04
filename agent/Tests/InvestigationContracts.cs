@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using IncidentAgent;
 using k8s;
 
@@ -417,7 +418,7 @@ internal static class InvestigationContracts
 
         var uid = Guid.NewGuid().ToString();
         var name = "api-ab-cd";
-        var row = JsonSerializer.SerializeToElement(new { identity = new { name, uid, app = "api" } });
+        var row = JsonSerializer.SerializeToElement(new { identity = new { name, uid, app = "api", namespaceProperty = "incident-lab" } });
         var execution = new ToolExecution(Guid.NewGuid(),new Pods(),DateTimeOffset.UtcNow,DateTimeOffset.UtcNow,1);
         var view = new EvidenceView(session.Id,Guid.NewGuid(),"view",execution.CallId,new Pods(),"incident-lab",
             execution.Started,execution.Ended,1,"Success",null,null,null,null,new(),execution,1,null,[row]);
@@ -1000,6 +1001,9 @@ internal static class InvestigationContracts
 
         var incompleteDecision = JsonSerializer.SerializeToNode(Diagnose("private-canary"), Catalogue.Json)!.AsObject();
         incompleteDecision.Remove("limitations");
+        incompleteDecision["assertions"] = new JsonArray();
+        var g1Abstain = JsonSerializer.SerializeToNode(Abstain, Catalogue.Json)!.AsObject();
+        g1Abstain["assertions"] = new JsonArray();
 
         foreach (var (generation, expected) in new (string?, string)[]
         {
@@ -1012,7 +1016,8 @@ internal static class InvestigationContracts
             ("private-canary", "Return one JSON object with unique fields and bounded nesting."),
             (null, "Provider omitted the rejected generation."),
             (new string('x', 32769), "Rejected generation exceeds the diagnostic inspection limit."),
-            (Wrap(Json(Abstain)), "Rejected generation parsed locally. Provider constraint unknown.")
+            (Wrap(Json(Abstain)), "Include assertions as an array of at most 16 entries."),
+            (Wrap(g1Abstain.ToJsonString()), "Rejected generation parsed locally. Provider constraint unknown.")
         })
         {
             var body = Json(new { error = new { type = "invalid_request_error", code = "json_validate_failed",
@@ -1028,7 +1033,7 @@ internal static class InvestigationContracts
         {
             var valid = tokens == 2000;
             var body = Json(new { model = Groq.Primary,
-                choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content = Wrap(Json(Abstain)) } } },
+                choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content = Wrap(g1Abstain.ToJsonString()) } } },
                 usage = new { prompt_tokens = 20, completion_tokens = tokens, total_tokens = 20 + tokens } });
             var receipt = await RunSmoke(() => new HttpClient(new StubHandler { Body = body }), valid ? 0 : 1);
             Check(receipt.GetProperty("validDecision").GetBoolean() &&

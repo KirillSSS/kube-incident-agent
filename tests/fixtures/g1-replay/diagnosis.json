@@ -1,0 +1,38 @@
+{
+  "incident": {
+    "schemaVersion": 1,
+    "incidentId": "4bf99f24-8a54-407d-9204-e4ca4b0159b3",
+    "namespace": "incident-lab",
+    "symptom": "The application's request backlog remains elevated."
+  },
+  "profile": "paid",
+  "reads": [
+    {
+      "tool": {"tool": "list_workloads", "cursor": null},
+      "resourceVersion": "91",
+      "rows": [
+        {
+          "kind": "Deployment",
+          "identity": {"name": "backend", "namespaceProperty": "incident-lab", "uid": "a06af2ee-126c-452a-8859-dac7be6d966d"},
+          "desired": 3, "actual": 2, "ready": 1, "available": 1
+        },
+        {
+          "kind": "Deployment",
+          "identity": {"name": "api", "namespaceProperty": "incident-lab", "uid": "c1e49bfa-23ce-4c28-ab50-37bd14d2c68d"},
+          "desired": 2, "actual": 2, "ready": 2, "available": 2
+        }
+      ]
+    },
+    {
+      "tool": {"tool": "get_deployment", "name": "backend", "section": "overview"},
+      "resourceVersion": "91",
+      "rows": [
+        {
+          "kind": "Deployment",
+          "identity": {"name": "backend", "namespaceProperty": "incident-lab", "uid": "a06af2ee-126c-452a-8859-dac7be6d966d"},
+          "desired": 3, "actual": 2, "ready": 1, "available": 1
+        }
+      ]
+    }
+  ]
+}

@@ -11,7 +11,8 @@ public sealed record ToolExecution(Guid CallId, Tool Tool, DateTimeOffset Starte
 public sealed record Observation(Guid SessionId, Guid CallId, Guid EvidenceId, string Namespace, Tool Source,
     DateTimeOffset Started, DateTimeOffset Ended, double DurationMs, string Status, string? Limitation,
     string? ResourceVersion, string? Cursor, OperationCounts Operations, ToolExecution Execution, JsonElement[] Rows,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int InitialOffset = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int InitialOffset = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string>? EventSubjectsAdded = null);
 
 public sealed record EvidenceView(Guid SessionId, Guid EvidenceId, string ViewId, Guid CallId, Tool Source,
     string Namespace, DateTimeOffset Started, DateTimeOffset Ended, double DurationMs, string Status,
@@ -44,8 +45,14 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         }
     }
 
-    internal void Append(object record)
+    internal void Append(object record, bool timestamp = false)
     {
+        if (timestamp)
+        {
+            var entry = JsonSerializer.SerializeToNode(record, Catalogue.Json)!.AsObject();
+            entry["time"] = JsonSerializer.SerializeToNode(DateTimeOffset.UtcNow, Catalogue.Json);
+            record = entry;
+        }
         var data = JsonSerializer.SerializeToUtf8Bytes(record, Catalogue.Json);
         try
         {
@@ -97,7 +104,7 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
     }
 
     public async Task<IReadOnlyList<EvidenceView>> Execute(IReadOnlyList<Tool> batch, CancellationToken token,
-        bool requireKnownEventSubject = false, Action? onAdmission = null)
+        bool requireKnownEventSubject = false, Action? onAdmission = null, bool journalRegistrations = false)
     {
         await gate.WaitAsync(token);
         try
@@ -199,9 +206,11 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 // Keep the overview when no container rows survived projection or storage limits.
                 var offset = (tool is Deployment { Section: "containers" } or Pod { Section: "containers" })
                     && containersOffset is int boundary && boundary < rows.Count ? boundary : 0;
+                var additions = subjects.TakeAdditions();
                 var observation = new Observation(Id, callId, Guid.NewGuid(), "incident-lab", tool,
                     start, execution.Ended, execution.DurationMs, status.ToString(), limitation, collected.ResourceVersion,
-                    next, counts, execution, rows.ToArray(), requireKnownEventSubject ? offset : 0);
+                    next, counts, execution, rows.ToArray(), requireKnownEventSubject ? offset : 0,
+                    journalRegistrations ? additions : null);
                 Append(observation);
                 RecordedTools++;
                 records.Add(observation.EvidenceId, observation);

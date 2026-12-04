@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using static IncidentAgent.InvestigationLimits;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace IncidentAgent;
 
@@ -39,20 +40,30 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         Result End(string outcome, string reason, Decision? decision = null, bool complete = true)
         {
             var d = decision?.Diagnosis;
+            var normalized = d == null ? null : NormalizedDiagnosis.FromCandidate(d);
             return new(1, evidence.Id, incident.IncidentId, outcome, d?.ObservedSymptom ?? incident.Symptom,
-                d?.RootCauseEntity, d?.FaultCategory, d?.CausalMechanism, d?.FactualClaims ?? [],
+                normalized?.RootCauseEntity, normalized?.FaultCategory, normalized?.CausalMechanism, d?.FactualClaims ?? [],
                 d?.AlternativeHypotheses ?? [], [.. d?.Limitations ?? [], .. decision?.Limitations ?? []], reason, complete && evidence.StartedTools == evidence.RecordedTools, null,
                 evidence.AdmittedTools, evidence.StartedTools, evidence.RecordedTools);
         }
 
         async Task<Result> Investigate()
         {
-            evidence.Append(new { type = "start", incident, sessionId = evidence.Id, model = provider.Model,
-                protocolVersion = 1, promptVersion = provider.PromptVersion, modelEffort = "medium", inputLimit,
+            var start = JsonSerializer.SerializeToNode(new { type = "start", incident, sessionId = evidence.Id, model = provider.Model,
+                protocolVersion = provider.Compact ? 2 : 1, promptVersion = provider.PromptVersion, modelEffort = "medium", inputLimit,
                 maxCompletion = Completion, maxInput = Input, maxOutput = Output, maxIterations = Iterations, maxAttempts = Attempts,
-                maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds, started = DateTimeOffset.UtcNow });
+                maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds,
+                started = DateTimeOffset.UtcNow }, Catalogue.Json)!.AsObject();
+            if (provider.Foundation)
+            {
+                start["foundationVersion"] = 1;
+                start["podHandlePilot"] = provider.Handles;
+                start["evidenceJournalVersion"] = 2;
+            }
+            evidence.Append(start);
             for (int iteration = 1; iteration <= Iterations; iteration++)
             {
+                var handles = provider.Handles ? PodHandles.Exposed(evidence.Id, views) : [];
                 string[]? correctionsToTry = null;
                 while (true)
                 {
@@ -65,6 +76,12 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                                 v.Source, v.Started, v.Ended, v.Status, v.Limitation, v.ResourceVersion, v.Cursor,
                                 v.TotalStoredRows, v.NextOffset, v.TargetIdentity, v.Rows }), feedback, iteration,
                             remainingToolRequests = Tools - evidence.AdmittedTools, remainingOperations = operations.Remaining }, Catalogue.Json);
+                        if (provider.Handles)
+                        {
+                            var pilotContext = JsonNode.Parse(context)!.AsObject();
+                            pilotContext["podHandles"] = JsonSerializer.SerializeToNode(handles, Catalogue.Json);
+                            context = pilotContext.ToJsonString(Catalogue.Json);
+                        }
                         var candidate = provider.Request(context);
                         int candidateEstimate = provider.EstimateInput(candidate);
                         if (candidateEstimate < estimate)
@@ -79,7 +96,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
                     token.ThrowIfCancellationRequested();
                     attempts++;
-                    evidence.Append(new { type = "request", iteration, attempt = attempts, estimate, body });
+                    evidence.Append(new { type = "request", iteration, attempt = attempts, estimate, body }, timestamp: provider.Foundation);
                     input += estimate;
                     output += Completion;
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -90,7 +107,8 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
                     {
                         evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts,
-                            durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = Completion });
+                            durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = Completion },
+                            timestamp: provider.Foundation);
                         token.ThrowIfCancellationRequested();
                         return End("ProviderFailed", ex is OperationCanceledException ? "ProviderTimeout" : "ProviderTransportOrEnvelope");
                     }
@@ -101,7 +119,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     evidence.Append(new { type = "response", iteration, attempt = attempts, reply.Status, reply.Finish,
                         reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType,
                         reply.ErrorMessage, reply.Rejection, durationMs = timer.Elapsed.TotalMilliseconds,
-                        accountedInput = input, accountedOutput = output });
+                        accountedInput = input, accountedOutput = output }, timestamp: provider.Foundation);
                     token.ThrowIfCancellationRequested();
                     if (reply.Finish == "model_mismatch") return End("ProviderFailed", "UnexpectedModel");
                     if ((reply.Status is < 200 or >= 300) && reply.Rejection != Groq.GenerationRejected)
@@ -118,23 +136,33 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             rejection = reply.Rejection ?? "IncompleteChoice";
                             throw new JsonException();
                         }
-                        decision = Decision.Parse(reply.Content);
+                        decision = provider.ParseDecision(reply.Content, out var assertions);
                         rejection = "DecisionContract";
-                        var tools = decision.Validate(views);
+                        var (resolved, bindings) = provider.Handles ? PodHandles.Resolve(decision, handles) : (decision, []);
+                        var tools = resolved.Validate(views);
+                        EvidenceAssertions.Validate(evidence.Id, views, assertions);
                         if (evidence.AdmittedTools + tools.Length > Tools) throw new InvestigationLimit("ToolRequestLimit");
                         if (operations.Remaining == 0 && tools.Any(t => t is not History)) throw new InvestigationLimit("OperationLimit");
                         token.ThrowIfCancellationRequested();
                         if (tools.Length != 0)
                         {
                             var observations = await evidence.Execute(tools, token, requireKnownEventSubject: true,
-                                onAdmission: () => evidence.Append(new { type = "proposedTools", iteration, decision }));
+                                onAdmission: () =>
+                                {
+                                    if (provider.Foundation)
+                                        evidence.Append(new { type = "proposedTools", iteration, decision = resolved,
+                                            submitted = decision, bindings, assertions }, timestamp: true);
+                                    else evidence.Append(new { type = "proposedTools", iteration, decision });
+                                }, journalRegistrations: provider.Foundation);
                             views.AddRange(observations);
                             if (observations.Count < tools.Length)
                                 evidence.Append(new { type = "batchStopped", iteration, remaining = tools.Length - observations.Count,
-                                    reason = token.IsCancellationRequested ? "Cancelled" : "OperationLimit" });
+                                    reason = token.IsCancellationRequested ? "Cancelled" : "OperationLimit" }, timestamp: provider.Foundation);
                             break;
                         }
-                        evidence.Append(new { type = "terminalDecision", iteration, decision });
+                        if (provider.Foundation)
+                            evidence.Append(new { type = "terminalDecision", iteration, decision, assertions }, timestamp: true);
+                        else evidence.Append(new { type = "terminalDecision", iteration, decision });
                         return decision.Intent == "Finalize" ? End("Diagnosed","ModelFinalized",decision) :
                             End("Inconclusive","ModelAbstained",decision);
                     }
@@ -149,7 +177,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             _ => (ex as DecisionFailure)?.Rule
                         };
                         evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
-                            shape = decision?.Shape(), rule, argumentErrors });
+                            shape = decision?.Shape(), rule, argumentErrors }, timestamp: provider.Foundation);
                         if (correctionsToTry != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");
                         corrections++;
                         correctionsToTry = CorrectionFeedback(rejection, rule, argumentErrors);
