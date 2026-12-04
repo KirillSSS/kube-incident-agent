@@ -15,7 +15,7 @@ The [3 December 2026 architecture](ARCHITECTURE.md#16-incremental-implementation
 
 | Internal target | Gate and deliverable |
 | --- | --- |
-| 4–5 December | **G0 / T05.1 closure and capability checks.** Independently review the latest candidate, run targeted offline regressions and a narrow authorized live smoke, and record revision, image/configuration, trace and recovery. Preserve semantic failures. |
+| 4–5 December | **G0 / T05.1 closure and capability checks.** Include bounded correction of recognized provider generation rejections under the owner-approved sequencing change. Independently review the candidate, run targeted offline regressions and a narrow authorized live smoke, and record revision, image/configuration, trace and recovery. Preserve semantic failures. |
 | 6–9 December | **G1 / T05.2 shared contracts.** Prototype narrow handles and validate typed factual assertions and whole-decision rejection. Freeze the normalized diagnosis contract. Screen compact JSON on matched contexts and retain v4 if the candidate lacks material benefit. The bounded evidence-only Sol pilot is approved and nonblocking. |
 | 6–9 December | **RQ3 recommendation foundation after G1.** Build both normalized diagnosis paths, a shared planner contract, typed catalogue and independent policy tests. This work can proceed independently of G2. |
 | 10–12 December | **G2 / T05.2 controlled policy.** Verify B1/C1 equivalence, C1 hypothesis revision, discriminating questions, sufficiency and progress intervention, and shared reversible packing, finalization reserve and bounded retry scheduling. Engineering acceptance does not require a positive accuracy effect. |

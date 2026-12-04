@@ -77,6 +77,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     if (estimate > inputLimit) throw new InvestigationLimit("ContextBudgetExceeded");
                     if (input + estimate > Input || output + Completion > Output) throw new InvestigationLimit("TokenBudgetExhausted");
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
+                    token.ThrowIfCancellationRequested();
                     attempts++;
                     evidence.Append(new { type = "request", iteration, attempt = attempts, estimate, body });
                     input += estimate;
@@ -99,10 +100,11 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     output += (reply.Usage.Inconsistent ? Math.Max(Completion, billedOutput) : billedOutput) - (long)Completion;
                     evidence.Append(new { type = "response", iteration, attempt = attempts, reply.Status, reply.Finish,
                         reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType,
-                        reply.ErrorMessage, durationMs = timer.Elapsed.TotalMilliseconds, accountedInput = input, accountedOutput = output });
+                        reply.ErrorMessage, reply.Rejection, durationMs = timer.Elapsed.TotalMilliseconds,
+                        accountedInput = input, accountedOutput = output });
                     token.ThrowIfCancellationRequested();
                     if (reply.Finish == "model_mismatch") return End("ProviderFailed", "UnexpectedModel");
-                    if (reply.Status is < 200 or >= 300)
+                    if ((reply.Status is < 200 or >= 300) && reply.Rejection != Groq.GenerationRejected)
                         return End("ProviderFailed", $"ProviderHttp{reply.Status}");
                     if (reply.Usage.CompletionLimitExceeded) throw new InvestigationLimit("ReportedCompletionOverrun");
                     if (input > Input || output > Output) throw new InvestigationLimit("ReportedTokenOverrun");
@@ -140,9 +142,12 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     {
                         rejection = ex switch { DecisionFailure failure => failure.Code, EvidenceFailure => "SessionBinding", _ => rejection };
                         var argumentErrors = (ex as DecisionFailure)?.ArgumentErrors;
-                        var rule = rejection == "Truncated"
-                            ? "Completion limit reached. Return one concise, complete decision. Keep claims and alternatives brief."
-                            : (ex as DecisionFailure)?.Rule;
+                        var rule = rejection switch
+                        {
+                            Groq.GenerationRejected => reply.ErrorMessage,
+                            "Truncated" => "Completion limit reached. Return one concise, complete decision. Keep claims and alternatives brief.",
+                            _ => (ex as DecisionFailure)?.Rule
+                        };
                         evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                             shape = decision?.Shape(), rule, argumentErrors });
                         if (correctionsToTry != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");

@@ -22,7 +22,8 @@ internal static class InvestigationContracts
     { if (!ok) throw new Exception(description); }
 
     private sealed class Transport(Func<int,JsonElement,(string content,string finish)> reply, string model,
-        int status, Action? after = null, int? reportedInput = 1100, int? reportedOutput = 600) : HttpMessageHandler
+        int status, Action? after = null, int? reportedInput = 1100, int? reportedOutput = 600,
+        Func<int, HttpResponseMessage?>? overrideResponse = null) : HttpMessageHandler
     {
         public int Calls;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -44,12 +45,24 @@ internal static class InvestigationContracts
             var context = JsonDocument.Parse(body.GetProperty("messages")[1].GetProperty("content").GetString()!).RootElement;
             var (content,finish) = reply(++Calls,context);
             after?.Invoke();
+            if (overrideResponse?.Invoke(Calls) is { } response) return response;
             var completion = new { model, choices = new[] { new { index = 0, finish_reason = finish,
                 message = new { role = "assistant", content = Wrap(content), reasoning = "private-reasoning-canary" } } },
                 usage = new { prompt_tokens = reportedInput, completion_tokens = reportedOutput, total_tokens = 1700,
                     completion_tokens_details = new { reasoning_tokens = 540 } } };
             return new((HttpStatusCode)status) { Content = new StringContent(Json(completion),Encoding.UTF8,"application/json") };
         }
+    }
+
+    private static HttpResponseMessage GenerationFailure(string? generation, string code = "json_validate_failed",
+        string type = "invalid_request_error", string message = "private-provider-canary", object? usage = null)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(Json(new { error = new { type, code, message, failed_generation = generation }, usage }))
+        };
+        response.Headers.Add("x-request-id", "req_generation_fixture");
+        return response;
     }
 
     // Groq strict mode requires a closed object with every property required at every nesting level.
@@ -339,12 +352,13 @@ internal static class InvestigationContracts
             var row = view.GetProperty("rows")[1];
             Check(view.GetProperty("status").GetString() == "Success" && row.GetProperty("desired").GetInt32() == 0 &&
                 row.GetProperty("actual").ValueKind == JsonValueKind.Null, "Deployment projection changed");
-            if (export && attempt == 2) return (Json(Abstain with { Intent = "Finalize" }), "stop");
-            if (export) Check(ctx.GetProperty("feedback").GetString()!.Contains("Finalize requires"), "Fixture correction");
+            if (export && attempt == 3)
+                Check(ctx.GetProperty("feedback").GetString()!.Contains("sole top-level decision field"), "Fixture correction");
             var candidate = Diagnose(view.GetProperty("viewId").GetString()!);
             var entity = candidate.Diagnosis!.RootCauseEntity with { Uid = row.GetProperty("identity").GetProperty("uid").GetString() };
             return (Json(candidate with { Diagnosis = candidate.Diagnosis with { RootCauseEntity = entity } }), "stop");
-        }, Groq.Primary, 200);
+        }, Groq.Primary, 200, overrideResponse: attempt => export && attempt == 2
+            ? GenerationFailure(Json(Abstain), usage: new { prompt_tokens = 1400 }) : null);
         using var http = new HttpClient(transport);
         var result = await new Investigation(session, new Groq(http, Groq.Primary), 4500).Run(Input, default);
         Check(result.Outcome == "Diagnosed" && result.RootCauseEntity?.Uid == uid && api.Calls == 3 &&
@@ -472,6 +486,7 @@ internal static class InvestigationContracts
         await ToolArgumentCorrections(directory);
         await CorrectionContextLimit(directory);
         await GroundedRecovery(directory);
+        await ProviderGenerationRecovery(directory);
         await PaidContextLimit(directory);
         await TypedEvidenceRoundTrip(directory);
         async Task Test(Func<int,JsonElement,(string,string)> steps, string outcome, int calls, int reads,
@@ -572,6 +587,108 @@ internal static class InvestigationContracts
         }
         catch (InvestigationLimit) { Check(transport.Calls == 0, "Over-budget request reached the wire"); }
         finally { OperationBudget.Current.Value = null; OperationCounts.Current.Value = null; }
+    }
+
+    private static async Task ProviderGenerationRecovery(string directory)
+    {
+        const string privateValue = "private-generation-canary";
+        const string rule = "The decision fields are at the root. Place them inside the sole top-level decision field.";
+        var bareDecision = Json(Inspect(new ToolRequest(privateValue, new Workloads())));
+        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        {
+            async Task<JsonElement[]> Trial(Func<int, JsonElement, Decision> decisions,
+                Func<int, HttpResponseMessage?> failures, string outcome, string reason, int calls, int reads,
+                CancellationToken token = default, bool reserveOutput = false)
+            {
+                var transport = new Transport((n, ctx) => (Json(decisions(n, ctx)), "stop"), model, 200,
+                    reportedOutput: reserveOutput ? null : 600, overrideResponse: failures);
+                using var http = new HttpClient(transport);
+                var source = new FakeSource();
+                var session = new EvidenceSession(directory, source);
+                var result = await new Investigation(session, new Groq(http, model), InvestigationLimits.PaidInput).Run(Input, token);
+                Check(result.Outcome == outcome && result.TerminationReason == reason && result.TraceComplete &&
+                    transport.Calls == calls && source.Calls == reads && result.AdmittedTools == reads &&
+                    result.StartedTools == reads && result.RecordedTools == reads,
+                    $"Generation correction {model}: {result.Outcome}/{result.TerminationReason}, {transport.Calls} calls, {source.Calls} reads");
+                var journal = File.ReadAllText(Path.Combine(directory, session.Id + ".jsonl"));
+                Check(!journal.Contains(privateValue) && !journal.Contains("private-provider-canary") &&
+                    !journal.Contains("private-reasoning-canary"), "Provider error data leaked");
+                return journal.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+            }
+
+            JsonElement priorViews = default;
+            var records = await Trial((n, ctx) =>
+            {
+                if (n == 1) return Inspect(Inventory);
+                var views = ctx.GetProperty("views");
+                Check(views.GetArrayLength() == 1 && ctx.GetProperty("iteration").GetInt32() == 2,
+                    "Provider correction lost evidence or advanced the decision iteration");
+                if (n == 2) priorViews = views;
+                else Check(JsonElement.DeepEquals(views, priorViews) && ctx.GetProperty("feedback").GetString() == rule,
+                    "Provider correction changed evidence or lost its sanitized feedback");
+                return Diagnose(views[0].GetProperty("viewId").GetString()!);
+            }, n => n == 2 ? GenerationFailure(bareDecision) : null, "Diagnosed", "ModelFinalized", 3, 1);
+            var responses = records.Where(r => r.TryGetProperty("type", out var type) && type.GetString() == "response").ToArray();
+            var failed = responses[1];
+            var estimate = records.Single(r => r.TryGetProperty("type", out var type) && type.GetString() == "request" &&
+                r.GetProperty("attempt").GetInt32() == 2).GetProperty("estimate").GetInt32();
+            Check(failed.GetProperty("rejection").GetString() == Groq.GenerationRejected &&
+                failed.GetProperty("requestId").GetString() == "req_generation_fixture" &&
+                failed.GetProperty("usage").GetProperty("output").ValueKind == JsonValueKind.Null &&
+                failed.GetProperty("accountedInput").GetInt32() == 1100 + estimate &&
+                failed.GetProperty("accountedOutput").GetInt32() == 2600 &&
+                responses[2].GetProperty("accountedOutput").GetInt32() == 3200,
+                "Provider rejection did not reserve unknown usage or preserve provenance");
+
+            await Trial((_, _) => Inspect(Inventory), _ => GenerationFailure(bareDecision),
+                "InvalidModelResponse", "CorrectionLimit", 2, 0);
+            await Trial((_, _) => Inspect(Inventory, Tool(new Service(privateValue))),
+                n => n == 1 ? GenerationFailure(bareDecision) : null,
+                "InvalidModelResponse", "CorrectionLimit", 2, 0);
+            await Trial((n, _) => n == 3 ? Abstain with { Intent = "invalid" } : Inspect(Inventory),
+                n => n is 1 or 5 ? GenerationFailure(bareDecision) : null,
+                "InvalidModelResponse", "CorrectionLimit", 5, 2);
+            await Trial((_, _) => Inspect(Inventory), n => n == 8 ? GenerationFailure(bareDecision) : null,
+                "BudgetExceeded", "TokenBudgetExhausted", 8, 7, reserveOutput: true);
+            await Trial((_, _) => Inspect(Inventory),
+                _ => GenerationFailure(bareDecision, usage: new { prompt_tokens = 60000 }),
+                "BudgetExceeded", "TokenBudgetExhausted", 1, 0);
+            await Trial((_, _) => Inspect(Inventory),
+                _ => GenerationFailure(bareDecision, usage: new { completion_tokens = 2001 }),
+                "BudgetExceeded", "ReportedCompletionOverrun", 1, 0);
+            var boundary = await Trial((_, _) => Abstain,
+                n => n == 1 ? GenerationFailure(bareDecision, usage: new
+                {
+                    prompt_tokens = 1200, completion_tokens = 2000, total_tokens = 3200,
+                    prompt_tokens_details = new { cached_tokens = 100 },
+                    completion_tokens_details = new { reasoning_tokens = 900 }
+                }) : null, "Inconclusive", "ModelAbstained", 2, 0);
+            var measured = boundary.Single(r => r.TryGetProperty("status", out var status) && status.GetInt32() == 400);
+            Check(measured.GetProperty("accountedInput").GetInt32() == 1200 &&
+                measured.GetProperty("accountedOutput").GetInt32() == 2000 &&
+                measured.GetProperty("usage").GetProperty("cached").GetInt32() == 100 &&
+                measured.GetProperty("usage").GetProperty("reasoning").GetInt32() == 900,
+                "HTTP 400 usage was dropped or recategorized");
+
+            using var cancel = new CancellationTokenSource();
+            await Trial((_, _) => Inspect(Inventory), _ =>
+            {
+                cancel.Cancel();
+                return GenerationFailure(bareDecision);
+            }, "Cancelled", "Requested", 1, 0, token: cancel.Token);
+
+            foreach (var failure in new Func<HttpResponseMessage>[]
+            {
+                () => GenerationFailure(null),
+                () => GenerationFailure(Wrap(Json(Abstain))),
+                () => GenerationFailure(new string('x', 32769)),
+                () => GenerationFailure(bareDecision, code: "unsupported_parameter"),
+                () => GenerationFailure(bareDecision, type: "unknown"),
+                () => GenerationFailure(bareDecision, message: "invalid JSON schema for response_format: 'investigation_v1': private-provider-canary")
+            })
+                await Trial((_, _) => Inspect(Inventory), _ => failure(), "ProviderFailed", "ProviderHttp400", 1, 0);
+        }
     }
 
     private sealed class PodDiscoveryFixture(string condition) : IEvidenceSource
@@ -887,6 +1004,11 @@ internal static class InvestigationContracts
         foreach (var (generation, expected) in new (string?, string)[]
         {
             (Wrap(incompleteDecision.ToJsonString()), "$.decision.limitations is required."),
+            (Json(Abstain with { Limitations = ["private-canary"] }),
+                "The decision fields are at the root. Place them inside the sole top-level decision field."),
+            ("""{"private-canary":true}""", "The response is missing the required top-level decision field."),
+            ("""{"decision":{},"private-canary":true}""", "Remove extra top-level fields. Keep only the decision field."),
+            ("""["private-canary"]""", "The response root must be an object with a decision field."),
             ("private-canary", "Return one JSON object with unique fields and bounded nesting."),
             (null, "Provider omitted the rejected generation."),
             (new string('x', 32769), "Rejected generation exceeds the diagnostic inspection limit."),

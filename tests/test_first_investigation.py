@@ -102,6 +102,72 @@ class Acceptance(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected manual investigation profile'):
             self.check_rows(self.rows)
 
+    def test_provider_generation_correction(self):
+        rows = copy.deepcopy(self.rows)
+        rule = 'The response is missing the required top-level decision field.'
+        rejection = 'ProviderGenerationRejected'
+        response = dict(type='response', iteration=2, attempt=2, status=400, finish='http_error',
+                        errorType='invalid_request_error', errorCode='json_validate_failed', errorMessage=rule,
+                        rejection=rejection, accountedInput=1125, accountedOutput=2040,
+                        usage=dict(input=None, output=None, total=None, cached=None, reasoning=None, inconsistent=False))
+        correction = dict(rows[6], attempt=3)
+        corrected_body = json.loads(correction['body'])
+        corrected_body['response_format'] = dict(type='json_schema', json_schema=dict(strict=True, schema=dict(type='object')))
+        corrected_body['messages'].insert(0, dict(role='system', content='Keep the decision contract.'))
+        rows[6]['body'] = json.dumps(corrected_body)
+        context = json.loads(corrected_body['messages'][-1]['content'])
+        corrected_body['messages'][-1]['content'] = json.dumps(dict(context, feedback=rule))
+        correction['body'] = json.dumps(corrected_body)
+        rows[7:7] = [response, dict(type='rejected', iteration=2, attempt=2, reason=rejection, rule=rule), correction]
+        rows[10].update(attempt=3, accountedInput=1250, accountedOutput=2080)
+        self.attempts = 3
+        self.check_rows(rows)
+
+        for index, change in (
+            (7, dict(errorCode='unsupported_parameter')),
+            (7, dict(accountedOutput=40)),
+            (8, dict(reason='UnknownIntent')),
+            (9, dict(body=rows[6]['body'])),
+        ):
+            with self.subTest(index=index, change=change), self.assertRaises(ValueError):
+                altered = copy.deepcopy(rows)
+                altered[index].update(change)
+                self.check_rows(altered)
+
+        for field in ('schema', 'system', 'reasoning_format', 'context'):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'correction request changed'):
+                altered = copy.deepcopy(rows)
+                body = json.loads(altered[9]['body'])
+                if field == 'schema':
+                    body['response_format']['json_schema']['schema']['additionalProperties'] = True
+                elif field == 'system':
+                    body['messages'][0]['content'] = 'Use a different format.'
+                elif field == 'reasoning_format':
+                    body['reasoning_format'] = 'hidden'
+                else:
+                    changed = dict(context, feedback=rule, remainingOperations=60)
+                    body['messages'][-1]['content'] = json.dumps(changed)
+                altered[9]['body'] = json.dumps(body)
+                self.check_rows(altered)
+
+        measured = copy.deepcopy(rows)
+        measured[7]['usage'].update(input=1400, output=2000, total=3400, cached=100, reasoning=900)
+        measured[7]['accountedInput'] = 1525
+        measured[10]['accountedInput'] = 1650
+        self.check_rows(measured)
+        measured[7]['usage'].update(output=2001, total=3401, inconsistent=True)
+        with self.assertRaisesRegex(ValueError, 'invalid provider error usage'):
+            self.check_rows(measured)
+
+        measured[7]['usage'].update(input=100, output=20, total=120, reasoning=21, inconsistent=True)
+        measured[7]['usage']['cached'] = 0
+        measured[7].update(accountedInput=1125, accountedOutput=2040)
+        measured[10].update(accountedInput=1250, accountedOutput=2080)
+        self.check_rows(measured)
+        measured[7]['usage']['inconsistent'] = False
+        with self.assertRaisesRegex(ValueError, 'usage consistency mismatch'):
+            self.check_rows(measured)
+
     def test_controller(self):
         run = str(uuid4())
         saved = dict(runId=run, reset='verified',verification='passed',valid=True,comparable=True,

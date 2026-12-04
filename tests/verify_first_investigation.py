@@ -123,6 +123,8 @@ def trace(raw, incident, result):
     pending = []
     corrected_iterations = set()
     current = proposal = candidate = None
+    generation_rule = None
+    original_request = None
     phase = 'next'
     for event, line in zip(events, lines[1:-1]):
         kind = event.get('type')
@@ -136,11 +138,23 @@ def trace(raw, incident, result):
                 corrected_iterations.add(iteration)
             attempts += 1
             require((event['attempt'], event['iteration']) == (attempts, iteration), 'attempt sequence')
-            require(0 < event['estimate'] <= start['inputLimit'] and iteration <= 12 and attempts <= 16
-                    and spent_input + event['estimate'] <= 60000 and spent_output + 2000 <= 16000, 'request over budget')
+            estimate = event['estimate']
+            require(0 < estimate <= start['inputLimit'] and iteration <= 12 and attempts <= 16
+                    and spent_input + estimate <= 60000 and spent_output + 2000 <= 16000, 'request over budget')
             body = parse_json(event['body'])
             require(body['reasoning_effort'] == 'medium' and body['max_completion_tokens'] == 2000, 'request settings')
             ctx = parse_json(body['messages'][-1]['content'])
+            final_message = {key: value for key, value in body['messages'][-1].items() if key != 'content'}
+            configuration = dict(body, messages=[*body['messages'][:-1], final_message])
+            context = {key: value for key, value in ctx.items() if key != 'feedback'}
+            request_contract = json.dumps([configuration, context], sort_keys=True)
+            if phase == 'correction':
+                require(request_contract == original_request, 'correction request changed outside feedback')
+            else:
+                original_request = request_contract
+            if generation_rule is not None:
+                require(ctx.get('feedback') == generation_rule, 'missing provider generation correction feedback')
+                generation_rule = None
             require(body['model'] == start['model'] and ctx['incident'] == incident and ctx['iteration'] == iteration,
                     'request binding')
             require(json.dumps(ctx['views'], sort_keys=True) == json.dumps(expected_views, sort_keys=True),
@@ -148,9 +162,33 @@ def trace(raw, incident, result):
             visible = {view['viewId'] for view in expected_views}
             phase = 'reply'
         elif kind == 'response':
-            require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration)
-                    and event['status'] == 200, 'response binding')
+            require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration),
+                    'response binding')
             usage = event['usage']
+            if event['status'] != 200:
+                require(event['status'] == 400 and event['finish'] == 'http_error'
+                        and event.get('errorType') == 'invalid_request_error'
+                        and event.get('errorCode') == 'json_validate_failed'
+                        and event.get('rejection') == 'ProviderGenerationRejected', 'unexpected provider error')
+                generation_rule = event.get('errorMessage')
+                require(isinstance(generation_rule, str) and generation_rule.strip(), 'missing generation diagnostic')
+                inp, output, total, cached, reasoning = (usage[k] for k in ('input','output','total','cached','reasoning'))
+                cap = body['max_completion_tokens']
+                require(all(n is None or type(n) is int and 0 <= n <= 2147483647
+                            for n in (inp, output, total, cached, reasoning))
+                        and (output is None or output <= cap), 'invalid provider error usage')
+                inconsistent = ((cached is not None and inp is not None and cached > inp)
+                                or (reasoning is not None and output is not None and reasoning > output)
+                                or (total is not None and inp is not None and output is not None and total != inp + output))
+                require(usage['inconsistent'] is inconsistent, 'provider error usage consistency mismatch')
+                billed_input = estimate if inp is None else inp
+                billed_output = cap if output is None else output
+                spent_input += max(estimate, billed_input) if inconsistent else billed_input
+                spent_output += max(cap, billed_output) if inconsistent else billed_output
+                require(event['accountedInput'] == spent_input <= 60000 and event['accountedOutput'] == spent_output <= 16000,
+                        'provider error reservation mismatch')
+                phase = 'generation-rejected'
+                continue
             require(usage['inconsistent'] is False and all(type(usage[k]) is int and usage[k] >= 0
                     for k in ('input','output','total')) and usage['input'] + usage['output'] == usage['total']
                     and usage['output'] <= body['max_completion_tokens'],
@@ -216,8 +254,13 @@ def trace(raw, incident, result):
         elif event.get('rejected') is True:
             require(phase == 'proposal' and event['sessionId'] == sid, 'unexpected binding failure')
         elif kind == 'rejected':
-            require(phase in ('proposal','decision','invalid') and event['reason'] and
-                    (event['attempt'],event['iteration']) == (attempts,iteration), 'unexpected rejection')
+            require((event['attempt'],event['iteration']) == (attempts,iteration), 'unexpected rejection')
+            if phase == 'generation-rejected':
+                require(event['reason'] == 'ProviderGenerationRejected' and event.get('rule') == generation_rule
+                        and event.get('shape') is None, 'unbound provider generation rejection')
+            else:
+                require(phase in ('proposal','decision','invalid') and event['reason']
+                        and event['reason'] != 'ProviderGenerationRejected', 'unexpected rejection')
             phase = 'correction'
         elif kind == 'terminalDecision':
             decision = event['decision']

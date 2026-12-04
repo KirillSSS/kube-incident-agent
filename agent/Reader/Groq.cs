@@ -20,6 +20,7 @@ internal sealed record Reply(int Status, string Finish, string? Content, Usage U
 internal sealed class Groq(HttpClient client, string model)
 {
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
+    internal const string GenerationRejected = "ProviderGenerationRejected";
     internal string Model { get; } = model is Primary or Alternative ? model :
         throw new InvalidDataException("Unsupported model");
     internal int PromptVersion => 8;
@@ -88,22 +89,36 @@ internal sealed class Groq(HttpClient client, string model)
         var requestId = response.Headers.TryGetValues("x-request-id", out var ids) ? Identifier(ids.FirstOrDefault()) : null;
         if (!response.IsSuccessStatusCode)
         {
-            string? code = null, type = null, diagnostic = null;
+            string? code = null, type = null, diagnostic = null, generationRejection = null;
+            Usage errorUsage = new();
             try
             {
                 using var error = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token),
                     new JsonDocumentOptions { MaxDepth = 24, AllowDuplicateProperties = false });
                 var details = Field(error.RootElement, "error");
+                errorUsage = ReadUsage(error.RootElement);
                 code = Identifier(String(details, "code"));
                 type = Identifier(String(details, "type"));
                 if (status == 400 && type == "invalid_request_error")
-                    diagnostic = code == "json_validate_failed"
-                        ? GenerationDiagnostic(String(details, "failed_generation"))
-                        : SafeSchemaError(String(details, "message"));
+                {
+                    diagnostic = SafeSchemaError(String(details, "message"));
+                    if (diagnostic == null && code == "json_validate_failed")
+                    {
+                        var generation = String(details, "failed_generation");
+                        var rule = RejectedDecisionRule(generation);
+                        diagnostic = rule ?? (generation switch
+                        {
+                            null or "" => "Provider omitted the rejected generation.",
+                            { Length: > 32768 } => "Rejected generation exceeds the diagnostic inspection limit.",
+                            _ => "Rejected generation parsed locally. Provider constraint unknown."
+                        });
+                        if (rule != null) generationRejection = GenerationRejected;
+                    }
+                }
             }
             catch (JsonException) { }
-            return new(status, "http_error", null, new(), quota, requestId, ErrorCode: code,
-                ErrorType: type, ErrorMessage: diagnostic);
+            return new(status, "http_error", null, errorUsage, quota, requestId, ErrorCode: code,
+                Rejection: generationRejection, ErrorType: type, ErrorMessage: diagnostic);
         }
         JsonDocument doc;
         try
@@ -119,10 +134,7 @@ internal sealed class Groq(HttpClient client, string model)
         var root = doc.RootElement;
         var completionId = Identifier(String(root, "id"));
         requestId ??= Identifier(String(Field(root, "x_groq"), "id"));
-        var usage = Field(root, "usage");
-        var counts = new Usage(Number(usage,"prompt_tokens"), Number(usage,"completion_tokens"),
-            Number(usage,"total_tokens"), Number(Field(usage,"prompt_tokens_details"),"cached_tokens"),
-            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"));
+        var counts = ReadUsage(root);
         var choices = Field(root, "choices");
         var reportedModel = String(root, "model");
         if (reportedModel == null)
@@ -150,7 +162,7 @@ internal sealed class Groq(HttpClient client, string model)
     private static string? Identifier(string? value) => value is { Length: > 0 and <= 128 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? value : null;
 
-    private static string GenerationDiagnostic(string? generation)
+    private static string? RejectedDecisionRule(string? generation)
     {
         // Inspect only the wire shape in memory. An error payload is never an admitted decision.
         if (generation is { Length: > 0 and <= 32768 })
@@ -158,12 +170,7 @@ internal sealed class Groq(HttpClient client, string model)
             try { Decision.Parse(generation); }
             catch (DecisionFailure failure) when (failure.Rule != null) { return failure.Rule; }
         }
-        return generation switch
-        {
-            null or "" => "Provider omitted the rejected generation.",
-            { Length: > 32768 } => "Rejected generation exceeds the diagnostic inspection limit.",
-            _ => "Rejected generation parsed locally. Provider constraint unknown."
-        };
+        return null;
     }
 
     private static string? SafeSchemaError(string? message)
@@ -178,6 +185,14 @@ internal sealed class Groq(HttpClient client, string model)
             return message;
         return message?.StartsWith(prefix, StringComparison.Ordinal) == true
             ? "Provider rejected the investigation_v1 response schema." : null;
+    }
+
+    private static Usage ReadUsage(JsonElement root)
+    {
+        var usage = Field(root, "usage");
+        return new(Number(usage,"prompt_tokens"), Number(usage,"completion_tokens"),
+            Number(usage,"total_tokens"), Number(Field(usage,"prompt_tokens_details"),"cached_tokens"),
+            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"));
     }
 
     private static JsonElement Field(JsonElement parent, string name) => parent.ValueKind == JsonValueKind.Object &&

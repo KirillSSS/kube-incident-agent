@@ -204,9 +204,17 @@ internal sealed record Decision(int SchemaVersion, string Intent, ToolRequest[] 
         using (json)
         {
             var root = json.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("decision", out var value) ||
-                root.EnumerateObject().Count() != 1)
-                throw new DecisionFailure("DecisionSchemaMismatch", rule: "Return an object with only the decision field.");
+            if (root.ValueKind != JsonValueKind.Object)
+                throw new DecisionFailure("DecisionSchemaMismatch", rule: "The response root must be an object with a decision field.");
+            if (!root.TryGetProperty("decision", out var value))
+            {
+                var rule = root.TryGetProperty("schemaVersion", out _) && root.TryGetProperty("intent", out _)
+                    ? "The decision fields are at the root. Place them inside the sole top-level decision field."
+                    : "The response is missing the required top-level decision field.";
+                throw new DecisionFailure("DecisionSchemaMismatch", rule: rule);
+            }
+            if (root.EnumerateObject().Count() != 1)
+                throw new DecisionFailure("DecisionSchemaMismatch", rule: "Remove extra top-level fields. Keep only the decision field.");
             try { return value.Deserialize<Decision>(Wire) ?? throw new JsonException(); }
             catch (Exception ex) when (ex is JsonException or NotSupportedException)
             {
