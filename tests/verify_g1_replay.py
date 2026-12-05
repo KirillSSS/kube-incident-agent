@@ -5,14 +5,16 @@ import hashlib
 from pathlib import Path
 import sys
 
-from foundation_trace import ALTERNATIVE, PRIMARY, canonical, current_evidence_journal, verified_normalized_diagnosis
+from foundation_trace import ALTERNATIVE, PRIMARY, canonical, current_evidence_journal, integer, verified_normalized_diagnosis
 from verify_first_investigation import parse_json, require, trace
 
 MODE_OFFLINE = ('offline', 'offline-corrections', 'offline-exhaust', 'offline-http-failure')
-LIMITS = {'diagnosis': 5, 'abstain': 3}
+CASES = ('diagnosis', 'abstain')
+HISTORICAL_LIMITS = {'diagnosis': 5, 'abstain': 3}
+PILOT_INPUT = 12000
 
 
-def verify(receipt, raw_input, model, mode, case, reader_sha256):
+def verify(receipt, raw_input, model, mode, case, reader_sha256, *, dispatch_limit=None, input_limit=None):
     specification = parse_json(raw_input)
     require(receipt['mode'] == mode and receipt['model'] == model and receipt['readerSha256'] == reader_sha256
             and receipt['inputSha256'] == hashlib.sha256(raw_input).hexdigest(),
@@ -22,14 +24,23 @@ def verify(receipt, raw_input, model, mode, case, reader_sha256):
     raw = base64.b64decode(receipt['journal'], validate=True)
     records = list(map(parse_json, raw.splitlines()))
     start, *events, end = records
-    require(specification['profile'] == {'diagnosis': 'paid', 'abstain': 'free'}[case]
-            and start['model'] == model and current_evidence_journal(start) and start['podHandlePilot'] is False
-            and start['inputLimit'] == {'free': 4500, 'paid': 12000}[specification['profile']],
+    require(start['model'] == model and current_evidence_journal(start) and start['podHandlePilot'] is False,
             'replay journal configuration mismatch')
+    if dispatch_limit is None and input_limit is None:
+        require('replayVersion' not in receipt and 'budgetVersion' not in start
+                and specification['profile'] == {'diagnosis': 'paid', 'abstain': 'free'}[case]
+                and start['inputLimit'] == {'free': 4500, 'paid': 12000}[specification['profile']],
+                'historical replay configuration mismatch')
+        limit = HISTORICAL_LIMITS[case]
+    else:
+        require(integer(receipt.get('replayVersion'), 2, 2) and integer(start.get('budgetVersion'), 2, 2)
+                and integer(dispatch_limit, 1, 16) and integer(input_limit)
+                and (input_limit == PILOT_INPUT or mode in MODE_OFFLINE and input_limit == 4500)
+                and start['inputLimit'] == input_limit, 'prospective replay configuration mismatch')
+        limit = dispatch_limit
     result = receipt['result']
     trace(raw, incident, result, foundation=True)
     dispatch = receipt['dispatch']
-    limit = LIMITS[case]
     sent, blocked = dispatch['forwarded'], dispatch['blocked']
     require(type(dispatch['limit']) is int and dispatch['limit'] == limit
             and type(sent) is int and 0 <= sent <= limit and type(blocked) is int and blocked in (0, 1)
@@ -77,14 +88,18 @@ def main():
     parser.add_argument('--mode', choices=(*MODE_OFFLINE, 'authorized-provider'), required=True)
     parser.add_argument('--integrity-only', action='store_true', help='Also allow a verified unsuccessful trajectory.')
     parser.add_argument('--model', choices=(PRIMARY, ALTERNATIVE), required=True)
-    parser.add_argument('--case', choices=('diagnosis', 'abstain'), required=True)
+    parser.add_argument('--case', choices=CASES, required=True)
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--reader-sha256', required=True)
+    parser.add_argument('--dispatch-limit', type=int, help='Independently authorized limit for a version 2 receipt.')
+    parser.add_argument('--input-limit', type=int, help='Expected version 2 input cap. Defaults to 12000 with --dispatch-limit.')
     args = parser.parse_args()
     require(len(args.reader_sha256) == 64 and all(char in '0123456789abcdef' for char in args.reader_sha256),
             'reader assembly hash must be lowercase SHA-256')
+    if args.dispatch_limit is not None and args.input_limit is None:
+        args.input_limit = PILOT_INPUT
     checked = verify(parse_json(sys.stdin.buffer.read()), args.input.read_bytes(), args.model, args.mode, args.case,
-                     args.reader_sha256)
+                     args.reader_sha256, dispatch_limit=args.dispatch_limit, input_limit=args.input_limit)
     print(f'Verified {args.mode} {args.model} {args.case}: {checked}')
     require(args.integrity_only or checked['casePassed'], 'trajectory did not meet its required decision outcome')
 

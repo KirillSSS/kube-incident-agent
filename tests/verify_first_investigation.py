@@ -121,9 +121,11 @@ def _trace(raw, incident, result, foundation):
         import foundation_trace as g1
         legacy, handle_pilot = g1.profile(start, incident, result)
         hardened = g1.current_evidence_journal(start)
+        completion_limit = start['maxCompletion']
         last_time, terminal_time = g1.instant(start['started']), g1.instant(end['ended'])
         require(last_time <= terminal_time, 'terminal timestamp precedes start')
     else:
+        completion_limit = 2000
         require(incident['schemaVersion'] == 1 and incident['namespace'] == 'incident-lab'
                 and incident['symptom'] == 'Item lookup request failed' and start['model'] == 'openai/gpt-oss-120b'
                 and start.get('protocolVersion', 1) == 1 and 'foundationVersion' not in start
@@ -178,9 +180,9 @@ def _trace(raw, incident, result, foundation):
             require((event['attempt'], event['iteration']) == (attempts, iteration), 'attempt sequence')
             estimate = event['estimate']
             require(type(estimate) is int and 0 < estimate <= start['inputLimit'] and iteration <= 12 and attempts <= 16
-                    and spent_input + estimate <= 60000 and spent_output + 2000 <= 16000, 'request over budget')
+                    and spent_input + estimate <= 60000 and spent_output + completion_limit <= 16000, 'request over budget')
             body = parse_json(event['body'])
-            require(body['reasoning_effort'] == 'medium' and body['max_completion_tokens'] == 2000, 'request settings')
+            require(body['reasoning_effort'] == 'medium' and type(body['max_completion_tokens']) is int and body['max_completion_tokens'] == completion_limit, 'request settings')
             ctx = parse_json(body['messages'][-1]['content'])
             final_message = {key: value for key, value in body['messages'][-1].items() if key != 'content'}
             configuration = dict(body, messages=[*body['messages'][:-1], final_message])
@@ -207,7 +209,7 @@ def _trace(raw, incident, result, foundation):
         elif kind == 'attemptFailure' and foundation:
             require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration)
                     and g1.integer(event['reservedInput'], estimate, estimate)
-                    and g1.integer(event['reservedOutput'], 2000, 2000), 'unbound failed attempt')
+                    and g1.integer(event['reservedOutput'], completion_limit, completion_limit), 'unbound failed attempt')
             phase = 'attemptFailure'
         elif kind == 'response':
             require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration),
@@ -215,7 +217,7 @@ def _trace(raw, incident, result, foundation):
             usage = event['usage']
             if foundation:
                 require(g1.integer(event['status'], 100, 599), 'invalid provider status')
-                spent_input, spent_output, overrun = g1.account_usage(event, estimate, spent_input, spent_output)
+                spent_input, spent_output, overrun = g1.account_usage(event, estimate, spent_input, spent_output, completion_limit)
                 generated_rejection = event.get('rejection') == 'ProviderGenerationRejected'
                 require(not generated_rejection or (event['status'] == 400 and event['finish'] == 'http_error'
                         and event.get('errorType') == 'invalid_request_error'

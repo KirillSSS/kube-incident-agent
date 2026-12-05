@@ -39,7 +39,7 @@ internal static class InvestigationCli
             receipt = new { model, stage = ok ? "complete" : stage, exitStatus, reply.Status, reply.Finish,
                 reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType, reply.ErrorMessage,
                 wireBytes = System.Text.Encoding.UTF8.GetByteCount(body), validDecision, validation, usageValidation,
-                intent, estimate, effort = "medium", maxCompletion = InvestigationLimits.Completion, valid = ok };
+                intent, estimate, effort = "medium", maxCompletion = provider.CompletionLimit, valid = ok };
         }
         catch (Exception ex)
         {

@@ -325,7 +325,11 @@ def verify_version_boundary(records, incident):
         event.pop('eventSubjectsAdded', None)
         event.pop('time', None)
     journal, receipt = repack(archived)
-    trace(journal, incident, receipt, foundation=True)
+    if 'budgetVersion' in archived[0]:
+        with unittest.TestCase().assertRaisesRegex(ValueError, 'unsupported investigation budget version'):
+            trace(journal, incident, receipt, foundation=True)
+    else:
+        trace(journal, incident, receipt, foundation=True)
     with unittest.TestCase().assertRaisesRegex(ValueError, 'requires evidence journal version 2'):
         verified_normalized_diagnosis(journal, incident, receipt)
     rejected = 1
@@ -381,7 +385,7 @@ def transport_failure(records):
     request, response = records[1:3]
     require(request['type'] == 'request' and response['type'] == 'response', 'missing transport test setup')
     records[2] = {key: response[key] for key in ('iteration', 'attempt', 'time', 'durationMs')}
-    records[2].update(type='attemptFailure', reservedInput=request['estimate'], reservedOutput=2000)
+    records[2].update(type='attemptFailure', reservedInput=request['estimate'], reservedOutput=records[0]['maxCompletion'])
     records[-1]['result']['terminationReason'] = 'ProviderTransportOrEnvelope'
     return records[2]
 
@@ -420,9 +424,21 @@ def check_writer_fixtures(lines):
 
         if mode == 'history':
             normalized = verified_normalized_diagnosis(raw, incident, result)
-            require(normalized['diagnosis']['rootCauseEntity'] == result['rootCauseEntity']
-                    and normalized['traceSha256'] == result['traceSha256'], 'normalized receipt differs from result')
+            require(canonical(normalized) == canonical({
+                'schemaVersion': 1,
+                'diagnosis': {key: result[key] for key in ('rootCauseEntity', 'faultCategory', 'causalMechanism')},
+                'sessionId': result['sessionId'], 'incidentId': incident['incidentId'], 'traceSha256': result['traceSha256'],
+            }), 'normalized receipt differs from the planner input contract')
             rejected += verify_version_boundary(records, incident)
+            if 'budgetVersion' in records[0]:
+                for patch, reason in (({'budgetVersion': 2.0}, 'unsupported investigation budget version'),
+                                      ({'maxCompletion': 2000}, 'unexpected Foundation completion limit')):
+                    altered = copy.deepcopy(records)
+                    altered[0].update(patch)
+                    sealed, receipt = repack(altered)
+                    with unittest.TestCase().assertRaisesRegex(ValueError, reason):
+                        verified_normalized_diagnosis(sealed, incident, receipt)
+                    rejected += 1
             mutants = [(wrong_history, 'unbound history'), (wrong_history_cost, 'historical read changed scope'),
                        (wrong_event_subject, 'event subject was not registered before admission'),
                        (wrong_registration, 'event registration conflicts'),

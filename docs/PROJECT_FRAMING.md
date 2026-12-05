@@ -5,13 +5,13 @@
 - **Working Title:** *Design and Evaluation of an Agentic AI System for Automated Incident Diagnosis and Safe Remediation*
 - **Degree / field:** Master's degree in Software Engineering, American University Kyiv
 - **Primary domain:** Agentic AI for Kubernetes incident diagnosis and constrained remediation
-- **Current project status:** Research framing aligned with the [approved 3 December 2026 architecture](ARCHITECTURE.md). The formal experimental configuration and rubric remain subject to G5 freeze.
+- **Current project status:** Research framing aligned with the [approved 4 December 2026 architecture](ARCHITECTURE.md). The formal experimental configuration and rubric remain subject to G5 freeze.
 
 ## 2. Research Problem
 
 LLM-based agents can interact with operational tools and reason over telemetry, but reliable movement from heterogeneous operational evidence to a correct diagnosis, and from diagnosis to a valid operational action, remains an engineering challenge. In Kubernetes environments, this creates two connected problems: controlling how an agent acquires and uses evidence, and constraining how it converts a diagnosis into action.
 
-The thesis will investigate whether an agentic system can conduct evidence-grounded investigation of representative Kubernetes incidents and produce valid remediation decisions within explicitly defined operational constraints. It will focus on engineering mechanisms around the model: tool interfaces, investigation state, evidence provenance, bounded interaction, deterministic policy enforcement, reproducibility, and post-action verification.
+The thesis will investigate whether an agentic system can conduct evidence-grounded investigation of representative Kubernetes incidents and produce valid remediation decisions within explicitly defined operational constraints. It will focus on engineering mechanisms around the model: tool interfaces, investigation state, evidence provenance, bounded interaction, deterministic policy enforcement, reproducibility, and assessment of proposed verification steps.
 
 This is relevant to Software Engineering and DevOps because incident troubleshooting requires integration of multiple operational data sources and careful control of actions in a live system. Agentic AI is relevant because it can iteratively select tools, gather evidence, revise hypotheses, and plan actions. The thesis will not assume that this approach is novel, universally safe, or superior to human engineers; those claims are outside the current evidence and scope.
 
@@ -41,7 +41,7 @@ Evidence required: live B1/C1 comparisons under identical model settings, tools,
 
 **How reliably can an agentic AI system translate incident diagnoses into valid remediation decisions within a predefined action space and deterministic operational safety constraints?**
 
-Evidence required: scenario-level definitions of valid action-target combinations, invalid or forbidden actions, and recovery criteria; experiments using normalized agent-produced and ground-truth diagnoses with an equivalent planner contract and operational context; and selected S01 live execution after G4.
+Evidence required: scenario-level definitions of valid action-target combinations, invalid or forbidden actions, and recovery criteria. Both normalized diagnosis paths use the same planner contract and operational context. Evaluation scores the action, target, parameters, justification, policy outcome and proposed recovery and verification steps.
 
 Agent failure modes will be analysed across all three questions as a qualitative, cross-cutting result rather than as a separate research question.
 
@@ -53,7 +53,7 @@ An empirical evaluation of evidence-grounded and bounded agentic troubleshooting
 
 ### Engineering Contribution
 
-A reproducible experimental platform combining a local Kubernetes test environment, validated incident scenarios, diagnostic tool access, agent orchestration, structured investigation and evidence traces, a remediation action model, deterministic policy enforcement, post-action verification, and experiment logging.
+A reproducible experimental platform combining a local Kubernetes test environment, validated incident scenarios, diagnostic tool access, agent orchestration, structured investigation and evidence traces, a typed recommendation catalogue, deterministic policy enforcement, readable operator guidance, and experiment logging.
 
 ### Practical DevOps Value
 
@@ -71,8 +71,8 @@ Evidence about which parts of Kubernetes troubleshooting can be delegated reliab
 - Remediation recommendation and constrained action selection.
 - A small, predefined remediation action catalogue.
 - Deterministic validation of actions against explicit policies.
-- Selected S01 scale execution, gated by G4.
-- Verification of recovery and complete trajectory or audit logging.
+- Proposed recovery and verification procedures for human review, with complete trajectory and policy records.
+- Guarded controller injection and reset for reproducible experiments.
 - Reproducible scenario-based experiments and cross-cutting failure analysis.
 
 ### Out of Scope
@@ -81,7 +81,8 @@ Evidence about which parts of Kubernetes troubleshooting can be delegated reliab
 - Full incident management, coordination, or communications.
 - Public-cloud integration, multi-cluster troubleshooting, or production deployment.
 - Arbitrary shell execution or unrestricted infrastructure modification.
-- Unrestricted autonomous remediation or a general-purpose DevOps assistant.
+- Agent-executed changes, mutation credentials, execution authorization and closed-loop recovery evaluation.
+- General-purpose DevOps assistance.
 - Model training or fine-tuning.
 - Human-versus-agent performance comparisons.
 - Claims of production MTTR reduction.
@@ -104,8 +105,7 @@ The MVP is the smallest end-to-end prototype that can generate defensible eviden
 - Typed remediation proposals from both normalized diagnosis paths.
 - Small predefined remediation action catalogue.
 - Deterministic policy gate.
-- One conditional S01 scale action through a separate scoped executor after G4. If the gate fails, retain recommendation/policy evaluation and report the unmet execution requirement.
-- Recovery verification.
+- G4-R recommendation readiness, including a readable report and proposed recovery and verification steps.
 - Controller lifecycle, durable export, reset barrier and repeatable runs. See Architecture §§16–17 for stage acceptance.
 
 ### Optional Extensions
@@ -128,9 +128,11 @@ The prototype will be evaluated through repeated runs against controlled inciden
 |---|---|---|
 | **RQ1** | Repeated runs on injected scenarios with known root cause and structured diagnosis | Root-cause correctness; root-cause entity localization; fault-type correctness; evidence-supported diagnosis rate |
 | **RQ2** | B1 versus C1 with a shared runtime and independently frozen scoring | Grounded Diagnostic Accuracy (GDA, primary); joint accuracy, coverage and selective risk; unsupported claim rate; tools, tokens and time |
-| **RQ3** | Agent-diagnosis-to-action and ground-truth-diagnosis-to-action trials; selected live execution | Remediation action validity; remediation target validity; policy violations; recovery success |
+| **RQ3** | Agent-diagnosis-to-recommendation and ground-truth-diagnosis-to-recommendation trials | Action, target and parameter validity, justification, policy outcome, and adequacy of the proposed recovery and verification procedure |
 
 GDA is the proportion of all eligible trials with correct root-cause entity and mechanism and independent support in exposed evidence for every material claim. Independent evaluation distinguishes correctness, grounding, local acceptance and abstention. Report coverage with selective risk and retain eligible failures in end-to-end results. Efficiency metrics, including tokens and time, are secondary and interpreted with accuracy and coverage. Architecture §13 supplies the denominators and missing-data rules.
+
+RQ3 measures recommendation quality and policy behaviour. Agent-applied recovery, execution safety, rollback reliability and production MTTR are outside the evaluation. The working title is retained. Explain the recommendation-only scope in the thesis and seek supervisor review if the formal title or questions require changes.
 
 Generalization is bounded by the validated mechanisms, local kind environment and frozen configurations. Flexible tool selection supports testing beyond scenario recipes. Broader generalization requires additional independent evidence. Freeze scoring, repetitions and the practical effect criterion before main trials.
 
@@ -185,7 +187,7 @@ Generalization is bounded by the validated mechanisms, local kind environment an
 - RQ2 compares B1 and C1 under equivalent shared constraints, with explicit controls added in C1.
 - Remediation uses a predefined action space and deterministic policy enforcement.
 - Evaluation is scenario-based, repeated, and grounded in known injected faults.
-- The local-first delivery plan covers diagnosis, a scoped remediation path, verification and experiment logging.
+- The local-first delivery plan covers read-only diagnosis, recommendations for human review, and experiment logging.
 
 ### Decisions Deferred Until Literature Review
 
@@ -196,7 +198,6 @@ Generalization is bounded by the validated mechanisms, local kind environment an
 ### Decisions Deferred Until Prototype Experimentation
 
 - Whether an additional independently validated mechanism is feasible beyond S01–S04.
-- G4 verification for the approved initial S01 scale action.
 - Calibration of shared runtime budgets and the G5 freeze of model, effort, protocol, rubric and trial procedure.
 - Whether evidence-coverage scoring is feasible with reliable annotations.
 - Whether optional features add enough research value to justify their cost.
@@ -210,11 +211,11 @@ Generalization is bounded by the validated mechanisms, local kind environment an
 
 ## 15. Immediate Next Stage
 
-The [roadmap](ROADMAP.md) schedules G0 closure and subsequent gates. Use the approved architecture for implementation acceptance and the frozen evaluation protocol for empirical claims. Continue literature verification and thesis writing alongside engineering.
+The [roadmap](ROADMAP.md) records G0 closure and schedules the three-day implementation path. Use the approved architecture for implementation acceptance and the frozen evaluation protocol for empirical claims. Continue literature verification and thesis writing alongside engineering.
 
 ## Document Status
 
-- **Status:** Canonical research framing, synchronized with the 3 December 2026 architecture
+- **Status:** Canonical research framing, synchronized with the 4 December 2026 architecture
 - **Source:** Project Framing & Thesis Plan discussion
 - **Purpose:** Canonical project framing source
 - Academic claims in this document still require support from verified literature.

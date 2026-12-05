@@ -75,11 +75,23 @@ jobs:
           for model in openai/gpt-oss-120b qwen/qwen3.8-27b; do
             for case in diagnosis abstain; do
               input=tests/fixtures/g1-replay/$case.json
+              dispatch_limit=3
               docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -i \
-                kube-incident-investigator-tests:t05-1 --provider-replay "$model" offline < "$input" |
+                kube-incident-investigator-tests:t05-1 --provider-replay "$model" offline 12000 "$dispatch_limit" < "$input" |
                 python3 tests/verify_g1_replay.py --model "$model" --mode offline --case "$case" \
-                  --input "$input" --reader-sha256 "$reader_hash"
+                  --input "$input" --reader-sha256 "$reader_hash" --dispatch-limit "$dispatch_limit"
             done
           done
+          for input_limit in 4500 12000; do
+            for dispatch_limit in 2 6; do
+              status=0
+              docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -i \
+                kube-incident-investigator-tests:t05-1 --provider-replay openai/gpt-oss-120b offline-exhaust \
+                "$input_limit" "$dispatch_limit" < tests/fixtures/g1-replay/diagnosis.json \
+                > "$RUNNER_TEMP/$input_limit-$dispatch_limit.json" || status=$?
+              test "$status" -eq 1
+            done
+          done
+          python3 tests/test_g1_acceptance.py --dispatch-fixtures "$RUNNER_TEMP" "$reader_hash"
           kubectl kustomize infra/investigator > "$RUNNER_TEMP/investigator.yaml"
           grep -Fq 'image: kube-incident-investigator:t05-1' "$RUNNER_TEMP/investigator.yaml"

@@ -12,8 +12,9 @@ try
 {
     if (args is ["--decision-probe", var arm, var cap, var probeMode])
         return await DecisionProbe.Run(arm, cap, probeMode);
-    if (args is ["--provider-replay", var model, var mode])
-        return await ProviderReplay.Run(temp.FullName, model, mode);
+    if (args.FirstOrDefault() == "--provider-replay")
+        return args is [_, var model, var mode, var inputLimit, var dispatchLimit]
+            ? await ProviderReplay.Run(temp.FullName, model, mode, inputLimit, dispatchLimit) : 2;
     if (args is ["--trace-fixture"])
     {
         await InvestigationContracts.TypedEvidenceRoundTrip(temp.FullName, export: true);

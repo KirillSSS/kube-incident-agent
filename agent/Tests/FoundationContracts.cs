@@ -54,13 +54,13 @@ internal static class FoundationContracts
             Respond = _ => mode switch
             {
                 "provider-failed" => new(System.Net.HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") },
-                "overrun" => Reply(model, new(1, "Abstain", [], null, ["Insufficient evidence"]), [], completion: 2001),
+                "overrun" => Reply(model, new(1, "Abstain", [], null, ["Insufficient evidence"]), [], completion: 3001),
                 "correction-limit" => Reply(model, new(1, "Abstain", [], null, ["Incomplete output"]), [], finish: "length"),
                 _ => throw new Exception("Cancelled session dispatched a provider request")
             }
         };
         using var http = new HttpClient(transport);
-        var result = await InvestigationCli.Investigate(model, session, http, InvestigationLimits.PaidInput, Incident,
+        var result = await InvestigationCli.Investigate(model, session, http, InvestigationLimits.PilotInput, Incident,
             new CancellationToken(mode == "cancelled"));
         var (outcome, reason, calls) = mode switch
         {
@@ -150,7 +150,7 @@ internal static class FoundationContracts
         };
         using var http = new HttpClient(transport);
         var provider = new Groq(http, model, protocol, podHandlePilot: true);
-        var result = await new Investigation(session, provider, InvestigationLimits.PaidInput).Run(Incident, default);
+        var result = await new Investigation(session, provider, InvestigationLimits.PilotInput).Run(Incident, default);
         bool pilot = protocol == DecisionProtocol.Foundation;
         Check(result is { Outcome: "Diagnosed", TraceComplete: true } && transport.Calls == (pilot ? 5 : 2) &&
             source.Reads.Count == (pilot ? 5 : 2), $"Pilot failed: {result.TerminationReason}");
@@ -246,7 +246,7 @@ internal static class FoundationContracts
                     JsonSerializer.SerializeToElement(2))]);
         };
         using var http = new HttpClient(transport);
-        var inputLimit = abstain ? InvestigationLimits.FreeInput : InvestigationLimits.PaidInput;
+        var inputLimit = abstain ? InvestigationLimits.ReducedInput : InvestigationLimits.PilotInput;
         var result = await InvestigationCli.Investigate(model, session, http, inputLimit, Incident, default);
         Check(result.TraceComplete && result.Outcome == (abstain ? "Inconclusive" : "Diagnosed") &&
             (NormalizedDiagnosis.FromCompletedResult(result) != null) == !abstain && transport.Calls == (abstain ? 1 : 6),

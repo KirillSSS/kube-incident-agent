@@ -1,5 +1,7 @@
 # T05.2 verification
 
+Current candidates use the [prospective Day 1.1 criteria](#prospective-day-11-acceptance--architecture-revision-4-december-2026). The earlier procedures and results are retained as historical records.
+
 ## G1 shared reliability foundation — 4 December 2026
 
 **Status.** The hardened offline candidate is ready for targeted independent review on `feature/agent-reliability-foundation`, based on accepted G0 checkpoint `e9006f8`. Decision Protocol v4 is selected. G1 acceptance and freezing the normalized diagnosis contract require independent review and real-provider evidence for the final candidate. [G0 verification](T05_1_VERIFICATION.md#g0-final-acceptance--4-december-2026)
@@ -309,3 +311,37 @@ Keep the additional progress intervention and sufficiency assessment in C1. B1 c
 After the feedback change, `docker build --target tests -f agent/Dockerfile -t g1-stabilization-feedback:v1 agent` produced `sha256:c88660587825974c58f29e86e5032d8d30f277336991338c54a42bf2d596fe11`, reader SHA-256 `86118fcea5b7c2447bf8e4fae0cb6579a37b28ce7e5dabfe848c96efc33730f6`. The read-only, network-disabled default .NET test entry point passed, including the new rejection regression. Its `--trace-fixture` output passed `python3 -B tests/verify_first_investigation.py --offline-fixture`. Its `--foundation-fixture` output passed `python3 -B tests/test_foundation_trace.py --writer-fixtures` with 14 accepted journals and 306 rejected resealed mutations. The recorded 96-test Python, workload, render and RBAC results were reused for unchanged inputs. Whitespace checks passed. Formal stage acceptance still requires the separate full gate.
 
 The private evidence directory is `~/.local/state/kube-incident-agent/g1-stabilization-replay-01/`. It contains the pre-dispatch record, image source for the probe, frozen plan and original/modified wire bodies, six reservations, receipts with provider IDs, stdout/exit accounting and cleanup confirmation. The `assessment/` directory contains the transition checker, machine grades and post-change offline logs. The archived independent verifier and the frozen suite remain available at the paths above. There was no Kubernetes access, fault injection, remediation or acceptance rerun.
+
+## Prospective Day 1.1 acceptance — Architecture revision 4 December 2026
+
+This section supersedes the earlier future acceptance procedure for new candidates. The original matrix remains failed at 4/4 integrity checks, 1/4 technical cases and 0/4 semantic passes. The credential-open failure and the six development transitions remain separate historical records.
+
+SD01 separates prospective G1 Engineering, actual Provider Capability, Normalized Contract Admission and empirical effectiveness. SD02 permits bounded G2 development on a preserved and reviewed candidate without a blocking contract or safety defect. SD03 specifies 12,000 estimated input and 3,000 completion per request at medium effort, unchanged aggregate limits and independently authorized dispatch caps. SD04 and SD05 cover the subsequent shared reserve and packing and C1-only controls. SD06 retains v4 and verified explicit resource bindings and limits further G1 work to demonstrated engineering defects. G4-R covers recommendations for operator review. Agent execution is deferred. [Approved architecture](ARCHITECTURE.md#17-synchronization-decision-register-and-scope-protection)
+
+### Day 1.1 candidate and independent pins
+
+The candidate is the working-tree change on `73169b23abb56c9dd0105c9777cd6cbff6d8e611`. The diff over `agent`, `tests` and `.github/workflows/ci.yml` has SHA-256 `c808b98f06b0fbab515e4b7e9cf8ed6897273ff7b7f8a54dfe88458242574150` using `git diff --binary HEAD -- agent tests .github/workflows/ci.yml | sha256sum`.
+
+| Pin | Value |
+| --- | --- |
+| Test image | `sha256:b468fe61950328f5b964ddb80617e07eab0f67884d5ae760007a1f866a3ad6b2` |
+| Release image | `sha256:b4905ce7746d7caadbe4d23af0cd2534de02d22318d5668d914375ff8d282fc2` |
+| Reader.dll SHA-256, both images | `90ecdd0a8fa36ddcf0deca4de1b12d24255cd8770455cff352f462729941dcf3` |
+| Writer journal | Protocol discriminator 1 (v4), prompt 10, grounding 1, evidence journal 2, budget version 2, explicit bindings |
+| Full provider request configuration SHA-256, GPT-OSS | `9e9afcb61831852face972c83d5f4d8545046867c05767934bc5de6e7968ce0d` |
+| Full provider request configuration SHA-256, Qwen | `bc2607909fea13fa9988063e7bf52b69f83b5cad5ea9d25ee3994c88ae4867a2` |
+
+The verifier checks each pinned request with an empty user-message content and separately reconstructs the original exposed context. The production CLI selects 12,000 estimated input and 3,000 completion for either model, including with previously accepted `GROQ_PROFILE` values. Historical request caps and hash pins still apply to their original versions. The existing tool-feedback correction from `19153f7` retained its mixed-batch test. Both undeclared field cases report the batch index and the schema's permitted fields while suppressing the private canary.
+
+Replay v2 requires independent positional limits after the mode in `--provider-replay MODEL MODE INPUT_LIMIT DISPATCH_LIMIT`. The prospective suite runner takes the input cap and completion pin from manifest v2 (`inputLimit: 12000` and `maxCompletion: 3000`) and takes per-case authorizations from `dispatchLimits`. The checker compares the receipt to the separately supplied limits. The 4,500 input cap is available for offline boundary tests. Frozen v1 receipts retain their original verification path and their original 5/3 dispatch caps. A new suite needs its own freeze and authorization.
+
+### Day 1.1 verification and acceptance status
+
+- **G1 Engineering.** Local acceptance checks passed on the versioned candidate. Both Docker builds succeeded and their readers matched. The read-only, network-disabled test image passed the default .NET entry point, including transport, reader and investigation contracts, and produced an accepted G0 writer trace. The G1 writer check accepted 14 journals and rejected 310 digest-resealed mutations. Python compilation, all 96 discovered Python tests, shell syntax, Git whitespace checks, kubectl v1.36.1 offline rendering and reader RBAC passed. The previous workload builds and 230 workload assertions were reused after verifying source ID `c22e6e9c6ca8f8c2bd2e1c0145f1008352c9795150c71d991387d87c4768d4f1` and both cached image identities. Targeted independent review of the working-tree candidate remains pending before formal engineering closure.
+- **Dispatch regression.** Twenty synthetic replay receipts passed independent verification across the two model configurations. At a physical cap of two, both input settings sent exactly two and recorded one denied transport attempt. With cap six, the 4,500 input setting stopped before dispatch when the next context exceeded its limit. At 12,000 the transport blocked the seventh attempt. A separate cap-one correction check blocked the correction before dispatch and before any tool admission on both profiles. HTTP 429 with unknown output retained 3,000 reserved output tokens. CI now runs the ordinary replay fixtures and the targeted input/dispatch axis check.
+- **Historical compatibility.** The current verifier rechecked the four archived provider-matrix receipts, the accepted G0 S01/controller artifact, 14 earlier writer journals and three held-out archive journals. Offline probe preparation reproduced all six archived request bodies byte for byte. Historical records and outcomes were preserved.
+- **Provider Capability.** The pilot candidate has offline wire-format and accounting evidence. Actual model access, admissible intents and usage under the new candidate still require authorized provider checks. The archived results document their original candidate only. No provider traffic or Kubernetes mutations occurred during Day 1.1.
+- **Normalized Contract Admission.** The version 1 handoff shape remains `diagnosis` (entity, category, mechanism), `sessionId`, `incidentId` and `traceSha256`. Independent verification admitted both supported profile fixtures through the full terminal and evidence check. The boundary rejected abstention and technical stops, handle and earlier journal variants, and malformed, incomplete or resealed inconsistent records. Real Path A freeze remains pending targeted review and verification of trusted custody and actual planner consumption. The digest establishes integrity of the supplied bytes. Authenticity depends on custody.
+- **Semantic effectiveness and next development.** The historical behavioral failure stands. Day 1.1 measured no new semantic accuracy or provider recovery from the revised feedback. The candidate is ready for targeted review before bounded shared reserve, reversible packing and C1 work.
+
+Local test receipts and summaries are in `/tmp/day11-g1.GdvOBsM3/`. The GitHub workflow was updated and checked locally. A hosted workflow run is pending.

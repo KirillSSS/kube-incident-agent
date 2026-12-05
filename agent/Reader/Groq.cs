@@ -3,13 +3,15 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace IncidentAgent;
 
 internal sealed record Usage(int? Input = null, int? Output = null, int? Total = null,
-    int? Cached = null, int? Reasoning = null)
+    int? Cached = null, int? Reasoning = null,
+    [property: JsonIgnore] int CompletionLimit = InvestigationLimits.HistoricalCompletion)
 {
-    public bool CompletionLimitExceeded => Output > InvestigationLimits.Completion;
+    public bool CompletionLimitExceeded => Output > CompletionLimit;
     public bool Inconsistent => CompletionLimitExceeded || Cached > Input || Reasoning > Output ||
         (Total.HasValue && Input.HasValue && Output.HasValue && Total != (long)Input + Output);
 }
@@ -31,6 +33,9 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
     internal bool Compact => protocol == DecisionProtocol.Compact;
     internal bool Foundation => protocol == DecisionProtocol.Foundation;
     internal bool Handles => Foundation && podHandlePilot;
+    internal bool PilotBudget => Foundation && !Handles;
+    internal int CompletionLimit => PilotBudget
+        ? InvestigationLimits.PilotCompletion : InvestigationLimits.HistoricalCompletion;
     internal Decision ParseDecision(string content) => ParseDecision(content, out _);
 
     internal Decision ParseDecision(string content, out EvidenceAssertion[] assertions)
@@ -94,7 +99,7 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
 
     private static readonly JsonSerializerOptions TransportJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    internal string Request(string context)
+    internal string Request(string context, int? completionLimit = null)
     {
         var strict = Model == Primary;
         var instructions = Decision.Instructions(Compact);
@@ -138,7 +143,7 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
                 "Use uid=\"\" with that handle when the tool has a uid field.";
         var body = new Dictionary<string, object>
         {
-            ["model"] = Model, ["reasoning_effort"] = "medium", ["max_completion_tokens"] = InvestigationLimits.Completion,
+            ["model"] = Model, ["reasoning_effort"] = "medium", ["max_completion_tokens"] = completionLimit ?? CompletionLimit,
             ["stream"] = false, ["messages"] = new[] { new { role = "system", content = instructions },
                 new { role = "user", content = context } },
             ["response_format"] = strict ? new { type = "json_schema", json_schema = new
@@ -276,12 +281,12 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
             ? "Provider rejected the pilot response schema." : null;
     }
 
-    private static Usage ReadUsage(JsonElement root)
+    private Usage ReadUsage(JsonElement root)
     {
         var usage = Field(root, "usage");
         return new(Number(usage,"prompt_tokens"), Number(usage,"completion_tokens"),
             Number(usage,"total_tokens"), Number(Field(usage,"prompt_tokens_details"),"cached_tokens"),
-            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"));
+            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"), CompletionLimit);
     }
 
     private static JsonElement Field(JsonElement parent, string name) => parent.ValueKind == JsonValueKind.Object &&

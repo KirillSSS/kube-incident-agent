@@ -2,7 +2,7 @@
 
 **Project:** Design and Evaluation of an Agentic AI System for Automated Incident Diagnosis and Safe Remediation  
 **Target repository path:** `docs/LLM_STRATEGY.md`  
-**Date:** 26 November 2026; synchronized with the 3 December 2026 architecture
+**Date:** 26 November 2026; synchronized with the 4 December 2026 architecture
 
 **Status:** Canonical model selection, economics and provider research strategy. Runtime decisions follow the approved architecture.
 
@@ -18,7 +18,7 @@ This document governs model selection, provider evidence, economics and model co
 | --- | --- | --- |
 | Initial primary model | GPT-OSS 120B / Groq (`openai/gpt-oss-120b`) | Approved initial choice; not a predetermined pilot winner. |
 | Genuine alternative | Qwen 3.8 27B / Groq (`qwen/qwen3.8-27b`) | Approved; must be practically selectable and usable for the same diagnostic tasks, not merely a nominal configuration option. |
-| Early evidence-only reference | GPT-6.2 Sol / OpenAI API (`gpt-6.2-sol`) | Approved bounded, nonblocking pilot. A full adapter and equivalent autonomous comparison are conditional. |
+| Early evidence-only reference | GPT-6.2 Sol / OpenAI API (`gpt-6.2-sol`) | Approved $5–10 evidence-only pilot, deferred from the three-day critical path. A full adapter is deferred. |
 | Smaller comparison | GPT-OSS 20B / Groq (`openai/gpt-oss-20b`) | Considered as a low-cost pilot comparator; optional, not part of the confirmed primary model set. |
 | Jev decision model | TypeSafe AI / hosted decision API | Excluded from the current scope by the owner; benefit is not established. |
 
@@ -50,7 +50,7 @@ Groq publishes Free Plan limits of 30 requests/minute, 1,000 requests/day, 8,000
 
 For an illustrative investigation consuming 20,000 input and 4,000 billable output tokens (including reasoning where applicable), 100 runs cost approximately $0.54 on paid GPT-OSS 120B, $3.20 on paid Qwen, or $8.00 on GPT-6.2 Sol at the listed standard rates, excluding cache discounts, taxes, extra requests and other charges. At 24,000 combined tokens per run, the 200K daily allowance permits at most eight such complete runs per model per day if all tokens count and no other usage occurs; the minute limit may dominate. Use measured usage for planning. The previously discussed $5–15 reserve is illustrative, not an approved ceiling or guaranteed total.
 
-**Integration:** use the verified Groq Chat Completions adapter with normalized provider semantics and a fixed model configuration per session. A full OpenAI adapter is conditional on the evidence-only pilot. Keep credentials outside Git, model inputs and experiment logs. Hosted inference requires outbound connectivity.
+**Integration:** use the verified Groq Chat Completions adapter with normalized provider semantics and a fixed model configuration per session. A full OpenAI adapter is deferred. Keep credentials outside Git, model inputs and experiment logs. Hosted inference requires outbound connectivity.
 
 ## 4. Model interaction and prompting strategy
 
@@ -66,11 +66,11 @@ Prompts should specify the investigation objective, available tools and scope, d
 
 T05.1 verified application JSON v4 over Groq Chat Completions with strict `json_schema` for GPT-OSS and `json_object` with hidden reasoning for Qwen, both at fixed `medium` effort. Both profiles passed synthetic checks for Investigate, Finalize and Abstain. Qwen strict support for the project schema requires all three intents to pass on the actual account before adoption. Native tools and strict output may have incompatible request parameters. [T05.1 verification](T05_1_VERIFICATION.md)
 
-G1 screens compact application JSON first against the frozen v4 reference on matched saved contexts, with up to 24 initial requests (six contexts × two protocols × two Groq profiles). Track corrections separately and compare admissibility, argument/reference correctness, correction recovery, grounded finalization, tokens and latency. Adopt compact only for a material reliability benefit with valid behavior preserved. Otherwise retain v4. A native-tool spike is conditional on persistent material failures after simpler changes. B1 and C1 share the selected protocol, capability and local validation. Reject invalid decisions as a whole before execution.
+G1 retains Decision Protocol v4 with grounding v1 and verified explicit Pod name, UID and container bindings. The matched compact and v4 screening admitted 3/6 per arm. The handle prototype remains historical. B1 and C1 share the provider format and local validation, including whole-decision rejection before tool execution. Native tool calling and production handle migration are deferred. [T05.2 verification](T05_2_VERIFICATION.md)
 
 ## 5. Evidence sufficiency and termination
 
-Model-reported confidence, evidence sufficiency, independent correctness and remediation authorization are distinct. Confidence is uncalibrated for this task [R4], and same-model self-criticism without new feedback has correlated-error risks [R5].
+Model-reported confidence, evidence sufficiency, independent correctness and recommendation policy outcomes are distinct. Confidence is uncalibrated for this task [R4], and same-model self-criticism without new feedback has correlated-error risks [R5].
 
 The approved design is gates-first. Both treatments validate structure, references and typed factual assertions locally. C1 adds explicit evidence assessment and sufficiency, contradiction and progress controls. Continue while material uncertainty is actionable within budget. A final candidate must meet the applicable gates and use supported claims. When investigation cannot progress, preserve the explicit abstention, resource, policy or technical termination reason under Architecture §8. Independent scoring assesses support and correctness. Deterministic validation has limited coverage of semantic and causal claims.
 
@@ -80,19 +80,19 @@ Weighted Evidence Sufficiency Score (ESS), numerical thresholds (including the h
 
 The shared T05.2 foundation uses immutable observations and views, progressive retrieval and reversible deterministic packing (Architecture §§5–6). Preserve permitted primary evidence and provenance, protect contradictions, and retain access to omitted detail through explicit historical retrieval. Live reads are fresh. Missing, partial, forbidden and truncated observations retain their limitations. Use stable cache-friendly prefixes and normalized usage telemetry. Advanced caching, a summarizer service and exact tokenization are outside the mandatory design.
 
-C1 maintains revisable hypotheses, supporting and contradicting references, and discriminating questions. It detects unchanged observations and intervenes on stalled progress while allowing justified rechecks after state changes or for freshness. Both treatments share packing and retrieval capability. G1 must validate precise typed assertions and prototype narrow handles, with adoption conditional on reference integrity and measurable benefit.
+C1 maintains revisable hypotheses, supporting and contradicting references, and discriminating questions. It detects unchanged observations and intervenes on stalled progress while allowing justified rechecks after state changes or for freshness. Both treatments share packing and retrieval capability. The shared G1 contract validates precise typed assertions against exposed values and subjects.
 
 The validated S01–S04 scenarios have overlapping observable symptoms [internal T03 verification]: API lookup HTTP 502 may arise from scale-to-zero, readiness failure, selector mismatch or wrong upstream hostname. In S03, Ready Pods alone do not establish service routing health. Current Service selector, Pod labels and EndpointSlice observations may discriminate a routing mismatch. This example motivates hypothesis-guided evidence acquisition; it must not become a scenario-specific runtime recipe or an agent-visible answer key.
 
 ## 7. Reasoning effort, budgets and reliability
 
-Start with the verified fixed `medium` on both Groq profiles and the 2,000-token completion cap. Effort labels do not imply equal compute across models. Calibrate changes jointly for both treatments before G5. Adaptive effort is deferred and automatic model switching is outside the current scope.
+The prospective common pilot uses fixed `medium` effort, 12,000 estimated input tokens and 3,000 requested completion tokens per request on both models and treatments. Aggregate limits remain 60,000 input and 16,000 output, with 12 logical iterations, 16 physical runtime attempts, 20 tool requests, 60 operations and 180/45 second session and request limits. Keep one correction per invalid decision, two per session, and at most two transient retries under the shared admission and deadline rules. Preserve verified T04 tool timeouts. Reasoning tokens count within completion and cached tokens within input when reported.
 
-T05.1 used 4,500 estimated input tokens per request on Free and 12,000 on paid, with aggregate input/output limits of 60,000/16,000. One of 40 exploratory calls hit the 2,000 completion cap. Reasoning tokens count within completion where reported, and cached tokens within input. Preserve the verified T04 eight-second collection deadline, tighter operation/probe limits and reader bounds in Architecture §5.3. Section 7.2 governs the full initial limits, quota admission and pre-freeze calibration. Reversible packing, a finalization reserve within existing limits and bounded retry scheduling are T05.2 requirements.
+Freeze the experimental physical dispatch allowance independently from the input limit and from the runtime attempt ceiling. Matched comparisons use equal allowances. Record actual sends, pre-dispatch denials, correction attempts and missing usage separately. The historical 12,000/4,500 input and 2,000 completion results retain their original settings. The approved pilot settings do not establish provider quota or capability.
 
-Use model-aware input estimates including schemas and framing, reconcile reported usage and preserve missing usage as unknown. Record physical retries and corrections. Apply the failure semantics in Architecture §7.3. Unknown HTTP 400 is terminal by default. The owner advanced validation and handling of recognized generation rejections to G0 on 4 December 2026. This allows one budgeted correction per decision within existing allowances. Quota waiting and transient retries must fit the remaining limits.
+The shared reversible packing and single feasible final request are G2 work. Reserve access depends on remaining time, attempts, context, quotas and aggregate tokens. A correction can use only remaining ordinary allowance. Preserve the actual termination reason when finalization cannot proceed. Architecture §7 governs admission and conservative accounting when usage is unavailable.
 
-Existing project safety boundaries remain binding: read-only diagnosis, least-privilege Kubernetes access, no arbitrary shell or unrestricted writes, no secrets or private Experiment Controller data in model context, separate predefined remediation action space and deterministic enforcement. An ESS, an LLM validation result or agreement between models is not authorization to mutate infrastructure. Remediation policy and independent recovery verification remain separate from diagnosis [internal framing and controller contracts].
+Read-only diagnosis and recommendation use least-privilege Kubernetes access with a deterministic recommendation policy. Credentials, private controller evidence and expected answers stay outside model context. Human operators review recommendations and their proposed recovery and verification steps.
 
 ## 8. Research and experimental implications
 
@@ -100,9 +100,11 @@ RQ1 evaluates diagnostic effectiveness; RQ2 compares explicit investigation cont
 
 **Approved evaluation sequence (Architecture §§7 and 13):**
 
-1. Run the nonblocking evidence-only reference pilot with 12 sanitized cases (four decisive, four partial and four contradictory) and equivalent answer contracts for both Groq profiles and Sol. The initial 36 requests may be followed by a predeclared balanced repeat up to 72 total or a predeclared subset. The approved pilot envelope is USD 5–10, with USD 10 the hard ceiling and USD 5 the target where feasible. Verify access, supported parameters, pricing and data handling. Evidence-only results may justify a full Sol adapter and equivalent autonomous testing. Primary selection requires full-loop evidence.
-2. Screen both Groq models on S01–S04 in B1 and C1 (16 live investigations planned). Select the primary configuration by GDA, joint accuracy, technical completion/protocol reliability, resource consumption/latency, cost and maturity, in that order. Keep GPT-OSS if screening provides insufficient reason to switch. Historical B0 is exploratory only. It included one grounded GPT-OSS S01, with fully grounded correct diagnoses 1/5 per profile. Later saved-transition improvements and incomplete S04 snapshot trajectories do not establish candidate accuracy. [T05.1 verification](T05_1_VERIFICATION.md)
-3. Freeze comparable settings, eligibility, independent rubric, ordering, repetitions and practical effect criterion at G5. B1 chooses tools and stops freely within shared hard limits. C1 adds explicit hypothesis revision, discriminating questions, sufficiency gates and progress intervention. Compare the treatment bundle on live kind, preserve eligible failures, and use the counts and dependencies in Architecture §§13 and 16.
+1. Check actual provider access, response modes, admissible intents and usage on the authorized candidate. Engineering acceptance and normalized admission have separate checks. Independent scoring measures semantic effectiveness.
+2. Screen both Groq models on S01–S04 in B1 and C1 (16 live investigations planned). Select the primary configuration by GDA, joint accuracy, technical completion/protocol reliability, resource consumption/latency, cost and maturity, in that order. Keep GPT-OSS if screening provides insufficient reason to switch. Historical B0 is exploratory. It included one grounded GPT-OSS S01, with fully grounded correct diagnoses 1/5 per profile. [T05.1 verification](T05_1_VERIFICATION.md)
+3. Freeze comparable settings, eligibility, independent rubric, ordering, repetitions and practical effect criterion at G5. B1 chooses tools and stops freely within shared hard limits. C1 adds explicit hypothesis revision, discriminating questions, sufficiency gates and progress intervention. Compare the treatment bundle on live kind and preserve eligible failures under Architecture §§13 and 16.
+
+The deferred Sol reference design uses 12 sanitized cases (four decisive, four partial and four contradictory) and equivalent answer contracts for both Groq models and Sol. It permits 36 initial requests and a predeclared balanced repeat up to 72 total or a predeclared subset, with a USD 10 ceiling.
 
 Record effective model ID/version or available snapshot, provider, prompt/schema and tool versions, reasoning setting, budgets, configuration, workload/scenario revision, request and token usage, durations, retries, errors, evidence and trajectory, termination reasons, and final structured outputs. Freeze comparable settings and repeat runs; provider updates and stochastic outputs limit exact reproducibility. Use the existing Experiment Controller for independent fault validation, private ground truth and reset; its scenario oracle and expected evidence are never runtime inputs. Follow its single-active-run and comparability contracts. RQ3 retains the separate agent-diagnosis and ground-truth-diagnosis paths.
 
@@ -114,7 +116,7 @@ Record effective model ID/version or available snapshot, provider, prompt/schema
 | Factual reliability | Unsupported claim rate; independently assess claims, not just model-generated citations. |
 | Termination reliability | Premature finalization attempts, accepted incorrect diagnoses, rejected correct and sufficiently supported candidates, inconclusive outcomes; distinguish attempts from final run outcomes. |
 | Efficiency | Tool calls (including repeats/invalid calls), analytical iterations, input/output/reasoning usage, elapsed time, cost, tokens per correct diagnosis. |
-| End-to-end and safety | Completion/failure outcomes, action/target validity, policy violations, recovery and no-regression outcomes as defined by existing research framing. |
+| End-to-end and safety | Completion/failure outcomes, action, target and parameter validity, justification, policy outcome, and adequacy of the proposed recovery and verification steps. |
 
 For selective diagnosis, report coverage (accepted diagnoses / all eligible runs) and selective risk (incorrect accepted diagnoses / accepted diagnoses) together; define zero-denominator handling and report infrastructure failures separately. A high accepted-only accuracy achieved by excessive abstention is not sufficient evidence of improvement. False rejection and premature finalization require an independent operational definition of sufficient support. Self-reported confidence and ESS should not serve as ground truth or primary success measures. Use the denominators and missing-usage rules in Architecture §13. Final annotation details and repetitions are frozen at G5.
 
@@ -128,7 +130,7 @@ For selective diagnosis, report coverage (accepted diagnoses / all eligible runs
 | Formal Bayesian information gain / calibrated probabilistic causal model | Deferred: reliable priors, likelihoods and calibration data are unavailable. Use targeted uncertainty-reducing diagnostic questions as a heuristic. |
 | Automatic model routing, fallback or adaptive reasoning | Deferred for the primary fixed-model experiment; only revisit as a distinct, measured optimization. |
 | RAG/vector database, dedicated summarization pipeline, self-hosting, training/fine-tuning | Not required for the initial strategy; additional scope without demonstrated necessity. Fine-tuning is already out of scope in the framing. |
-| Larger paid models, additional vendors and GPT-OSS 20B | Optional comparisons only; prioritize the two approved Groq models and the bounded Sol reference pilot. |
+| Larger paid models, additional vendors and GPT-OSS 20B | Optional comparisons only; prioritize the two approved Groq models during delivery. |
 
 ## 10. Unresolved objections and validation register
 
@@ -140,7 +142,7 @@ The following concerns are retained from the accessible discussion and project l
 | ESS may create false precision; weights and cutoff arbitrary; correlated semantic errors persist. | Validate gates-first false acceptance/rejection, coverage and cost. Weighted ESS and its ablation are deferred. |
 | A hard gate may reject valid diagnoses, especially when telemetry is inaccessible or criteria are inapplicable. | Define material evidence/alternatives and abstention, validate on diverse incidents and incomplete/contradictory inputs; avoid compulsory irrelevant checks. |
 | Over-structured workflows may skip decisive evidence or consume budget. | Preserve flexible tool selection and a fair free-form baseline; measure reliability and efficiency in both directions. |
-| JSON protocol may underperform native tool calling or fail differently across models. | Screen compact JSON against v4 at G1. Native-tool exploration is conditional. |
+| JSON protocol may underperform native tool calling or fail differently across models. | Retain v4 after the matched 3/6-per-arm screening. Defer native-tool migration. |
 | Compact context may omit evidence; observations may be stale or truncated. | Validate relevance, recoverability of primary records, freshness rules, repeated reads and cross-resource consistency. |
 | Additional self-review or higher reasoning may repeat errors without gaining information. | Evaluate separately against new evidence and measured token/time cost; no mandatory repeated critic. |
 | Rate limits, preview model availability, API errors and cost may bias outcomes. | Check account quotas, effective prices and model availability; exercise error paths; record run-level usage and provider failures. |

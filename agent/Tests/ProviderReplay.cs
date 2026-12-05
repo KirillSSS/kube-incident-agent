@@ -5,13 +5,21 @@ using IncidentAgent;
 // Acceptance driver. The production loop owns all decisions and runtime limits.
 internal static class ProviderReplay
 {
-    private sealed record ReplayInput(Incident Incident, string Profile, ReplayRead[] Reads);
+    // Older snapshot inputs carry a profile label. Runtime and transport limits come from separate arguments.
+    private sealed record ReplayInput(Incident Incident, ReplayRead[] Reads, string? Profile = null);
     private sealed record ReplayRead(Tool Tool, JsonElement[] Rows, string? ResourceVersion);
 
-    internal static async Task<int> Run(string directory, string model, string mode)
+    internal static async Task<int> Run(string directory, string model, string mode,
+        string inputLimit, string dispatchLimit)
     {
         if (model is not (Groq.Primary or Groq.Alternative) ||
             mode is not ("offline" or "offline-corrections" or "offline-exhaust" or "offline-http-failure" or "authorized-provider"))
+            return 2;
+
+        bool live = mode == "authorized-provider";
+        if (!int.TryParse(inputLimit, out int limit) ||
+            !(limit == InvestigationLimits.PilotInput || !live && limit == InvestigationLimits.ReducedInput) ||
+            !int.TryParse(dispatchLimit, out int allowance) || allowance is < 1 or > InvestigationLimits.Attempts)
             return 2;
 
         using var input = Console.OpenStandardInput();
@@ -20,19 +28,17 @@ internal static class ProviderReplay
         if (length == bytes.Length) throw new InvalidDataException("Replay exceeds the input limit.");
         var specification = JsonSerializer.Deserialize<ReplayInput>(bytes.AsSpan(0, length), Decision.Wire)
             ?? throw new InvalidDataException("Replay input is missing.");
-        var limit = InvestigationLimits.InputForProfile(specification.Profile);
-        if (specification.Profile is not ("free" or "paid") || specification.Reads.Length > 20 ||
+        if (specification.Reads.Length > 20 ||
             specification.Reads.Any(read => read == null || !Catalogue.Valid(read.Tool) ||
                 read.Tool is not (Workloads { Cursor: null } or Deployment or Service or Config or Endpoints { Cursor: null }) ||
                 read.Rows.Length is < 1 or > 50 || read.Rows.Any(row => row.ValueKind != JsonValueKind.Object)) ||
             specification.Reads.Select(read => read.Tool).Distinct().Count() != specification.Reads.Length)
             throw new InvalidDataException("Replay requires distinct scoped snapshot reads.");
 
-        bool live = mode == "authorized-provider";
         string? key = live ? File.ReadAllText("/run/groq/key").Trim() : null;
         if (key != null && (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)))
             throw new InvalidDataException("Invalid credential file.");
-        var transport = new ReplayTransport(specification.Profile == "paid" ? 5 : 3,
+        var transport = new ReplayTransport(allowance,
             live ? new ReplayTransport.SingleRequest() : FixtureProvider(model, specification, mode));
         using var http = ReplayTransport.Client(transport, key);
         using var stop = new CancellationTokenSource();
@@ -45,7 +51,7 @@ internal static class ProviderReplay
             var path = Path.Combine(directory, session.Id + ".jsonl");
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                mode, model, inputSha256 = Digest(bytes.AsSpan(0, length)),
+                replayVersion = 2, mode, model, inputSha256 = Digest(bytes.AsSpan(0, length)),
                 readerSha256 = Digest(File.ReadAllBytes(typeof(EvidenceSession).Assembly.Location)),
                 incident = specification.Incident, result, dispatch = transport.Accounting,
                 journal = File.Exists(path) ? Convert.ToBase64String(File.ReadAllBytes(path)) : null

@@ -156,7 +156,11 @@ REQUEST_CONTRACTS = {
     (9, PRIMARY, True): '7206d51792f05d245478a30a62561a7069836337b101f813acf1e23c25156c47',
     (9, ALTERNATIVE, True): 'a26b009f0cc05f28cbfbbb4732d0a6d7520af8bb1213e143d0c72c507f2cc769',
 }
-LIMITS = dict(maxCompletion=2000, maxInput=60000, maxOutput=16000, maxIterations=12,
+PILOT_REQUEST_CONTRACTS = {
+    PRIMARY: '9e9afcb61831852face972c83d5f4d8545046867c05767934bc5de6e7968ce0d',
+    ALTERNATIVE: 'bc2607909fea13fa9988063e7bf52b69f83b5cad5ea9d25ee3994c88ae4867a2',
+}
+LIMITS = dict(maxInput=60000, maxOutput=16000, maxIterations=12,
               maxAttempts=16, maxTools=20, maxOperations=60, wallSeconds=180, attemptSeconds=45)
 STATUSES = {'Success', 'Partial', 'NotFound', 'Forbidden', 'InvalidArguments', 'Timeout', 'Unavailable', 'Cancelled'}
 CONTROLLER_REQUESTS = {'Pod.ownerReferences': 0, 'ReplicaSet': 1, 'Deployment': 2, 'Pod.metadata': 2}
@@ -179,6 +183,12 @@ def profile(start, incident, result):
     legacy = integer(start.get('protocolVersion'), 3, 3) and integer(start.get('promptVersion'), 9, 9)
     current = (integer(start.get('protocolVersion'), 1, 1) and integer(start.get('foundationVersion'), 1, 1)
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
+    pilot_budget = 'budgetVersion' in start
+    require(not pilot_budget or (integer(start['budgetVersion'], 2, 2) and current
+            and start['podHandlePilot'] is False and current_evidence_journal(start)),
+            'unsupported investigation budget version')
+    require(integer(start['maxCompletion'], 3000, 3000) if pilot_budget else
+            integer(start['maxCompletion'], 2000, 2000), 'unexpected Foundation completion limit')
     require((legacy and 'foundationVersion' not in start and 'podHandlePilot' not in start or current)
             and start['model'] in (PRIMARY, ALTERNATIVE) and start['modelEffort'] == 'medium'
             and integer(start['inputLimit']) and start['inputLimit'] in (4500, 12000)
@@ -197,7 +207,9 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
     require([m['role'] for m in body['messages']] == ['system', 'user'], 'invalid message roles')
     configuration = dict(body, messages=[body['messages'][0], dict(body['messages'][1], content='')])
     identity = start['promptVersion'], start['model'], handle_pilot
-    require(hashlib.sha256(canonical(configuration).encode()).hexdigest() == REQUEST_CONTRACTS.get(identity),
+    pinned_hash = (PILOT_REQUEST_CONTRACTS.get(start['model']) if 'budgetVersion' in start
+                   else REQUEST_CONTRACTS.get(identity))
+    require(hashlib.sha256(canonical(configuration).encode()).hexdigest() == pinned_hash,
             'unexpected Foundation request configuration')
     require(set(ctx) == {'incident', 'views', 'feedback', 'iteration', 'remainingToolRequests', 'remainingOperations'}
             | ({'podHandles'} if handle_pilot else set())
@@ -569,20 +581,20 @@ def event_registrations(event, tool, registered, hardened, *, bound_pod=None, op
     registered.update(added)
 
 
-def account_usage(event, estimate, spent_input, spent_output):
+def account_usage(event, estimate, spent_input, spent_output, completion_limit):
     usage = event['usage']
     inp, output, total, cached, reasoning = (usage[k] for k in ('input', 'output', 'total', 'cached', 'reasoning'))
     require(all(n is None or integer(n) for n in (inp, output, total, cached, reasoning)), 'invalid provider usage')
-    overrun = output is not None and output > 2000
+    overrun = output is not None and output > completion_limit
     inconsistent = (overrun or cached is not None and inp is not None and cached > inp
                     or reasoning is not None and output is not None and reasoning > output
                     or total is not None and inp is not None and output is not None and total != inp + output)
     require(usage['inconsistent'] is inconsistent and usage['completionLimitExceeded'] is overrun,
             'provider usage consistency mismatch')
     billed_input = estimate if inp is None else inp
-    billed_output = 2000 if output is None else output
+    billed_output = completion_limit if output is None else output
     spent_input += max(estimate, billed_input) if inconsistent else billed_input
-    spent_output += max(2000, billed_output) if inconsistent else billed_output
+    spent_output += max(completion_limit, billed_output) if inconsistent else billed_output
     require(integer(event['accountedInput'], spent_input, spent_input)
             and integer(event['accountedOutput'], spent_output, spent_output), 'usage accounting mismatch')
     return spent_input, spent_output, overrun
@@ -652,7 +664,7 @@ def technical_terminal(result, incident, phase, termination, corrected, iteratio
 
 
 def verified_normalized_diagnosis(raw, incident, result):
-    """Produce planner input from an independently checked supported-run artifact."""
+    """Verify a supported run and project planner input from artifacts under trusted custody."""
     from verify_first_investigation import parse_json, trace
     start = parse_json(raw.split(b'\n', 1)[0])
     require(current_evidence_journal(start), 'normalization requires evidence journal version 2')

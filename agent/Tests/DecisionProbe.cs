@@ -28,14 +28,13 @@ internal static class DecisionProbe
             throw new InvalidDataException("Invalid credential file.");
         using var http = ReplayTransport.Client(transport, key);
         var provider = new Groq(http, model, DecisionProtocol.Foundation);
-        if (provider.Request(context) != archived) throw new InvalidDataException("Archived request differs from prompt 10.");
+        if (provider.Request(context, InvestigationLimits.HistoricalCompletion) != archived) throw new InvalidDataException("Archived request differs from prompt 10.");
 
         string Request(string user)
         {
-            var body = JsonNode.Parse(provider.Request(user))!;
+            var body = JsonNode.Parse(provider.Request(user, int.Parse(cap)))!;
             var system = body["messages"]![0]!;
             if (arm == "candidate") system["content"] = system["content"]!.GetValue<string>() + "\n" + Guidance;
-            body["max_completion_tokens"] = int.Parse(cap);
             return body.ToJsonString(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         }
         var request = Request(context);
@@ -51,7 +50,7 @@ internal static class DecisionProbe
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(InvestigationLimits.AttemptSeconds));
         var timer = System.Diagnostics.Stopwatch.StartNew();
         var reply = await provider.Send(request, timeout.Token);
-        // The production Usage convenience flags are calibrated for 2000. Export the reported counts directly.
+        // Export raw usage because the probe can use a different cap from production.
         var usage = new { reply.Usage.Input, reply.Usage.Output, reply.Usage.Total, reply.Usage.Reasoning, reply.Usage.Cached };
         Console.WriteLine(JsonSerializer.Serialize(new { requestSha256, estimate, dispatch = transport.Accounting,
             durationMs = timer.Elapsed.TotalMilliseconds, reply.Status, reply.Finish, reply.Rejection, reply.Content,

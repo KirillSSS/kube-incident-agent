@@ -1,4 +1,4 @@
-"""Run the frozen G1 matrix once live, or rehearse it with no network."""
+"""Run a versioned frozen replay suite once live, or rehearse it with no network."""
 import argparse
 import hashlib
 import json
@@ -8,9 +8,9 @@ import re
 import subprocess
 import tempfile
 
-from foundation_trace import ALTERNATIVE, PRIMARY
+from foundation_trace import ALTERNATIVE, PRIMARY, integer
 from verify_first_investigation import parse_json, require
-from verify_g1_replay import LIMITS, MODE_OFFLINE, verify
+from verify_g1_replay import CASES, MODE_OFFLINE, PILOT_INPUT, verify
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,14 +40,20 @@ def run(suite, manifest_sha256, mode):
     raw_manifest = private(suite / 'suite.json').read_bytes()
     require(digest(raw_manifest) == manifest_sha256, 'frozen suite manifest digest mismatch')
     manifest = parse_json(raw_manifest)
-    require(manifest['version'] == 1 and manifest['limits'] == LIMITS, 'unknown acceptance suite contract')
+    require(integer(manifest.get('version'), 2, 2), 'unknown acceptance suite contract')
+    limits = manifest['dispatchLimits']
+    input_limit = manifest['inputLimit']
+    require(isinstance(limits, dict) and set(limits) == set(CASES)
+            and all(integer(limit, 1, 16) for limit in limits.values())
+            and integer(input_limit, PILOT_INPUT, PILOT_INPUT)
+            and integer(manifest.get('maxCompletion'), 3000, 3000), 'invalid frozen request or dispatch limits')
     live = mode == 'authorized-provider'
     if live:
         canonical_suite = (Path.home() / '.local/state/kube-incident-agent' /
                            f'g1-frozen-{manifest["candidateRevision"][:7]}-v{manifest["version"]}')
         require(suite == canonical_suite, 'live dispatch requires the canonical frozen suite directory')
     case_bytes = {}
-    for case in LIMITS:
+    for case in CASES:
         raw = private(suite / f'{case}.json').read_bytes()
         require(digest(raw) == manifest['inputs'][case], f'frozen {case} input digest mismatch')
         case_bytes[case] = raw
@@ -89,7 +95,8 @@ def run(suite, manifest_sha256, mode):
 
     passed = True
     for model in (PRIMARY, ALTERNATIVE):
-        for case, limit in LIMITS.items():
+        for case in CASES:
+            limit = limits[case]
             trial = receipts / f'{model.split("/")[-1]}-{case}'
             # The full case allowance belongs to this slot even if the driver
             # crashes before it can return a receipt.
@@ -97,11 +104,12 @@ def run(suite, manifest_sha256, mode):
             (trial / 'slot.json').write_text(json.dumps({'model': model, 'case': case, 'limit': limit}) + '\n')
             with (trial / 'receipt.json').open('wb') as stdout, (trial / 'stderr.log').open('wb') as stderr:
                 status = subprocess.run([*DOCKER, *options, '--tmpfs', '/tmp:rw,noexec,nosuid,size=16m',
-                                         '-i', test_image, '--provider-replay', model, mode],
+                                         '-i', test_image, '--provider-replay', model, mode, str(input_limit), str(limit)],
                                         input=case_bytes[case], stdout=stdout, stderr=stderr, cwd=ROOT).returncode
             (trial / 'exit.txt').write_text(f'{status}\n')
             receipt = parse_json((trial / 'receipt.json').read_bytes())
-            summary = verify(receipt, case_bytes[case], model, mode, case, manifest['readerSha256'])
+            summary = verify(receipt, case_bytes[case], model, mode, case, manifest['readerSha256'],
+                             dispatch_limit=limit, input_limit=input_limit)
             (trial / 'verification.json').write_text(json.dumps(summary, indent=2) + '\n')
             print(trial.name, summary, flush=True)
             require(status == (0 if summary['outcome'] in ('Diagnosed', 'Inconclusive') else 1),

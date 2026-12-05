@@ -610,7 +610,7 @@ internal static class InvestigationContracts
                 using var http = new HttpClient(transport);
                 var source = new FakeSource();
                 var session = new EvidenceSession(directory, source);
-                var result = await new Investigation(session, new Groq(http, model), InvestigationLimits.PaidInput).Run(Input, token);
+                var result = await new Investigation(session, new Groq(http, model), InvestigationLimits.PilotInput).Run(Input, token);
                 Check(result.Outcome == outcome && result.TerminationReason == reason && result.TraceComplete &&
                     transport.Calls == calls && source.Calls == reads && result.AdmittedTools == reads &&
                     result.StartedTools == reads && result.RecordedTools == reads,
@@ -761,7 +761,7 @@ internal static class InvestigationContracts
             }, model, 200);
             using var client = new HttpClient(transport);
             var session = new EvidenceSession(directory, new PodDiscoveryFixture(condition));
-            var result = await new Investigation(session, new Groq(client, model), InvestigationLimits.PaidInput).Run(Input, default);
+            var result = await new Investigation(session, new Groq(client, model), InvestigationLimits.PilotInput).Run(Input, default);
             int reads = condition is "observed" or "ambiguous" ? 3 : 2;
             Check(result.Outcome == (condition == "observed" ? "Diagnosed" : "Inconclusive") && result.RecordedTools == reads
                 && result.AdmittedTools == reads && result.StartedTools == reads && result.TraceComplete &&
@@ -781,9 +781,10 @@ internal static class InvestigationContracts
 
     private static async Task PaidContextLimit(string directory)
     {
-        var free = InvestigationLimits.InputForProfile("free");
+        var free = InvestigationLimits.ReducedInput;
         var paid = InvestigationLimits.InputForProfile("paid");
-        Check(free == 4500 && InvestigationLimits.InputForProfile(null) == free && paid == 12000,
+        Check(free == 4500 && paid == 12000 && InvestigationLimits.InputForProfile("free") == paid &&
+            InvestigationLimits.InputForProfile(null) == paid,
             "Unexpected configured profile limits");
         try
         {
@@ -1033,9 +1034,9 @@ internal static class InvestigationContracts
                 !receipt.GetRawText().Contains("private-canary"), "Unsafe or imprecise generation diagnostic");
         }
 
-        foreach (var tokens in new[] { 2000, 2001 })
+        foreach (var tokens in new[] { 3000, 3001 })
         {
-            var valid = tokens == 2000;
+            var valid = tokens == 3000;
             var body = Json(new { model = Groq.Primary,
                 choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content = Wrap(g1Abstain.ToJsonString()) } } },
                 usage = new { prompt_tokens = 20, completion_tokens = tokens, total_tokens = 20 + tokens } });

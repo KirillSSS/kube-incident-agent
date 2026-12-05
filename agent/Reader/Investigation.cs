@@ -26,7 +26,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
     internal async Task<Result> Run(Incident incident, CancellationToken cancellation)
     {
         if (incident.SchemaVersion != 1 || incident.IncidentId == Guid.Empty || incident.Namespace != "incident-lab" ||
-            !Decision.Text(incident.Symptom, 256) || inputLimit is not (FreeInput or PaidInput)) throw new InvalidDataException();
+            !Decision.Text(incident.Symptom, 256) || inputLimit is not (ReducedInput or PilotInput)) throw new InvalidDataException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(WallSeconds));
         var token = deadline.Token;
@@ -34,6 +34,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         var views = new List<EvidenceView>();
         int attempts = 0, corrections = 0;
         long input = 0, output = 0;
+        int completionLimit = provider.CompletionLimit;
         var operations = new OperationBudget();
         OperationBudget.Current.Value = operations;
 
@@ -51,7 +52,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         {
             var start = JsonSerializer.SerializeToNode(new { type = "start", incident, sessionId = evidence.Id, model = provider.Model,
                 protocolVersion = provider.Compact ? 2 : 1, promptVersion = provider.PromptVersion, modelEffort = "medium", inputLimit,
-                maxCompletion = Completion, maxInput = Input, maxOutput = Output, maxIterations = Iterations, maxAttempts = Attempts,
+                maxCompletion = completionLimit, maxInput = Input, maxOutput = Output, maxIterations = Iterations, maxAttempts = Attempts,
                 maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds,
                 started = DateTimeOffset.UtcNow }, Catalogue.Json)!.AsObject();
             if (provider.Foundation)
@@ -59,6 +60,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 start["foundationVersion"] = 1;
                 start["podHandlePilot"] = provider.Handles;
                 start["evidenceJournalVersion"] = 2;
+                if (provider.PilotBudget) start["budgetVersion"] = PilotBudgetVersion;
             }
             evidence.Append(start);
             for (int iteration = 1; iteration <= Iterations; iteration++)
@@ -92,13 +94,13 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                         if (estimate <= inputLimit && input + estimate <= Input) break;
                     }
                     if (estimate > inputLimit) throw new InvestigationLimit("ContextBudgetExceeded");
-                    if (input + estimate > Input || output + Completion > Output) throw new InvestigationLimit("TokenBudgetExhausted");
+                    if (input + estimate > Input || output + completionLimit > Output) throw new InvestigationLimit("TokenBudgetExhausted");
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
                     token.ThrowIfCancellationRequested();
                     attempts++;
                     evidence.Append(new { type = "request", iteration, attempt = attempts, estimate, body }, timestamp: provider.Foundation);
                     input += estimate;
-                    output += Completion;
+                    output += completionLimit;
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                     timeout.CancelAfter(TimeSpan.FromSeconds(AttemptSeconds));
                     Reply reply;
@@ -107,15 +109,15 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
                     {
                         evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts,
-                            durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = Completion },
+                            durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = completionLimit },
                             timestamp: provider.Foundation);
                         token.ThrowIfCancellationRequested();
                         return End("ProviderFailed", ex is OperationCanceledException ? "ProviderTimeout" : "ProviderTransportOrEnvelope");
                     }
                     var billedInput = reply.Usage.Input ?? estimate;
-                    var billedOutput = reply.Usage.Output ?? Completion;
+                    var billedOutput = reply.Usage.Output ?? completionLimit;
                     input += (reply.Usage.Inconsistent ? Math.Max(estimate, billedInput) : billedInput) - (long)estimate;
-                    output += (reply.Usage.Inconsistent ? Math.Max(Completion, billedOutput) : billedOutput) - (long)Completion;
+                    output += (reply.Usage.Inconsistent ? Math.Max(completionLimit, billedOutput) : billedOutput) - (long)completionLimit;
                     evidence.Append(new { type = "response", iteration, attempt = attempts, reply.Status, reply.Finish,
                         reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType,
                         reply.ErrorMessage, reply.Rejection, durationMs = timer.Elapsed.TotalMilliseconds,
