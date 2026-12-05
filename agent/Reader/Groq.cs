@@ -34,13 +34,19 @@ internal sealed record Reply(int Status, string Finish, string? Content, Usage U
 internal enum DecisionProtocol { V4, Compact, Foundation }
 
 internal sealed class Groq(HttpClient client, string model, DecisionProtocol protocol = DecisionProtocol.V4,
-    bool podHandlePilot = false)
+    bool podHandlePilot = false, string? treatment = null)
 {
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal const string GenerationRejected = "ProviderGenerationRejected";
     internal string Model { get; } = model is Primary or Alternative ? model :
         throw new InvalidDataException("Unsupported model");
-    internal int PromptVersion => Foundation ? 10 : Compact ? 9 : 8;
+    internal string? Treatment { get; } = treatment switch
+    {
+        null => null,
+        "B1" or "C1" when protocol == DecisionProtocol.Foundation && !podHandlePilot => treatment,
+        _ => throw new InvalidDataException("Unknown investigation treatment or incompatible protocol")
+    };
+    internal int PromptVersion => Treatment != null ? 11 : Foundation ? 10 : Compact ? 9 : 8;
     internal bool Compact => protocol == DecisionProtocol.Compact;
     internal bool Foundation => protocol == DecisionProtocol.Foundation;
     internal bool Handles => Foundation && podHandlePilot;
@@ -51,7 +57,14 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
 
     internal Decision ParseDecision(string content, out EvidenceAssertion[] assertions)
     {
+        return ParseDecision(content, out assertions, out _, out _);
+    }
+
+    internal Decision ParseDecision(string content, out EvidenceAssertion[] assertions, out Control? control, out string[] retained)
+    {
         assertions = [];
+        control = null;
+        retained = [];
         if (!Foundation) return Decision.Parse(content, Compact);
         JsonObject? root;
         try
@@ -65,6 +78,24 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
         }
         if (root is not { Count: 1 } || root["decision"] is not JsonObject fields)
             return Decision.Parse(content);
+        if (Treatment != null)
+        {
+            if (fields.Remove("retainViews", out var hint))
+            {
+                if (hint is not JsonArray { Count: <= 5 } list || list.Any(id => id?.GetValueKind() != JsonValueKind.String))
+                    throw new DecisionFailure("RetentionContract", rule: "Use retainViews=[] or up to five exposed viewIds.");
+                retained = list.Deserialize<string[]>(Decision.Wire)!;
+            }
+            if (fields.ContainsKey("control"))
+            {
+                try { control = fields["control"]?.Deserialize<Control>(Decision.Wire); }
+                catch (JsonException)
+                {
+                    throw new DecisionFailure("DecisionSchemaMismatch", rule: "Use the declared control fields and types for updates, leading, question and assessment.");
+                }
+                fields.Remove("control");
+            }
+        }
         if (!fields.TryGetPropertyValue("assertions", out var value) ||
             value is not JsonArray { Count: <= 16 })
             throw new DecisionFailure("InvalidEvidenceAssertion", rule: "Include assertions as an array of at most 16 entries.");
@@ -82,7 +113,10 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
 
     private static readonly JsonNode FoundationSchema = EvidenceSchema();
 
-    private static JsonNode EvidenceSchema()
+    private static readonly JsonNode BaselineSchema = EvidenceSchema("B1");
+    private static readonly JsonNode ControlledSchema = EvidenceSchema("C1");
+
+    private static JsonNode EvidenceSchema(string? treatment = null)
     {
         var schema = Decision.ProviderSchema.DeepClone();
         var assertions = EvidenceAssertions.WireSchema.DeepClone();
@@ -93,6 +127,16 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
             var fields = branch!["properties"]!;
             fields["assertions"] = (string?)fields["intent"]!["enum"]![0] == "Finalize" ? assertions :
                 new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "null" }, ["maxItems"] = 0 };
+            if (treatment != null)
+            {
+                fields["retainViews"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["maxItems"] = 5 };
+                branch["required"]!.AsArray().Add("retainViews");
+                var notes = System.Text.Json.Schema.JsonSchemaExporter.GetJsonSchemaAsNode(Decision.Wire, typeof(Control),
+                    new() { TreatNullObliviousAsNonNullable = true });
+                if (treatment == "B1") notes["type"] = new JsonArray("object", "null");
+                fields["control"] = notes;
+                branch["required"]!.AsArray().Add("control");
+            }
             branch["required"]!.AsArray().Add("assertions");
         }
         return schema;
@@ -121,6 +165,9 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
         {
             const string example = """{"schemaVersion":1,"intent":"Investigate","toolRequests":[{"purpose":"Inspect workload inventory","request":{"tool":"list_workloads","cursor":null}}],"diagnosis":null,"limitations":[]}""";
             var decisionExample = Foundation ? example[..^1] + ",\"assertions\":[]}" : example;
+            if (Treatment != null) decisionExample = decisionExample[..^1] + ",\"retainViews\":[]}";
+            if (Treatment == "C1")
+                decisionExample = decisionExample[..^1] + ""","control":{"updates":[],"leading":null,"question":"Which workloads show an observable availability change?","assessment":null}}""";
             string formattedExample = Compact ? decisionExample : "{\"decision\":" + decisionExample + "}";
             instructions += "\n" + Decision.ToolInstructions + $$$"""
 
@@ -149,6 +196,11 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
                 setting, not a container's effective environment. ProbeHttpStatus is the returned status for the shown target/path,
                 not an inference about kubelet checks, routing, or failures before a response.
                 """ + " Fields: " + string.Join(", ", Enum.GetNames<EvidenceField>()) + ".";
+        if (Treatment != null)
+            instructions += " Include retainViews inside decision: [] or up to five previously exposed viewIds to keep in context.";
+        if (Treatment == "B1")
+            instructions += " Optional structured hypothesis notes may be supplied in control. Use null when unused.";
+        if (Treatment == "C1") instructions += "\n" + ControlledInvestigation.Instructions;
         if (Handles)
             instructions += " For get_pod, get_container_logs and backend-pod probes you may copy a podHandles handle into name. " +
                 "Use uid=\"\" with that handle when the tool has a uid field.";
@@ -158,8 +210,8 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
             ["stream"] = false, ["messages"] = new[] { new { role = "system", content = instructions },
                 new { role = "user", content = context } },
             ["response_format"] = strict ? new { type = "json_schema", json_schema = new
-                { name = Foundation ? "investigation_v4_grounding_v1" : Compact ? "investigation_compact_v1" : "investigation_v1",
-                    strict = true, schema = Foundation ? FoundationSchema : Compact ? Decision.Schema : Decision.ProviderSchema } } :
+                { name = Treatment != null ? "investigation_v4_" + Treatment + "_v1" : Foundation ? "investigation_v4_grounding_v1" : Compact ? "investigation_compact_v1" : "investigation_v1",
+                    strict = true, schema = Treatment == "B1" ? BaselineSchema : Treatment == "C1" ? ControlledSchema : Foundation ? FoundationSchema : Compact ? Decision.Schema : Decision.ProviderSchema } } :
                 new { type = "json_object" }
         };
         if (!strict) body["reasoning_format"] = "hidden";
@@ -290,6 +342,9 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
             return "Provider rejected the investigation_v1 response schema.";
         if (message?.StartsWith("invalid JSON schema for response_format: 'investigation_v4_grounding_v1': ", StringComparison.Ordinal) == true)
             return "Provider rejected the investigation_v4_grounding_v1 response schema.";
+        if (message?.StartsWith("invalid JSON schema for response_format: 'investigation_v4_B1_v1': ", StringComparison.Ordinal) == true ||
+            message?.StartsWith("invalid JSON schema for response_format: 'investigation_v4_C1_v1': ", StringComparison.Ordinal) == true)
+            return "Provider rejected the investigation treatment schema.";
         return message?.StartsWith("invalid JSON schema for response_format: 'investigation_compact_v1': ", StringComparison.Ordinal) == true ||
             message?.StartsWith("invalid JSON schema for response_format: 'investigation_foundation_v1': ", StringComparison.Ordinal) == true
             ? "Provider rejected the pilot response schema." : null;

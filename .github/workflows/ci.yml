@@ -73,6 +73,10 @@ jobs:
             python3 tests/test_shared_capacity.py
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --reliability-review-fixture |
             python3 tests/test_reliability_review.py --writer-fixtures
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --treatment-fixture |
+            python3 tests/test_treatment_trace.py
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --tool-binding-fixture |
+            python3 tests/test_tool_binding.py
           docker build -f agent/Dockerfile -t kube-incident-investigator:t05-1 agent
           reader_hash=$(docker run --rm --network none --read-only --entrypoint sha256sum kube-incident-investigator:t05-1 /app/Reader.dll)
           reader_hash=${reader_hash%% *}

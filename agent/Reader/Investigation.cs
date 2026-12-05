@@ -38,6 +38,12 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         int attempts = 0, corrections = 0, older = 0;
         long input = 0, output = 0;
         int completionLimit = provider.CompletionLimit;
+        bool controlled = provider.Treatment == "C1";
+        if (provider.Treatment != null && dispatchLimit == null) throw new InvalidDataException();
+        var state = InvestigationState.Empty;
+        var progress = new InvestigationProgress();
+        var exposed = new HashSet<string>();
+        string[] retained = [];
         var operations = new OperationBudget();
         OperationBudget.Current.Value = operations;
 
@@ -73,6 +79,11 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 start["dispatchLimit"] = dispatchLimit;
                 if (replayMode != null) start["replayMode"] = replayMode;
             }
+            if (provider.Treatment != null)
+            {
+                start["treatment"] = provider.Treatment;
+                start["treatmentVersion"] = 3;
+            }
             evidence.Append(start);
             for (int iteration = 1; iteration <= Iterations; iteration++)
             {
@@ -84,7 +95,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
 
                     (string Body, int Estimate) Build(bool final) => InvestigationContext.Build(provider, incident,
                         views, older, correctionsToTry, iteration, Tools - evidence.AdmittedTools, operations.Remaining,
-                        dispatchLimit - attempts, final, inputLimit, input, handles);
+                        dispatchLimit - attempts, final, inputLimit, input, handles, state: controlled ? state : null, retained: retained, replan: progress.Streak >= 2);
                     var (body, estimate) = Build(finalOnly);
                     long admissionMs = (long)ElapsedMs();
                     if (shared) evidence.Append(new { type = "admission", iteration, admissionMs }, timestamp: true);
@@ -115,6 +126,13 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     if (correctionsToTry != null) corrections++;
                     attempts++;
                     evidence.Append(new { type = "request", iteration, attempt = attempts, estimate, body }, timestamp: provider.Foundation);
+                    var currentViews = new HashSet<string>();
+                    if (provider.Treatment != null)
+                    {
+                        var context = JsonNode.Parse(body)!["messages"]![1]!["content"]!.GetValue<string>();
+                        foreach (var view in JsonNode.Parse(context)!["views"]!.AsArray()) currentViews.Add((string)view!["viewId"]!);
+                        exposed.UnionWith(currentViews);
+                    }
                     input += estimate;
                     output += completionLimit;
                     using var attemptDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(AttemptSeconds), time);
@@ -156,7 +174,10 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     if (reply.Usage.CompletionLimitExceeded) throw new InvestigationLimit("ReportedCompletionOverrun");
                     if (input > Input || output > Output) throw new InvestigationLimit("ReportedTokenOverrun");
                     var rejection = "MalformedJson";
+                    var validationStage = "provider";
                     Decision? decision = null;
+                    Tool[]? validatedTools = null;
+                    Control? control = null;
                     var startedBefore = evidence.StartedTools;
                     try
                     {
@@ -165,12 +186,24 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             rejection = reply.Rejection ?? "IncompleteChoice";
                             throw new JsonException();
                         }
-                        decision = provider.ParseDecision(reply.Content, out var assertions);
+                        validationStage = "parse";
+                        decision = provider.ParseDecision(reply.Content, out var assertions, out control, out var retention);
                         rejection = "DecisionContract";
+                        validationStage = "envelope";
                         var (resolved, bindings) = provider.Handles ? PodHandles.Resolve(decision, handles) : (decision, []);
-                        var tools = resolved.Validate(views);
-                        EvidenceAssertions.Validate(evidence.Id, views, assertions);
+                        var visible = provider.Treatment == null ? views : views.Where(v => exposed.Contains(v.ViewId)).ToList();
+                        var tools = resolved.Validate(visible);
+                        validatedTools = tools;
+                        validationStage = "assertions";
+                        EvidenceAssertions.Validate(evidence.Id, visible, assertions);
+                        validationStage = "retention";
+                        if (retention.Distinct().Count() != retention.Length || !retention.All(exposed.Contains)) throw new DecisionFailure("RetentionContract", rule: "Copy only previously exposed viewIds.");
+                        validationStage = "notes";
+                        if (control != null) ControlledInvestigation.ValidateNotes(control, visible);
+                        validationStage = "policy";
+                        var nextState = controlled ? ControlledInvestigation.Validate(resolved, control, state, visible) : null;
                         if (finalOnly && tools.Length > 0) throw new DecisionFailure("FinalizationOnly", rule: "Choose Finalize or Abstain.");
+                        validationStage = "binding";
                         long batchMs = 0;
                         if (shared && tools.Length > 0)
                         {
@@ -181,7 +214,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             int cap = inputLimit - pageAllowance;
                             var final = InvestigationContext.Build(provider, incident, forecast, views.Count, null, iteration + 1,
                                 Tools - evidence.AdmittedTools - tools.Length, operations.Remaining, dispatchLimit - attempts,
-                                true, cap, input + pageAllowance, handles, tools);
+                                true, cap, input + pageAllowance, handles, tools, nextState, retention, replan: false);
                             batchMs = (long)ElapsedMs();
                             if (evidence.AdmittedTools + tools.Length > Tools || operations.Remaining == 0 && tools.Any(t => t is not History)
                                 || batchMs + 8000 * tools.Length + AttemptSeconds * 1000 > WallSeconds * 1000
@@ -189,7 +222,9 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                                 || quota?.RemainingDailyRequests == 0 || quota?.RemainingMinuteTokens < final.Estimate + pageAllowance + completionLimit)
                             {
                                 finalOnly = true;
-                                evidence.Append(new { type = "reserveFinal", iteration, admissionMs = batchMs, withheld = resolved }, timestamp: true);
+                                if (provider.Treatment != null)
+                                    evidence.Append(new { type = "reserveFinal", iteration, admissionMs = batchMs, withheld = resolved, control, retention }, timestamp: true);
+                                else evidence.Append(new { type = "reserveFinal", iteration, admissionMs = batchMs, withheld = resolved }, timestamp: true);
                                 break;
                             }
                         }
@@ -201,7 +236,14 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             var observations = await evidence.Execute(tools, token, requireKnownEventSubject: true,
                                 onAdmission: () =>
                                 {
-                                    if (shared)
+                                    if (provider.Treatment != null)
+                                    {
+                                        evidence.Append(new { type = "proposedTools", iteration, decision = resolved, submitted = decision,
+                                            bindings, assertions, admissionMs = batchMs, control, retention }, timestamp: true);
+                                        state = nextState ?? state;
+                                        retained = retention;
+                                    }
+                                    else if (shared)
                                         evidence.Append(new { type = "proposedTools", iteration, decision = resolved,
                                             submitted = decision, bindings, assertions, admissionMs = batchMs }, timestamp: true);
                                     else if (provider.Foundation)
@@ -209,14 +251,23 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                                             submitted = decision, bindings, assertions }, timestamp: true);
                                     else evidence.Append(new { type = "proposedTools", iteration, decision });
                                 }, journalRegistrations: provider.Foundation, wireBound: shared);
+                            if (provider.Treatment != null && !token.IsCancellationRequested)
+                                progress.Observe(observations, views.Where(v => currentViews.Contains(v.ViewId)));
                             older = views.Count;
                             views.AddRange(observations);
                             if (observations.Count < tools.Length)
                                 evidence.Append(new { type = "batchStopped", iteration, remaining = tools.Length - observations.Count,
                                     reason = token.IsCancellationRequested ? "Cancelled" : "OperationLimit" }, timestamp: provider.Foundation);
+                            if (provider.Treatment != null && !token.IsCancellationRequested)
+                            {
+                                evidence.Append(new { type = "progress", iteration, streak = progress.Streak }, timestamp: true);
+                                if (controlled && progress.Streak >= 3) return End("NoProgress", "NoProgress");
+                            }
                             break;
                         }
-                        if (provider.Foundation)
+                        if (provider.Treatment != null)
+                            evidence.Append(new { type = "terminalDecision", iteration, decision, assertions, control, retention }, timestamp: true);
+                        else if (provider.Foundation)
                             evidence.Append(new { type = "terminalDecision", iteration, decision, assertions }, timestamp: true);
                         else evidence.Append(new { type = "terminalDecision", iteration, decision });
                         return decision.Intent == "Finalize" ? End("Diagnosed","ModelFinalized",decision) :
@@ -232,7 +283,13 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             "Truncated" => "Completion limit reached. Return one concise, complete decision. Keep claims and alternatives brief.",
                             _ => (ex as DecisionFailure)?.Rule
                         };
-                        evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
+                        if (provider.Treatment != null)
+                            evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
+                                shape = decision?.Shape(), rule, argumentErrors, validationStage,
+                                controlInput = validationStage is "policy" or "binding"
+                                    ? ControlledInvestigation.RejectionInput(decision!, control) : null,
+                                bindingTools = validationStage == "binding" ? validatedTools : null }, timestamp: true);
+                        else evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                             shape = decision?.Shape(), rule, argumentErrors }, timestamp: provider.Foundation);
                         if (finalOnly && (attempts >= dispatchLimit || attempts >= Attempts || correctionsToTry != null ||
                             corrections >= Corrections || ElapsedMs() / 1000 + AttemptSeconds > WallSeconds ||

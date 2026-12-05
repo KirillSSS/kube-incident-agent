@@ -1,0 +1,183 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using IncidentAgent;
+
+internal static class TreatmentContracts
+{
+    private sealed class Source(string mode) : IEvidenceSource
+    {
+        private int reads;
+        public Task<Collection> Read(Tool tool, string? continuation, EventSubjects subjects, CancellationToken token)
+        {
+            reads++;
+            if (mode == "packed")
+            {
+                var (kind, name) = tool switch
+                {
+                    Deployment deployment => ("Deployment", deployment.Name),
+                    Service service => ("Service", service.Name),
+                    Config config => ("ConfigMap", config.Name),
+                    _ => throw new InvalidOperationException()
+                };
+                return Task.FromResult(new Collection([new { kind, identity = new { name, namespaceProperty = "incident-lab",
+                    uid = Guid.NewGuid().ToString() }, detail = new string('a', 3500) }]));
+            }
+            if (mode is "packed-unavailable" or "packed-equivalent")
+                return Task.FromResult(tool is Config ? new Collection([], "Read unavailable", Outcome: Status.Unavailable) :
+                    new Collection([new { kind = "Deployment", ready = reads % 2, detail = new string('a', 2800) }]));
+            if (mode == "stall" || mode == "replan" && tool is Workloads) return Task.FromResult(new Collection([], "Read unavailable", Outcome: Status.Unavailable));
+            return Task.FromResult(new Collection([new { kind = "Deployment", identity = new { name = "api",
+                namespaceProperty = "incident-lab", uid = mode == "revise" && reads >= 4 ? "7eed20e6-181d-4c22-8d0b-aeee4bdbc12d" :
+                    "36e71475-3d57-4655-bb8b-5356d73f71e6", resourceVersion = reads.ToString() },
+                desired = reads >= 3 ? 0 : 2, ready = reads >= 3 ? 0 : 1 }], "Limited projection", Outcome: Status.Partial));
+        }
+    }
+
+    internal static async Task Run(string directory, bool export)
+    {
+        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var treatment in new[] { "B1", "C1" })
+        foreach (var mode in new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
+            "packed-unavailable", "packed-equivalent", "control-last", "control-correction",
+            "finalization-only", "finalization-control", "finalization-envelope", "binding", "truncated" })
+        {
+            var incident = new Incident(1, Guid.NewGuid(), "incident-lab", "The workload reports no ready replicas");
+            var session = new EvidenceSession(directory, new Source(mode));
+            var handler = new StubHandler();
+            using var http = new HttpClient(handler);
+            var sizing = new Groq(http, model, DecisionProtocol.Foundation, treatment: treatment);
+            bool c1 = treatment == "C1";
+            Guid recovered = Guid.Empty;
+            int unavailableReads = 0;
+            handler.Respond = request =>
+            {
+                var wire = request.Content!.ReadAsStringAsync().Result;
+                var body = JsonNode.Parse(wire)!;
+                var ctx = JsonNode.Parse((string)body["messages"]![1]!["content"]!)!;
+                var views = ctx["views"]!.AsArray();
+                var last = views.LastOrDefault();
+                string[] refs = last == null ? [] : [(string)last["viewId"]!];
+                var reads = handler.Calls;
+                if (ctx.AsObject().ContainsKey("state") != c1 || ctx.AsObject().ContainsKey("replan") != c1)
+                    throw new Exception("Treatment state isolation");
+                if ((mode is "stall" or "replan") && c1 && (bool)ctx["replan"]! != (reads == 3))
+                    throw new Exception("Incorrect replan timing");
+                var hypothesis = new Hypothesis(1, "Requested replicas may be failing to become ready", "Plausible", refs, []);
+                var control = new Control([hypothesis], 1, "Has the available capacity changed?", null);
+                Decision decision = new(1, "Investigate", [new("Check capacity after reconciliation", new Workloads())], null, []);
+                if (mode == "replan" && reads == 3)
+                    decision = decision with { ToolRequests = [new("Inspect the named workload", new Deployment("api"))] };
+                if (mode == "invalid")
+                {
+                    decision = decision with { ToolRequests = [new("Read scoped inventory", new Deployment("unknown"))] };
+                    control = control with { Question = null };
+                }
+                if (mode is "finalization-only" or "finalization-control" or "binding")
+                    decision = decision with { ToolRequests = [new("Locate prior evidence", new History(Guid.NewGuid()))] };
+                if (mode is "finalization-control" or "finalization-envelope")
+                    control = control with { Question = null };
+                if (mode == "finalization-envelope")
+                    decision = decision with { ToolRequests = [] };
+                if (mode is "packed" or "packed-unavailable" or "packed-equivalent")
+                {
+                    var index = ctx["evidenceIndex"]!.AsArray();
+                    control = control with { Updates = [], Leading = null };
+                    if (recovered != Guid.Empty)
+                    {
+                        if (mode == "packed" && !views.Any(v => (string?)v!["evidenceId"] == recovered.ToString() &&
+                            (string?)v["rows"]![0]!["detail"] == new string('a', 3500))) throw new Exception("Recovery not exposed");
+                        decision = new(1, "Abstain", [], null, ["Recovered page does not identify a cause"]);
+                        control = new([], null, null, null);
+                    }
+                    else
+                    {
+                        var entry = mode switch
+                        {
+                            "packed" => index.FirstOrDefault(e => (string?)e!["recoverWith"] == "get_evidence"),
+                            "packed-equivalent" => index.FirstOrDefault(e => e!["sameProjectionAs"] != null),
+                            _ when unavailableReads >= 2 => index.FirstOrDefault(e => views.Any(v =>
+                                (string?)v!["viewId"] == (string?)e!["sameProjectionAs"] && (string?)v["status"] == "Unavailable")),
+                            _ => null
+                        };
+                        Tool tool = new Workloads();
+                        if (entry != null)
+                        {
+                            recovered = Guid.Parse((string)entry["evidenceId"]!);
+                            tool = new History(recovered);
+                        }
+                        else if (mode == "packed")
+                            tool = reads switch
+                            {
+                                1 => new Service("api"), 2 => new Deployment("api"), 3 => new Deployment("backend"),
+                                4 => new Service("backend"), _ => new Config("api-config")
+                            };
+                        else if (mode == "packed-unavailable" && index.Count != 0)
+                        {
+                            tool = new Config("api-config");
+                            unavailableReads++;
+                        }
+                        decision = decision with { ToolRequests = [new("Inspect or recover scoped evidence", tool)] };
+                    }
+                }
+                if (mode == "recover" && reads >= 2 && reads < 5)
+                    decision = decision with { ToolRequests = [new("Recover the original page", new History(Guid.Parse((string)views[0]!["evidenceId"]!)))] };
+                if (mode is "last" or "premature" or "control-last" || mode == "revise" && reads == 5)
+                {
+                    var candidate = new Candidate(incident.Symptom, new("Deployment", incident.Namespace, "api", null),
+                        "WorkloadAvailability", "The desired replica count is zero, so the controller has no requested replicas to make ready.",
+                        [new("The observed desired replica count is zero", refs)], [], ["Only a partial workload projection is available"]);
+                    decision = new(1, "Finalize", [], candidate, []);
+                    control = new([hypothesis with { Status = refs.Length == 0 ? "Plausible" : "Contradicted", Support = [], Refute = refs },
+                        new(2, "The desired replica count is zero", refs.Length == 0 ? "Plausible" : "Supported", refs, [])], 2, null,
+                        new(refs, refs, "Failure to reconcile requested replicas was considered", "The latest desired count contradicts a current shortfall against desired",
+                            "Other factors are unmeasured", true, "The current capacity observation supports the proposed explanation"));
+                }
+                if (mode == "premature" && reads == 2 || (mode is "stall" or "replan") && reads == 4 || mode == "withheld" && reads == 2 || mode == "recover" && reads == 5)
+                {
+                    decision = new(1, "Abstain", [], null, ["Current observations cannot distinguish causes"]);
+                    control = new([], null, null, null);
+                }
+                Control? submittedControl = c1 || mode == "premature" ? control : null;
+                if (mode == "control-last")
+                    submittedControl = c1 ? control with { Leading = 3 } : null;
+                if (mode == "control-correction")
+                    submittedControl = control with { Question = reads == 1 ? null : control.Question };
+                if (mode == "control-correction" && reads == 3 || (mode is "binding" or "truncated") && reads == 2)
+                {
+                    decision = new(1, "Abstain", [], null, ["Current observations cannot distinguish causes"]);
+                    submittedControl = new([], null, null, null);
+                }
+                if (mode == "withheld" && reads == 2 && ((string?)ctx["allowedIntents"] != "Finalize or Abstain" ||
+                    views.Count != 0 || c1 && ctx["state"]!["hypotheses"]!.AsArray().Count != 0))
+                    throw new Exception("Withheld batch committed state or consumed reserve");
+                EvidenceAssertion[] assertions = mode == "revise" && decision.Intent == "Finalize" ?
+                    [new(refs[0], 0, new("Deployment", incident.Namespace, "api", (string)last!["rows"]![0]!["identity"]!["uid"]!), nameof(EvidenceField.DeploymentReadyReplicas), JsonSerializer.SerializeToElement(0))] : [];
+                var reply = FoundationContracts.Reply(model, decision, assertions,
+                    finish: mode == "truncated" && reads == 1 ? "length" : "stop", retention: mode == "revise" ? refs : [],
+                    control: submittedControl);
+                if (mode == "withheld" && reads == 1)
+                    reply.Headers.Add("x-ratelimit-remaining-tokens",
+                        (sizing.EstimateInput(wire) + sizing.CompletionLimit + 128).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return reply;
+            };
+            var result = await InvestigationCli.Investigate(model, session, http, 12000, incident, default,
+                mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12, treatment: treatment);
+            string expected = mode switch
+            {
+                "revise" => "ModelFinalized",
+                "invalid" => "CorrectionLimit",
+                "finalization-only" or "finalization-control" or "finalization-envelope" => "InvalidFinalDecision",
+                "last" or "control-last" => c1 ? "InvalidFinalDecision" : "ModelFinalized",
+                "premature" => c1 ? "ModelAbstained" : "ModelFinalized",
+                "recover" or "stall" or "packed-unavailable" when c1 => "NoProgress",
+                _ => "ModelAbstained"
+            };
+            if (mode.StartsWith("packed", StringComparison.Ordinal) && recovered == Guid.Empty)
+                throw new Exception($"{model} {treatment} {mode}: fixture never recovered a page");
+            if (result.TerminationReason != expected)
+                throw new Exception($"{model} {treatment} {mode}: {result.TerminationReason}, expected {expected}");
+            if (export) Console.WriteLine(JsonSerializer.Serialize(new { mode, incident, result,
+                journal = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(directory, session.Id + ".jsonl"))) }, Catalogue.Json));
+        }
+    }
+}

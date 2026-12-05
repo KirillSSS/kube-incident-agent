@@ -8,8 +8,10 @@ internal static class InvestigationContext
 {
     internal static (string Body, int Estimate) Build(Groq provider, Incident incident, IReadOnlyList<EvidenceView> views,
         int older, string[]? correctionsToTry, int iteration, int remainingTools, int remainingOps,
-        int? remainingDispatches, bool final, int inputLimit, long input, PodHandle[] handles, IReadOnlyList<Tool>? incoming = null)
+        int? remainingDispatches, bool final, int inputLimit, long input, PodHandle[] handles, IReadOnlyList<Tool>? incoming = null,
+        InvestigationState? state = null, string[]? retained = null, bool replan = false)
     {
+        var protectedIds = (retained ?? []).Concat(state?.Hypotheses.SelectMany(h => h.Support.Concat(h.Refute)) ?? []).ToHashSet();
         bool shared = remainingDispatches.HasValue;
         int estimate = int.MaxValue;
         string body = "";
@@ -19,12 +21,18 @@ internal static class InvestigationContext
             object[] index = [];
             for (int pass = 0; pass <= (shared ? 2 : 0); pass++)
             {
-                if (pass > 0) (full, index) = Pack(views, pass == 2 ? older : 0, incoming);
+                if (pass > 0) (full, index) = Pack(views, pass == 2 ? older : 0, incoming, protectedIds);
                 var context = JsonSerializer.Serialize(new { incident, views = full, feedback, iteration,
                     remainingToolRequests = remainingTools, remainingOperations = remainingOps }, Catalogue.Json);
                 if (provider.Handles || shared)
                 {
                     var fields = JsonNode.Parse(context)!.AsObject();
+                    if (provider.Treatment != null) fields["retainViews"] = JsonSerializer.SerializeToNode(retained ?? []);
+                    if (provider.Treatment == "C1")
+                    {
+                        fields["state"] = JsonSerializer.SerializeToNode(state, Catalogue.Json);
+                        fields["replan"] = replan;
+                    }
                     if (provider.Handles) fields["podHandles"] = JsonSerializer.SerializeToNode(handles, Catalogue.Json);
                     if (shared)
                     {
@@ -69,7 +77,7 @@ internal static class InvestigationContext
     // Projection equivalence ignores object member order, while preserving array order,
     // numbers, values, query and projection bounds. Each alias retains its own time and ID.
     internal static (object[] Full, object[] Index) Pack(IReadOnlyList<EvidenceView> views, int older = 0,
-        IReadOnlyList<Tool>? incoming = null)
+        IReadOnlyList<Tool>? incoming = null, HashSet<string>? protectedIds = null)
     {
         var full = new List<object>();
         var index = new List<object>();
@@ -81,12 +89,12 @@ internal static class InvestigationContext
             var key = JsonSerializer.SerializeToElement(new { v.Source, v.Status, v.Limitation, v.ResourceVersion, v.Cursor,
                 v.TotalStoredRows, v.NextOffset, v.TargetIdentity, v.Rows, offset = v.ViewId.Split('/')[1] }, Catalogue.Json);
             string? equivalent = latest.FirstOrDefault(e => JsonElement.DeepEquals(e.Projection, key)).ViewId;
-            if (equivalent != null)
+            if (equivalent != null && protectedIds?.Contains(v.ViewId) != true)
                 index.Add(new { v.ViewId, v.EvidenceId, v.Started, v.Ended, sameProjectionAs = equivalent });
             else
             {
                 latest.Add((key, v.ViewId));
-                bool recoverable = i < older && v.Status == "Success" && v.Limitation == null && subjects[i].Count > 0
+                bool recoverable = protectedIds?.Contains(v.ViewId) != true && i < older && v.Status == "Success" && v.Limitation == null && subjects[i].Count > 0
                     && !Enumerable.Range(0, views.Count).Any(j => i != j &&
                         (views[j].Source == v.Source || subjects[i].Overlaps(subjects[j])))
                     && (incoming == null || !incoming.Any(t => CouldOverlap(t, v, subjects[i])));

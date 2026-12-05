@@ -20,6 +20,16 @@ try
         await ReliabilityReviewContracts.Export(temp.FullName);
         return 0;
     }
+    if (args is ["--tool-binding-fixture"])
+    {
+        await ToolBindingContracts.Export(temp.FullName);
+        return 0;
+    }
+    if (args is ["--treatment-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true);
+        return 0;
+    }
     if (args is ["--shared-fixture"])
     {
         await SharedReliabilityContracts.Run(temp.FullName, true);
@@ -45,6 +55,7 @@ try
     await FoundationContracts.Run(temp.FullName);
     await InvestigationContracts.Run(temp.FullName);
     await SharedReliabilityContracts.Run(temp.FullName, false);
+    await TreatmentContracts.Run(temp.FullName, false);
     await ReplayTransportContracts.Run();
     Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");

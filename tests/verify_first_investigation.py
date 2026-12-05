@@ -191,6 +191,13 @@ def _trace(raw, incident, result, foundation):
 
     final_only = divert_correction = False
     last_ms = older = 0
+    treatment = None
+    if foundation and 'treatment' in start:
+        from treatment_trace import Treatment, update, verify_control_rejection, verify_finalization_only, verify_rejection
+        treatment = Treatment(start['treatment'], start['treatmentVersion'])
+    def exposed_views():
+        return list(treatment.exposed.values()) if treatment else expected_views
+
     phase = 'next'
     for event, line in zip(events, lines[1:-1]):
         kind = event.get('type')
@@ -200,10 +207,20 @@ def _trace(raw, incident, result, foundation):
             for key, maximum in (('attempt', 16), ('iteration', 12)):
                 require(key not in event or g1.integer(event[key], 1, maximum), 'invalid attempt or iteration counter')
             if hardened and kind in ('request', 'response', 'attemptFailure', 'proposedTools', 'batchStopped',
-                                     'rejected', 'terminalDecision', 'admission', 'reserveFinal'):
+                                     'rejected', 'terminalDecision', 'admission', 'reserveFinal', 'progress'):
                 recorded = g1.instant(event['time'])
                 require(last_time <= recorded <= terminal_time, 'decision timestamp outside causal order')
                 last_time = recorded
+        if treatment and treatment.pending_progress and phase == 'next':
+            require(kind == 'progress', 'missing treatment progress record')
+        if kind == 'progress' and treatment:
+            require(treatment.pending_progress and phase == 'next' and event['iteration'] == iteration, 'unexpected progress')
+            treatment.progress(proposal, expected_views[older:])
+            require(g1.integer(event['streak'], treatment.streak, treatment.streak), 'progress differs from observations')
+            if treatment.controlled and treatment.streak >= 3:
+                termination = ('NoProgress', 'NoProgress')
+                phase = 'stalled'
+            continue
         if shared and planned is not None:
             require(kind == ('reserveFinal' if divert_correction else 'request'), 'unexpected transition after admission')
         if shared and kind == 'admission':
@@ -217,6 +234,8 @@ def _trace(raw, incident, result, foundation):
             last_ms = ms
             base = dict(incident=incident, views=expected_views, feedback=None, iteration=next_iteration,
                         remainingOperations=60-operations, remainingToolRequests=20-admitted)
+            if treatment:
+                base.update(treatment.fields())
             planned = admission(start, base, correction_options if phase == 'correction' else [None],
                                 final_only, attempts, spent_input, spent_output, ms, older, quota)
             divert_correction = phase == 'correction' and planned[0] and not final_only
@@ -228,11 +247,14 @@ def _trace(raw, incident, result, foundation):
             if 'withheld' in event:
                 require(phase == 'decision' and not final_only, 'unexpected withheld batch')
                 decision = event['withheld']
-                g1.validate_decision(decision, 'Investigate', expected_views, incident['namespace'])
+                g1.validate_decision(decision, 'Investigate', exposed_views(), incident['namespace'])
                 tools = [item['request'] for item in decision['toolRequests']]
                 for tool in tools:
-                    g1.validate_tool(tool, expected_views, cursors, observations, event_subjects)
-                require(withhold(start, base, tools, attempts, spent_input, spent_output, event['admissionMs'], quota, recover),
+                    g1.validate_tool(tool, exposed_views(), cursors, observations, event_subjects)
+                forecast_base = dict(base)
+                if treatment:
+                    forecast_base.update(treatment.decision(event, decision))
+                require(withhold(start, forecast_base, tools, attempts, spent_input, spent_output, event['admissionMs'], quota, recover),
                         'unnecessary withheld batch')
             else:
                 require(phase == 'correction' and divert_correction and planned is not None,
@@ -278,6 +300,10 @@ def _trace(raw, incident, result, foundation):
                         and ctx.get('allowedIntents') == planned[3]['allowedIntents']
                         and g1.integer(ctx.get('remainingDispatches'), start['dispatchLimit'] - attempts + 1,
                                        start['dispatchLimit'] - attempts + 1), 'incorrect packed index or reserve')
+                if treatment:
+                    require(all(g1.canonical(ctx[k]) == g1.canonical(v) for k, v in treatment.fields().items()),
+                            'request state differs from committed decisions')
+                    treatment.observe_context(expected_visible)
                 planned = None
             else:
                 expected_visible = expected_views
@@ -302,6 +328,7 @@ def _trace(raw, incident, result, foundation):
                         'invalid attempt failure classification')
             phase = 'attemptFailure'
         elif kind == 'response':
+            response = event
             require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration),
                     'response binding')
             if shared:
@@ -380,16 +407,21 @@ def _trace(raw, incident, result, foundation):
             require(phase == 'decision' and event['iteration'] == iteration and
                     event['decision']['intent'] == 'Investigate', 'unexpected tool proposal')
             if foundation:
-                g1.validate_decision(event['decision'], 'Investigate', expected_views, incident['namespace'])
+                g1.validate_decision(event['decision'], 'Investigate', exposed_views(), incident['namespace'])
                 require(g1.resolved_proposal(event, handles) and (legacy or event['assertions'] == []), 'invalid resolved Pod proposal')
                 bindings = {binding['requestIndex']: binding['pod'] for binding in event['bindings']}
                 for item in event['decision']['toolRequests']:
-                    g1.validate_tool(item['request'], expected_views, cursors, observations, event_subjects)
+                    g1.validate_tool(item['request'], exposed_views(), cursors, observations, event_subjects)
                 if shared:
                     ms = event['admissionMs']
                     tools = [item['request'] for item in event['decision']['toolRequests']]
+                    forecast_base = dict(base)
+                    if treatment:
+                        fields = treatment.decision(event, event['decision'])
+                        forecast_base.update(fields)
+                        treatment.commit(fields)
                     require(g1.integer(ms, last_ms) and ms <= end['elapsedMs'] and
-                            not withhold(start, base, tools, attempts, spent_input, spent_output, ms, quota, recover),
+                            not withhold(start, forecast_base, tools, attempts, spent_input, spent_output, ms, quota, recover),
                             'batch consumes finalization reserve')
                     last_ms = ms
                 admitted += len(event['decision']['toolRequests'])
@@ -502,20 +534,44 @@ def _trace(raw, incident, result, foundation):
             else:
                 require(phase in (('decision', 'invalid') if foundation else ('proposal','decision','invalid')) and event['reason']
                         and event['reason'] != 'ProviderGenerationRejected', 'unexpected rejection')
+            controlled_rejection = event['reason'] in ('ControlContract', 'InsufficientEvidence')
+            if treatment and treatment.version >= 3:
+                verify_rejection(event, treatment, phase, final_only, response, cursors, observations, event_subjects)
+            elif controlled_rejection:
+                require(treatment and treatment.controlled and phase == 'decision' and event['argumentErrors'] is None,
+                        'unexpected controlled rejection')
+                if treatment.version >= 2:
+                    require('gateCandidate' not in event and 'gateControl' not in event, 'unexpected legacy gate input')
+                    verify_control_rejection(event, treatment.state, treatment.exposed)
+                else:
+                    require(event['reason'] == 'InsufficientEvidence' and 'controlInput' not in event,
+                            'legacy controlled rejection cannot be reconstructed')
+                    g1.validate_decision(event['gateCandidate'], 'Finalize', exposed_views(), incident['namespace'])
+                    update(treatment.state, event['gateControl'], event['gateCandidate'], treatment.exposed, gate_failure=True)
+            else:
+                require(not any(k in event for k in ('controlInput', 'gateCandidate', 'gateControl')),
+                        'controlled inputs on an unrelated rejection')
+                if treatment and event['reason'] == 'FinalizationOnly':
+                    verify_finalization_only(event, phase, final_only)
+            if treatment and treatment.version < 3:
+                require('validationStage' not in event and 'bindingTools' not in event, 'unexpected current rejection fields')
+
             if foundation:
                 correction_options = g1.feedback_options(event)
             phase = 'correction'
         elif kind == 'terminalDecision':
             decision = event['decision']
+            if treatment:
+                treatment.decision(event, decision)
             if foundation:
                 intent = decision['intent']
                 require(phase == 'decision' and event['iteration'] == iteration and intent in ('Finalize', 'Abstain'),
                         'invalid terminal transition')
-                g1.validate_decision(decision, intent, expected_views, incident['namespace'])
+                g1.validate_decision(decision, intent, exposed_views(), incident['namespace'])
                 candidate = decision['diagnosis']
                 assertions = event.get('assertions')
                 require((intent == 'Finalize' or assertions == []) and
-                        g1.typed_assertions(assertions, expected_views, incident['namespace'], legacy),
+                        g1.typed_assertions(assertions, exposed_views(), incident['namespace'], legacy),
                         'invalid terminal typed assertion')
                 g1.terminal_decision(result, incident, decision)
                 phase = 'done'
@@ -540,6 +596,10 @@ def _trace(raw, incident, result, foundation):
         require(current is None and attempts == end['attempts'] and admitted == end['toolsUsed'] == result['admittedTools']
                 and len(calls) == end['executedTools'] == end['recordedTools'] == result['startedTools'] == result['recordedTools'],
                 'Foundation terminal accounting mismatch')
+        if phase == 'stalled':
+            require((result['outcome'], result['terminationReason']) == termination, 'stall termination mismatch')
+        if treatment and result['terminationReason'] not in ('Requested', 'Deadline'):
+            require(not treatment.pending_progress, 'missing final progress record')
         if phase != 'done':
             admission_reason = planned[1] if planned is not None and not divert_correction else None
             if shared:

@@ -74,7 +74,7 @@ def projection_key(value, ordered=False):
     return type(value), value
 
 
-def packed(views, older=0, *, current=False, incoming=()):
+def packed(views, older=0, *, current=False, incoming=(), protected=()):
     full, index, latest = [], [], {}
     subjects = [set(subjects_of(v) if current else uids(v['rows'])) for v in views]
     for i in reversed(range(len(views))):
@@ -82,12 +82,12 @@ def packed(views, older=0, *, current=False, incoming=()):
         content = {k: v for k, v in view.items() if k not in ('viewId', 'evidenceId', 'started', 'ended')}
         content['rows'], content['targetIdentity'] = view.exact
         key = projection_key([content, view['viewId'].split('/')[1]], ordered=not current)
-        if key in latest:
+        if key in latest and view['viewId'] not in protected:
             entry = {k: view[k] for k in ('viewId', 'evidenceId', 'started', 'ended')}
             index.append(dict(entry, sameProjectionAs=latest[key]))
         else:
-            latest[key] = view['viewId']
-            if (i < older and view['status'] == 'Success' and view['limitation'] is None and subjects[i]
+            latest.setdefault(key, view['viewId'])
+            if (view['viewId'] not in protected and i < older and view['status'] == 'Success' and view['limitation'] is None and subjects[i]
                     and not any(i != j and (v['source'] == view['source'] or subjects[i] & subjects[j])
                                 for j, v in enumerate(views))
                     and not any(could_overlap(t, view, subjects[i]) for t in incoming)):
@@ -99,11 +99,14 @@ def packed(views, older=0, *, current=False, incoming=()):
 
 
 def select(start, base, feedbacks, final, attempts, spent_input, older, incoming=()):
+    protected = set(base.get('retainViews', []))
+    for h in base.get('state', {}).get('hypotheses', []):
+        protected.update(h['support'] + h['refute'])
     best = None
     for feedback in feedbacks:
         current = start['reliabilityVersion'] == 2
-        for views, index in ((base['views'], []), packed(base['views'], current=current),
-                             packed(base['views'], older, current=current, incoming=incoming)):
+        for views, index in ((base['views'], []), packed(base['views'], current=current, protected=protected),
+                             packed(base['views'], older, current=current, incoming=incoming, protected=protected)):
             ctx = dict(base, views=views, feedback=feedback, evidenceIndex=index,
                        allowedIntents='Finalize or Abstain' if final else 'Investigate, Finalize or Abstain',
                        remainingDispatches=start['dispatchLimit'] - attempts)

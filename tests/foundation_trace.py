@@ -156,6 +156,12 @@ REQUEST_CONTRACTS = {
     (9, PRIMARY, True): '7206d51792f05d245478a30a62561a7069836337b101f813acf1e23c25156c47',
     (9, ALTERNATIVE, True): 'a26b009f0cc05f28cbfbbb4732d0a6d7520af8bb1213e143d0c72c507f2cc769',
 }
+TREATMENT_PREFIXES = {
+    ('B1', PRIMARY): ('85694993b3cf6adcf650dbb9ea066f95dcca8525dbcabaeec371350f0b5d9eec', 13434),
+    ('C1', PRIMARY): ('d3eb67e2c35da4e3ecebb1a55a82e08c911874f7760d5d9cb253ecd3bd39f1ff', 14506),
+    ('B1', ALTERNATIVE): ('4ace18bfe8ae4b93459d9e2d24d93b383885e568f7c22366f3254a7831e9548c', 4631),
+    ('C1', ALTERNATIVE): ('d7f13cc16bc1297df346347751d6e894a66a4b999741c29784485aa1c5245dcb', 5869),
+}
 PILOT_REQUEST_CONTRACTS = {
     PRIMARY: '9e9afcb61831852face972c83d5f4d8545046867c05767934bc5de6e7968ce0d',
     ALTERNATIVE: 'bc2607909fea13fa9988063e7bf52b69f83b5cad5ea9d25ee3994c88ae4867a2',
@@ -183,6 +189,14 @@ def profile(start, incident, result):
     legacy = integer(start.get('protocolVersion'), 3, 3) and integer(start.get('promptVersion'), 9, 9)
     current = (integer(start.get('protocolVersion'), 1, 1) and integer(start.get('foundationVersion'), 1, 1)
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
+    treated = any(k in start for k in ('treatment', 'treatmentVersion')) or start.get('promptVersion') == 11
+    if treated:
+        require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
+                and start.get('treatment') in ('B1', 'C1') and integer(start.get('reliabilityVersion'), 2, 2)
+                and integer(start.get('budgetVersion'), 2, 2) and integer(start.get('protocolVersion'), 1, 1)
+                and integer(start.get('foundationVersion'), 1, 1) and start.get('podHandlePilot') is False,
+                'invalid treatment configuration')
+        current = True
     pilot_budget = 'budgetVersion' in start
     require(not pilot_budget or (integer(start['budgetVersion'], 2, 2) and current
             and start['podHandlePilot'] is False and current_evidence_journal(start)),
@@ -212,9 +226,13 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
     identity = start['promptVersion'], start['model'], handle_pilot
     pinned_hash = (PILOT_REQUEST_CONTRACTS.get(start['model']) if 'budgetVersion' in start
                    else REQUEST_CONTRACTS.get(identity))
+    if 'treatment' in start:
+        pinned_hash = TREATMENT_PREFIXES[start['treatment'], start['model']][0]
     require(hashlib.sha256(canonical(configuration).encode()).hexdigest() == pinned_hash,
             'unexpected Foundation request configuration')
     require(set(ctx) == {'incident', 'views', 'feedback', 'iteration', 'remainingToolRequests', 'remainingOperations'}
+            | ({'retainViews'} if 'treatment' in start else set())
+            | ({'state', 'replan'} if start.get('treatment') == 'C1' else set())
             | ({'podHandles'} if handle_pilot else set())
             | ({'allowedIntents', 'remainingDispatches', 'evidenceIndex'} if 'reliabilityVersion' in start else set())
             and canonical(ctx['incident']) == canonical(incident) and integer(ctx['iteration'], iteration, iteration)
@@ -222,7 +240,7 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
             and integer(ctx['remainingOperations'], 60 - operations, 60 - operations)
             and (text(ctx['feedback'], 8000) if correction else ctx['feedback'] is None),
             f'invalid investigation context at attempt {attempt}')
-    if start['promptVersion'] == 10:
+    if start['promptVersion'] in (10, 11):
         prefix = (len(canonical(configuration).encode()) if start['model'] == PRIMARY else 0)
         expected = 64 + (prefix + 2) // 3 + (len(raw_body.encode()) - prefix + 1) // 2
         require(estimate == expected, 'request estimate inconsistent with wire body')
@@ -274,6 +292,18 @@ def path_for_probe(tool):
     return '/v1/items/item-1' if tool['target'] == 'api' else '/internal/v1/items/item-1'
 
 
+def _tool_guid(value):
+    # String arguments use Guid.TryParseExact("D"). Unlike serialized Guid values,
+    # these strings keep their original spelling for cursor and UID lookups.
+    if not isinstance(value, str):
+        return False
+    trimmed = value.strip(' \t\n\v\f\r\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005'
+                          '\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000')
+    groups = trimmed.split('-')
+    return (tuple(map(len, groups)) == (8, 4, 4, 4, 12) and
+            all(re.fullmatch(r'\+?(?:0[xX])?[0-9A-Fa-f]+', group) for group in groups))
+
+
 def seen_identity(views, kind, name, uid, workload=None):
     found = False
 
@@ -282,7 +312,7 @@ def seen_identity(views, kind, name, uid, workload=None):
         if (namespace == 'incident-lab' and isinstance(identity, dict)
                 and (name is None or identity.get('name') == name)
                 and (identity.get('uid') == uid if uid is not None
-                     else _uid(identity.get('uid')) and pod_name(identity.get('name')))):
+                     else _tool_guid(identity.get('uid')) and pod_name(identity.get('name')))):
             require(workload is None or identity.get('app') in (None, workload), 'Pod workload mismatch')
             found = True
 
@@ -316,11 +346,11 @@ def seen_identity(views, kind, name, uid, workload=None):
     return found
 
 
-def validate_tool(tool, views, cursors, observations, event_subjects):
+def validate_tool_arguments(tool):
     tag = tool['tool']
     require(tag in TOOL_FIELDS and set(tool) == {'tool', *TOOL_FIELDS[tag].split()}, 'invalid tool arguments')
-    if 'cursor' in tool and tool['cursor'] is not None:
-        require(_uid(tool['cursor']) and cursors.get(tool['cursor']) == same_query(tool), 'unbound query cursor')
+    if 'cursor' in tool:
+        require(tool['cursor'] is None or _tool_guid(tool['cursor']), 'invalid cursor syntax')
     if tag in ('get_deployment', 'get_service', 'get_service_endpoints'):
         require(tool['name'] in APPS, 'invalid workload name')
     if tag in ('get_deployment', 'get_pod'):
@@ -331,29 +361,63 @@ def validate_tool(tool, views, cursors, observations, event_subjects):
         require(tool['name'] == 'api-config', 'invalid ConfigMap name')
     if tag == 'get_evidence':
         eid, offset = tool['evidenceId'], tool['offset']
-        require(eid in observations and integer(offset) and (offset == 0 or offset < len(observations[eid][1])),
-                'unbound history request')
+        require(_uid(eid) and str(UUID(eid)) == eid and UUID(eid).int != 0 and integer(offset),
+                'invalid historical request arguments')
     if 'seconds' in tool:
         require(integer(tool['seconds'], 1, 3600), 'invalid lookback')
     if tag == 'get_events':
-        require(_uid(tool['podUid']) and seen_identity(views, 'Pod', None, tool['podUid']), 'unbound event subject')
-        require(tool['podUid'] in event_subjects, 'event subject was not registered before admission')
+        require(_tool_guid(tool['podUid']), 'invalid event subject UID')
     if tag == 'probe_http':
         require(tool['target'] in (*APPS, 'backend-pod') and tool['endpoint'] in ('live', 'ready', 'item'),
                 'invalid probe request')
-        if tool['target'] != 'backend-pod':
+        if tool['target'] == 'backend-pod':
+            require(pod_name(tool['name']) and _tool_guid(tool['uid']), 'invalid Pod probe identity')
+        else:
             require(tool['name'] is None and tool['uid'] is None, 'invalid Service probe arguments')
-            return
-    if tag in ('get_pod', 'get_container_logs', 'probe_http'):
-        name, uid = tool['name'], tool.get('uid')
-        workload = tool.get('container') if tag == 'get_container_logs' else 'backend' if tag == 'probe_http' else None
-        require(pod_name(name) and (tag == 'get_pod' or _uid(uid) and workload in APPS and name.startswith(workload + '-'))
-                and seen_identity(views, 'Pod', name, uid, workload), 'unbound Pod request')
+    if tag == 'get_pod':
+        require(pod_name(tool['name']), 'invalid Pod name')
     if tag == 'get_container_logs':
         request_id = tool['requestId']
-        require(type(tool['previous']) is bool and integer(tool['lines'], 1, 100)
+        require(pod_name(tool['name']) and _tool_guid(tool['uid']) and tool['container'] in APPS
+                and type(tool['previous']) is bool and integer(tool['lines'], 1, 100)
                 and (request_id is None or isinstance(request_id, str)
                      and re.fullmatch(r'[A-Za-z0-9_.-]{1,64}', request_id)), 'invalid log arguments')
+
+
+def validate_tool_identity(tool, views):
+    tag = tool['tool']
+    if tag == 'get_events':
+        require(seen_identity(views, 'Pod', None, tool['podUid']), 'unbound event subject')
+    if tag in ('get_pod', 'get_container_logs') or tag == 'probe_http' and tool['target'] == 'backend-pod':
+        name, uid = tool['name'], tool.get('uid')
+        workload = tool.get('container') if tag == 'get_container_logs' else 'backend' if tag == 'probe_http' else None
+        require(workload is None or name.startswith(workload + '-'), 'Pod workload mismatch')
+        require(seen_identity(views, 'Pod', name, uid, workload), 'unbound Pod request')
+
+
+def tool_binding_failure(tool, cursors, observations, event_subjects):
+    tag = tool['tool']
+    if tag == 'get_events' and tool['podUid'] not in event_subjects:
+        return 'Use an observed Pod UID registered for events.'
+    if tool.get('cursor') is not None and cursors.get(tool['cursor']) != same_query(tool):
+        return 'Use the cursor returned for this exact query.'
+    if tag == 'get_evidence':
+        eid, offset = tool['evidenceId'], tool['offset']
+        if eid not in observations or offset > 0 and offset >= len(observations[eid][1]):
+            return 'Use an existing session evidenceId and an in-range offset.'
+    return None
+
+
+def validate_tool(tool, views, cursors, observations, event_subjects):
+    validate_tool_arguments(tool)
+    validate_tool_identity(tool, views)
+    failure = tool_binding_failure(tool, cursors, observations, event_subjects)
+    diagnostics = {
+        'Use an observed Pod UID registered for events.': 'event subject was not registered before admission',
+        'Use the cursor returned for this exact query.': 'unbound query cursor',
+        'Use an existing session evidenceId and an in-range offset.': 'unbound history request',
+    }
+    require(failure is None, diagnostics.get(failure, failure))
 
 
 def validate_decision(decision, intent, views, namespace):
@@ -673,6 +737,8 @@ def next_estimate(start, context, feedback):
     # Empty-user wire sizes from the pinned request configurations.
     primary = start['model'] == PRIMARY
     prefix = (9830 if primary else 4424) + (160 if start.get('podHandlePilot') else 0)
+    if 'treatment' in start:
+        prefix = TREATMENT_PREFIXES[start['treatment'], start['model']][1]
     if start['promptVersion'] == 9:
         prefix = 7852 if primary else 3601
     return 64 + ((prefix + 2) // 3 + (size + 1) // 2 if primary else (prefix + size + 1) // 2)

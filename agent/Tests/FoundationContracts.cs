@@ -255,9 +255,11 @@ internal static class FoundationContracts
     }
 
     internal static HttpResponseMessage Reply(string model, Decision decision, EvidenceAssertion[]? assertions,
-        string finish = "stop", int completion = 400)
+        string finish = "stop", int completion = 400, string[]? retention = null, Control? control = null)
     {
         var fields = JsonSerializer.SerializeToNode(decision, Catalogue.Json)!.AsObject();
+        if (retention != null) fields["retainViews"] = JsonSerializer.SerializeToNode(retention);
+        if (retention != null) fields["control"] = JsonSerializer.SerializeToNode(control, Catalogue.Json);
         JsonNode answer = fields;
         if (assertions != null)
         {
