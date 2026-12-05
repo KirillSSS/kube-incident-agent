@@ -15,6 +15,16 @@ try
     if (args.FirstOrDefault() == "--provider-replay")
         return args is [_, var model, var mode, var inputLimit, var dispatchLimit]
             ? await ProviderReplay.Run(temp.FullName, model, mode, inputLimit, dispatchLimit) : 2;
+    if (args is ["--reliability-review-fixture"])
+    {
+        await ReliabilityReviewContracts.Export(temp.FullName);
+        return 0;
+    }
+    if (args is ["--shared-fixture"])
+    {
+        await SharedReliabilityContracts.Run(temp.FullName, true);
+        return 0;
+    }
     if (args is ["--trace-fixture"])
     {
         await InvestigationContracts.TypedEvidenceRoundTrip(temp.FullName, export: true);
@@ -34,6 +44,7 @@ try
     await EvidenceAssertionContracts.Run(temp.FullName);
     await FoundationContracts.Run(temp.FullName);
     await InvestigationContracts.Run(temp.FullName);
+    await SharedReliabilityContracts.Run(temp.FullName, false);
     await ReplayTransportContracts.Run();
     Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");

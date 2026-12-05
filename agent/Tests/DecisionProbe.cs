@@ -22,7 +22,7 @@ internal static class DecisionProbe
         using var document = JsonDocument.Parse(archived);
         var model = document.RootElement.GetProperty("model").GetString()!;
         var context = document.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
-        var transport = new ReplayTransport(1, new ReplayTransport.SingleRequest());
+        var transport = new ReplayTransport(1, new IncidentAgent.SingleRequest());
         var key = mode == "prepare" ? null : File.ReadAllText("/run/groq/key").Trim();
         if (key != null && (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)))
             throw new InvalidDataException("Invalid credential file.");

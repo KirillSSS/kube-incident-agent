@@ -22,6 +22,7 @@ public sealed record EvidenceView(Guid SessionId, Guid EvidenceId, string ViewId
 // One instance per investigation. The journal is committed before a view becomes addressable.
 public sealed class EvidenceSession(string directory, IEvidenceSource source)
 {
+    internal const int ViewCharacters = 4000;
     public Guid Id { get; } = Guid.NewGuid();
     private readonly Dictionary<Guid, Observation> records = [];
     private readonly Dictionary<string, (Tool Query, string Token)> cursors = [];
@@ -103,8 +104,12 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         }
     }
 
+    internal EvidenceView Recover(History request, bool wireBound) => View(records[request.EvidenceId], request.Offset, wireBound);
+
+    internal void ValidateInvestigationBatch(IReadOnlyList<Tool> batch) => ValidateBatch(batch, true, true);
+
     public async Task<IReadOnlyList<EvidenceView>> Execute(IReadOnlyList<Tool> batch, CancellationToken token,
-        bool requireKnownEventSubject = false, Action? onAdmission = null, bool journalRegistrations = false)
+        bool requireKnownEventSubject = false, Action? onAdmission = null, bool journalRegistrations = false, bool wireBound = false)
     {
         await gate.WaitAsync(token);
         try
@@ -129,7 +134,7 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 {
                     var original = records[h.EvidenceId];
                     counts.EvidenceRetrievals++;
-                    var view = View(original, h.Offset) with { Operations = counts, Execution = Execution() };
+                    var view = Recover(h, wireBound) with { Operations = counts, Execution = Execution() };
                     Append(new { sessionId = Id, view.Execution, view.Operations, view.EvidenceId, view.ViewId,
                         originalCallId = original.CallId });
                     RecordedTools++;
@@ -179,10 +184,10 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 {
                     if (index == 1 && tool is Pod or Deployment) containersOffset = rows.Count;
                     var row = JsonSerializer.SerializeToElement(collected.Rows[index], Catalogue.Json);
-                    foreach (var part in BoundedRows(row, index))
+                    foreach (var part in BoundedRows(row, index, wireBound))
                     {
                         var size = System.Text.Encoding.UTF8.GetByteCount(part.GetRawText());
-                        if (size > 4000 || stored + size > 250 * 1024)
+                        if (size > ViewCharacters || wireBound && RowWireBytes(part) > ViewCharacters || stored + size > 250 * 1024)
                         {
                             storageTruncated = true;
                             continue;
@@ -214,7 +219,7 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 Append(observation);
                 RecordedTools++;
                 records.Add(observation.EvidenceId, observation);
-                views.Add(View(observation, offset));
+                views.Add(View(observation, offset, wireBound));
                 if (status == Status.Cancelled || OperationBudget.Current.Value?.Remaining == 0) break;
             }
             return views;
@@ -237,10 +242,10 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
 
     // Split oversized composite projections at field and array boundaries. The path identifies
     // the original section for a subsequent detail view. An oversized scalar is a collection limit.
-    private static IEnumerable<JsonElement> BoundedRows(JsonElement value, int index, string path = "")
+    private static IEnumerable<JsonElement> BoundedRows(JsonElement value, int index, bool wireBound, string path = "")
     {
         var part = path.Length == 0 ? value : JsonSerializer.SerializeToElement(new { row = index, path, value });
-        if (part.GetRawText().Length <= 4000 || value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+        if (part.GetRawText().Length <= ViewCharacters && (!wireBound || RowWireBytes(part) <= ViewCharacters) || value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
         {
             yield return part;
             yield break;
@@ -250,14 +255,14 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
             foreach (var field in value.EnumerateObject())
             {
                 var escaped = field.Name.Replace("~", "~0").Replace("/", "~1");
-                foreach (var item in BoundedRows(field.Value, index, $"{path}/{escaped}")) yield return item;
+                foreach (var item in BoundedRows(field.Value, index, wireBound, $"{path}/{escaped}")) yield return item;
             }
         }
         else
         {
             int ordinal = 0;
             foreach (var element in value.EnumerateArray())
-                foreach (var item in BoundedRows(element, index, $"{path}/{ordinal++}")) yield return item;
+                foreach (var item in BoundedRows(element, index, wireBound, $"{path}/{ordinal++}")) yield return item;
         }
     }
 
@@ -271,17 +276,21 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         _ => null
     };
 
-    private static EvidenceView View(Observation o, int offset)
+    private static int RowWireBytes(JsonElement row) => Groq.ContextWireBytes(JsonSerializer.Serialize(row, Catalogue.Json));
+
+    private static EvidenceView View(Observation o, int offset, bool wireBound)
     {
         var rows = new List<JsonElement>();
-        int size = 0;
+        int size = 0, wireSize = 0;
         int countLimit = offset == 0 && o.Source is Deployment or Pod or Service ? 1 : 5;
         foreach (var row in o.Rows.Skip(offset))
         {
             var length = row.GetRawText().Length;
-            if (size + length > 4000 || rows.Count == countLimit) break;
+            int wireLength = wireBound ? RowWireBytes(row) + (rows.Count == 0 ? 0 : 1) : 0;
+            if (size + length > ViewCharacters || wireSize + wireLength > ViewCharacters || rows.Count == countLimit) break;
             rows.Add(row);
             size += length;
+            wireSize += wireLength;
         }
         int end = offset + rows.Count;
         JsonElement? identity = null;

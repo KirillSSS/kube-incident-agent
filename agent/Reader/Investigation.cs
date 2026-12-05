@@ -11,7 +11,7 @@ internal sealed record Result(int SchemaVersion, Guid SessionId, Guid IncidentId
     Claim[] FactualClaims, string[] AlternativeHypotheses, string[] Limitations, string TerminationReason,
     bool TraceComplete, string? TraceSha256, int AdmittedTools, int StartedTools, int RecordedTools);
 
-internal sealed class Investigation(EvidenceSession evidence, Groq provider, int inputLimit)
+internal sealed class Investigation(EvidenceSession evidence, Groq provider, int inputLimit, int? dispatchLimit = null, TimeProvider? clock = null, string? replayMode = null)
 {
     private static string[] CorrectionFeedback(string rejection, string? rule, ToolArgumentRejection[]? errors)
     {
@@ -27,12 +27,15 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
     {
         if (incident.SchemaVersion != 1 || incident.IncidentId == Guid.Empty || incident.Namespace != "incident-lab" ||
             !Decision.Text(incident.Symptom, 256) || inputLimit is not (ReducedInput or PilotInput)) throw new InvalidDataException();
+        if (dispatchLimit is < 0 or > Attempts || dispatchLimit.HasValue && !provider.PilotBudget) throw new InvalidDataException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(WallSeconds));
         var token = deadline.Token;
-        var elapsed = Stopwatch.StartNew();
+        var time = clock ?? TimeProvider.System;
+        long began = time.GetTimestamp();
+        double ElapsedMs() => time.GetElapsedTime(began).TotalMilliseconds;
         var views = new List<EvidenceView>();
-        int attempts = 0, corrections = 0;
+        int attempts = 0, corrections = 0, older = 0;
         long input = 0, output = 0;
         int completionLimit = provider.CompletionLimit;
         var operations = new OperationBudget();
@@ -62,6 +65,14 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 start["evidenceJournalVersion"] = 2;
                 if (provider.PilotBudget) start["budgetVersion"] = PilotBudgetVersion;
             }
+            Quota? quota = null;
+            bool shared = dispatchLimit.HasValue, finalOnly = false;
+            if (shared)
+            {
+                start["reliabilityVersion"] = 2;
+                start["dispatchLimit"] = dispatchLimit;
+                if (replayMode != null) start["replayMode"] = replayMode;
+            }
             evidence.Append(start);
             for (int iteration = 1; iteration <= Iterations; iteration++)
             {
@@ -70,54 +81,70 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
-                    string body = "";
-                    int estimate = int.MaxValue;
-                    foreach (var feedback in correctionsToTry ?? new string?[] { null })
+
+                    (string Body, int Estimate) Build(bool final) => InvestigationContext.Build(provider, incident,
+                        views, older, correctionsToTry, iteration, Tools - evidence.AdmittedTools, operations.Remaining,
+                        dispatchLimit - attempts, final, inputLimit, input, handles);
+                    var (body, estimate) = Build(finalOnly);
+                    long admissionMs = (long)ElapsedMs();
+                    if (shared) evidence.Append(new { type = "admission", iteration, admissionMs }, timestamp: true);
+                    if (shared && !finalOnly && !InvestigationLimits.OrdinaryFits(iteration, attempts, dispatchLimit!.Value,
+                            estimate, inputLimit, input, output, completionLimit, admissionMs, quota))
                     {
-                        var context = JsonSerializer.Serialize(new { incident, views = views.Select(v => new { v.ViewId, v.EvidenceId,
-                                v.Source, v.Started, v.Ended, v.Status, v.Limitation, v.ResourceVersion, v.Cursor,
-                                v.TotalStoredRows, v.NextOffset, v.TargetIdentity, v.Rows }), feedback, iteration,
-                            remainingToolRequests = Tools - evidence.AdmittedTools, remainingOperations = operations.Remaining }, Catalogue.Json);
-                        if (provider.Handles)
+                        finalOnly = true;
+                        if (correctionsToTry != null)
                         {
-                            var pilotContext = JsonNode.Parse(context)!.AsObject();
-                            pilotContext["podHandles"] = JsonSerializer.SerializeToNode(handles, Catalogue.Json);
-                            context = pilotContext.ToJsonString(Catalogue.Json);
+                            evidence.Append(new { type = "reserveFinal", iteration, admissionMs }, timestamp: true);
+                            break;
                         }
-                        var candidate = provider.Request(context);
-                        int candidateEstimate = provider.EstimateInput(candidate);
-                        if (candidateEstimate < estimate)
-                        {
-                            body = candidate;
-                            estimate = candidateEstimate;
-                        }
-                        if (estimate <= inputLimit && input + estimate <= Input) break;
+                        (body, estimate) = Build(true);
+                    }
+                    if (shared)
+                    {
+                        if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
+                        if (attempts >= dispatchLimit) throw new InvestigationLimit("DispatchLimit");
+                        if (quota?.RemainingDailyRequests == 0 || quota?.RemainingMinuteTokens < estimate + completionLimit)
+                            throw new InvestigationLimit("ProviderQuotaInsufficient");
+                        if (admissionMs > (WallSeconds - AttemptSeconds) * 1000)
+                            throw new InvestigationLimit("FinalizationTimeInsufficient");
                     }
                     if (estimate > inputLimit) throw new InvestigationLimit("ContextBudgetExceeded");
                     if (input + estimate > Input || output + completionLimit > Output) throw new InvestigationLimit("TokenBudgetExhausted");
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
                     token.ThrowIfCancellationRequested();
+                    if (correctionsToTry != null) corrections++;
                     attempts++;
                     evidence.Append(new { type = "request", iteration, attempt = attempts, estimate, body }, timestamp: provider.Foundation);
                     input += estimate;
                     output += completionLimit;
-                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    timeout.CancelAfter(TimeSpan.FromSeconds(AttemptSeconds));
+                    using var attemptDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(AttemptSeconds), time);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, attemptDeadline.Token);
                     Reply reply;
                     var timer = Stopwatch.StartNew();
                     try { reply = await provider.Send(body, timeout.Token); }
                     catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
                     {
-                        evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts,
-                            durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = completionLimit },
-                            timestamp: provider.Foundation);
+                        string reason = ex is OperationCanceledException && attemptDeadline.IsCancellationRequested && !token.IsCancellationRequested
+                            ? "ProviderTimeout" : "ProviderTransportOrEnvelope";
+                        if (shared)
+                            evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts, reason,
+                                durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = completionLimit },
+                                timestamp: true);
+                        else
+                            evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts,
+                                durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = completionLimit },
+                                timestamp: provider.Foundation);
                         token.ThrowIfCancellationRequested();
-                        return End("ProviderFailed", ex is OperationCanceledException ? "ProviderTimeout" : "ProviderTransportOrEnvelope");
+                        return End("ProviderFailed", shared ? reason :
+                            ex is OperationCanceledException ? "ProviderTimeout" : "ProviderTransportOrEnvelope");
                     }
                     var billedInput = reply.Usage.Input ?? estimate;
                     var billedOutput = reply.Usage.Output ?? completionLimit;
-                    input += (reply.Usage.Inconsistent ? Math.Max(estimate, billedInput) : billedInput) - (long)estimate;
-                    output += (reply.Usage.Inconsistent ? Math.Max(completionLimit, billedOutput) : billedOutput) - (long)completionLimit;
+                    long chargedInput = reply.Usage.Inconsistent ? Math.Max(estimate, billedInput) : billedInput;
+                    long chargedOutput = reply.Usage.Inconsistent ? Math.Max(completionLimit, billedOutput) : billedOutput;
+                    input += chargedInput - estimate;
+                    output += chargedOutput - completionLimit;
+                    if (shared) quota = reply.Quota.AfterRequest(quota, chargedInput + chargedOutput);
                     evidence.Append(new { type = "response", iteration, attempt = attempts, reply.Status, reply.Finish,
                         reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType,
                         reply.ErrorMessage, reply.Rejection, durationMs = timer.Elapsed.TotalMilliseconds,
@@ -143,6 +170,29 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                         var (resolved, bindings) = provider.Handles ? PodHandles.Resolve(decision, handles) : (decision, []);
                         var tools = resolved.Validate(views);
                         EvidenceAssertions.Validate(evidence.Id, views, assertions);
+                        if (finalOnly && tools.Length > 0) throw new DecisionFailure("FinalizationOnly", rule: "Choose Finalize or Abstain.");
+                        long batchMs = 0;
+                        if (shared && tools.Length > 0)
+                        {
+                            evidence.ValidateInvestigationBatch(tools);
+                            var forecast = views.Concat(tools.OfType<History>().Select(h => evidence.Recover(h, true))).ToArray();
+                            int wireBytes = tools.Where(t => t is not History).Sum(InvestigationContext.FutureViewBytes);
+                            int pageAllowance = (wireBytes + 1) / 2;
+                            int cap = inputLimit - pageAllowance;
+                            var final = InvestigationContext.Build(provider, incident, forecast, views.Count, null, iteration + 1,
+                                Tools - evidence.AdmittedTools - tools.Length, operations.Remaining, dispatchLimit - attempts,
+                                true, cap, input + pageAllowance, handles, tools);
+                            batchMs = (long)ElapsedMs();
+                            if (evidence.AdmittedTools + tools.Length > Tools || operations.Remaining == 0 && tools.Any(t => t is not History)
+                                || batchMs + 8000 * tools.Length + AttemptSeconds * 1000 > WallSeconds * 1000
+                                || final.Estimate > cap || input + final.Estimate + pageAllowance > Input || output + completionLimit > Output
+                                || quota?.RemainingDailyRequests == 0 || quota?.RemainingMinuteTokens < final.Estimate + pageAllowance + completionLimit)
+                            {
+                                finalOnly = true;
+                                evidence.Append(new { type = "reserveFinal", iteration, admissionMs = batchMs, withheld = resolved }, timestamp: true);
+                                break;
+                            }
+                        }
                         if (evidence.AdmittedTools + tools.Length > Tools) throw new InvestigationLimit("ToolRequestLimit");
                         if (operations.Remaining == 0 && tools.Any(t => t is not History)) throw new InvestigationLimit("OperationLimit");
                         token.ThrowIfCancellationRequested();
@@ -151,11 +201,15 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             var observations = await evidence.Execute(tools, token, requireKnownEventSubject: true,
                                 onAdmission: () =>
                                 {
-                                    if (provider.Foundation)
+                                    if (shared)
+                                        evidence.Append(new { type = "proposedTools", iteration, decision = resolved,
+                                            submitted = decision, bindings, assertions, admissionMs = batchMs }, timestamp: true);
+                                    else if (provider.Foundation)
                                         evidence.Append(new { type = "proposedTools", iteration, decision = resolved,
                                             submitted = decision, bindings, assertions }, timestamp: true);
                                     else evidence.Append(new { type = "proposedTools", iteration, decision });
-                                }, journalRegistrations: provider.Foundation);
+                                }, journalRegistrations: provider.Foundation, wireBound: shared);
+                            older = views.Count;
                             views.AddRange(observations);
                             if (observations.Count < tools.Length)
                                 evidence.Append(new { type = "batchStopped", iteration, remaining = tools.Length - observations.Count,
@@ -180,8 +234,11 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                         };
                         evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                             shape = decision?.Shape(), rule, argumentErrors }, timestamp: provider.Foundation);
+                        if (finalOnly && (attempts >= dispatchLimit || attempts >= Attempts || correctionsToTry != null ||
+                            corrections >= Corrections || ElapsedMs() / 1000 + AttemptSeconds > WallSeconds ||
+                            output + completionLimit > Output))
+                            return End("InvalidModelResponse", "InvalidFinalDecision");
                         if (correctionsToTry != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");
-                        corrections++;
                         correctionsToTry = CorrectionFeedback(rejection, rule, argumentErrors);
                     }
                 }
@@ -198,7 +255,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 "BudgetExceeded", cancellation.IsCancellationRequested ? "Requested" : "Deadline"); }
             catch (Exception ex) when (ex is not EvidencePersistenceException) { result = End("ExecutionFailed","RuntimeFailure", complete:false); }
             result = result with { TraceSha256 = evidence.Digest() };
-            evidence.Append(new { type = "terminal", result, ended = DateTimeOffset.UtcNow, elapsedMs = elapsed.Elapsed.TotalMilliseconds, attempts, toolsUsed = evidence.AdmittedTools, executedTools = evidence.StartedTools, recordedTools = evidence.RecordedTools });
+            evidence.Append(new { type = "terminal", result, ended = DateTimeOffset.UtcNow, elapsedMs = ElapsedMs(), attempts, toolsUsed = evidence.AdmittedTools, executedTools = evidence.StartedTools, recordedTools = evidence.RecordedTools });
             return result;
         }
         catch (EvidencePersistenceException) { return End("ExecutionFailed","ArtifactsUnavailable",complete:false); }

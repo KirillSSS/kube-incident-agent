@@ -187,6 +187,9 @@ def profile(start, incident, result):
     require(not pilot_budget or (integer(start['budgetVersion'], 2, 2) and current
             and start['podHandlePilot'] is False and current_evidence_journal(start)),
             'unsupported investigation budget version')
+    if 'reliabilityVersion' in start or 'dispatchLimit' in start:
+        require(pilot_budget and integer(start.get('reliabilityVersion'), 1, 2)
+                and integer(start.get('dispatchLimit'), 0, 16), 'unsupported shared reliability configuration')
     require(integer(start['maxCompletion'], 3000, 3000) if pilot_budget else
             integer(start['maxCompletion'], 2000, 2000), 'unexpected Foundation completion limit')
     require((legacy and 'foundationVersion' not in start and 'podHandlePilot' not in start or current)
@@ -213,6 +216,7 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
             'unexpected Foundation request configuration')
     require(set(ctx) == {'incident', 'views', 'feedback', 'iteration', 'remainingToolRequests', 'remainingOperations'}
             | ({'podHandles'} if handle_pilot else set())
+            | ({'allowedIntents', 'remainingDispatches', 'evidenceIndex'} if 'reliabilityVersion' in start else set())
             and canonical(ctx['incident']) == canonical(incident) and integer(ctx['iteration'], iteration, iteration)
             and integer(ctx['remainingToolRequests'], 20 - admitted, 20 - admitted)
             and integer(ctx['remainingOperations'], 60 - operations, 60 - operations)
@@ -639,13 +643,52 @@ def empty_result(result, incident, limitations):
             and result['limitations'] == limitations, 'unexpected diagnosis in a non-diagnosed result')
 
 
-def technical_terminal(result, incident, phase, termination, corrected, iteration, attempts, admitted, operations):
+def context_wire_bytes(start, context):
+    """Measure the compact .NET user JSON nested inside the relaxed transport JSON."""
+    from verify_first_investigation import JsonNumber, Projection
+
+    def encode(value, typed_time=False):
+        if isinstance(value, JsonNumber):
+            return value.wire
+        if isinstance(value, Projection):
+            value = dict(value, rows=value.exact[0], targetIdentity=value.exact[1])
+        if isinstance(value, dict):
+            return '{' + ','.join(encode(k) + ':' + encode(v, k in ('started', 'ended') and 'viewId' in value)
+                                  for k, v in value.items()) + '}'
+        if isinstance(value, list):
+            return '[' + ','.join(encode(v) for v in value) + ']'
+        encoded = json.dumps(value, ensure_ascii=True)
+        if isinstance(value, str) and (not typed_time or start['promptVersion'] == 9 or start.get('podHandlePilot') or 'reliabilityVersion' in start):
+            inner = re.sub(r'\\.', lambda m: r'\u0022' if m[0] == r'\"' else m[0], encoded[1:-1])
+            encoded = '"' + inner + '"'
+            for char in "<>+&'`":
+                encoded = encoded.replace(char, f'\\u{ord(char):04X}')
+        return encoded
+
+    return len(json.dumps(encode(context), ensure_ascii=False).encode()) - 2
+
+
+def next_estimate(start, context, feedback):
+    size = context_wire_bytes(start, dict(context, feedback=feedback))
+    # Empty-user wire sizes from the pinned request configurations.
+    primary = start['model'] == PRIMARY
+    prefix = (9830 if primary else 4424) + (160 if start.get('podHandlePilot') else 0)
+    if start['promptVersion'] == 9:
+        prefix = 7852 if primary else 3601
+    return 64 + ((prefix + 2) // 3 + (size + 1) // 2 if primary else (prefix + size + 1) // 2)
+
+
+def technical_terminal(result, incident, phase, termination, corrected, iteration, attempts, admitted, operations,
+                       admission_reason, elapsed_ms, failure_reason=None):
     empty_result(result, incident, [])
     outcome = result['outcome'], result['terminationReason']
     if outcome in (('Cancelled', 'Requested'), ('BudgetExceeded', 'Deadline')):
-        require(phase != 'done', 'cancelled trace already finalized')
+        require(phase != 'done' and (outcome[1] != 'Deadline' or elapsed_ms >= 180000),
+                'unsubstantiated deadline or cancellation')
     elif termination is not None:
         require(outcome == termination, 'provider failure or overrun outcome mismatch')
+    elif phase == 'attemptFailure' and failure_reason is not None:
+        require(outcome == ('ProviderFailed', failure_reason), 'provider failure differs from attempt classification')
     elif phase == 'attemptFailure':
         require(outcome in (('ProviderFailed', 'ProviderTimeout'), ('ProviderFailed', 'ProviderTransportOrEnvelope')),
                 'transport failure outcome mismatch')
@@ -655,7 +698,7 @@ def technical_terminal(result, incident, phase, termination, corrected, iteratio
     else:
         reason = outcome[1]
         require(outcome[0] == 'BudgetExceeded' and (
-            phase in ('next', 'correction') and reason in ('ContextBudgetExceeded', 'TokenBudgetExhausted')
+            phase in ('next', 'correction') and admission_reason is not None and reason == admission_reason
             or phase in ('next', 'correction') and reason == 'AttemptLimit' and attempts == 16
             or phase == 'next' and reason == 'IterationLimit' and iteration == 12
             or phase == 'decision' and reason == 'ToolRequestLimit' and admitted + 3 > 20

@@ -69,6 +69,10 @@ jobs:
             python3 tests/verify_first_investigation.py --offline-fixture
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --foundation-fixture |
             python3 tests/test_foundation_trace.py --writer-fixtures
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --shared-fixture |
+            python3 tests/test_shared_capacity.py
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --reliability-review-fixture |
+            python3 tests/test_reliability_review.py --writer-fixtures
           docker build -f agent/Dockerfile -t kube-incident-investigator:t05-1 agent
           reader_hash=$(docker run --rm --network none --read-only --entrypoint sha256sum kube-incident-investigator:t05-1 /app/Reader.dll)
           reader_hash=${reader_hash%% *}
@@ -78,15 +82,19 @@ jobs:
               dispatch_limit=3
               docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -i \
                 kube-incident-investigator-tests:t05-1 --provider-replay "$model" offline 12000 "$dispatch_limit" < "$input" |
+                tee "$RUNNER_TEMP/current-replay.json" |
                 python3 tests/verify_g1_replay.py --model "$model" --mode offline --case "$case" \
                   --input "$input" --reader-sha256 "$reader_hash" --dispatch-limit "$dispatch_limit"
+              if [[ "$case" == diagnosis ]]; then
+                python3 tests/test_g1_acceptance.py --mode-fixture "$RUNNER_TEMP/current-replay.json" "$reader_hash"
+              fi
             done
           done
           for input_limit in 4500 12000; do
             for dispatch_limit in 2 6; do
               status=0
               docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m -i \
-                kube-incident-investigator-tests:t05-1 --provider-replay openai/gpt-oss-120b offline-exhaust \
+                kube-incident-investigator-tests:t05-1 --provider-replay openai/gpt-oss-120b offline-g1-exhaust \
                 "$input_limit" "$dispatch_limit" < tests/fixtures/g1-replay/diagnosis.json \
                 > "$RUNNER_TEMP/$input_limit-$dispatch_limit.json" || status=$?
               test "$status" -eq 1

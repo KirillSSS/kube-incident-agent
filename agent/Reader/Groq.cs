@@ -15,7 +15,18 @@ internal sealed record Usage(int? Input = null, int? Output = null, int? Total =
     public bool Inconsistent => CompletionLimitExceeded || Cached > Input || Reasoning > Output ||
         (Total.HasValue && Input.HasValue && Output.HasValue && Total != (long)Input + Output);
 }
-internal sealed record Quota(int? RemainingDailyRequests, int? RemainingMinuteTokens, double? RetryAfterSeconds);
+internal sealed record Quota(int? RemainingDailyRequests, int? RemainingMinuteTokens, double? RetryAfterSeconds)
+{
+    internal Quota AfterRequest(Quota? prior, long tokens)
+    {
+        static int? Remaining(int? before, long used) =>
+            before.HasValue ? (int)Math.Max(0, before.Value - used) : null;
+        return this with {
+            RemainingDailyRequests = RemainingDailyRequests ?? Remaining(prior?.RemainingDailyRequests, 1),
+            RemainingMinuteTokens = RemainingMinuteTokens ?? Remaining(prior?.RemainingMinuteTokens, tokens)
+        };
+    }
+}
 internal sealed record Reply(int Status, string Finish, string? Content, Usage Usage, Quota Quota,
     string? RequestId = null, string? CompletionId = null, string? ErrorCode = null, string? Rejection = null,
     string? ErrorType = null, string? ErrorMessage = null);
@@ -91,7 +102,7 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
     {
         var key = File.ReadAllText("/run/groq/key").Trim();
         if (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)) throw new InvalidDataException();
-        var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+        var http = new HttpClient(new SingleRequest())
         { Timeout = Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = 128 * 1024 };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
         return http;
@@ -154,6 +165,9 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
         if (!strict) body["reasoning_format"] = "hidden";
         return JsonSerializer.Serialize(body, TransportJson);
     }
+
+    internal static int ContextWireBytes(string context) =>
+        JsonSerializer.SerializeToUtf8Bytes(context, TransportJson).Length - 2;
 
     private int? prefixBytes;
 

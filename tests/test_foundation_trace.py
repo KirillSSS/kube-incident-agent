@@ -382,12 +382,16 @@ def premature_request(records):
 
 
 def transport_failure(records):
-    request, response = records[1:3]
+    request = next(r for r in records if r.get('type') == 'request')
+    response = next(r for r in records if r.get('type') == 'response')
     require(request['type'] == 'request' and response['type'] == 'response', 'missing transport test setup')
-    records[2] = {key: response[key] for key in ('iteration', 'attempt', 'time', 'durationMs')}
-    records[2].update(type='attemptFailure', reservedInput=request['estimate'], reservedOutput=records[0]['maxCompletion'])
+    for key in set(response) - {'iteration', 'attempt', 'time', 'durationMs'}:
+        del response[key]
+    response.update(type='attemptFailure', reservedInput=request['estimate'], reservedOutput=records[0]['maxCompletion'])
+    if records[0].get('reliabilityVersion') == 2:
+        response['reason'] = 'ProviderTransportOrEnvelope'
     records[-1]['result']['terminationReason'] = 'ProviderTransportOrEnvelope'
-    return records[2]
+    return response
 
 
 def wrong_binding(records):

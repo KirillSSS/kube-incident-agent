@@ -92,7 +92,10 @@ internal static class InvestigationCli
         Console.CancelKeyPress += cancel;
         try
         {
-            var result = await Investigate(model, session, http, limit, incident, stop.Token);
+            var dispatchSetting = Environment.GetEnvironmentVariable("INVESTIGATION_DISPATCH_LIMIT");
+            int dispatchLimit = dispatchSetting == null ? InvestigationLimits.Attempts : int.Parse(dispatchSetting,
+                System.Globalization.CultureInfo.InvariantCulture);
+            var result = await Investigate(model, session, http, limit, incident, stop.Token, dispatchLimit);
             Console.WriteLine(JsonSerializer.Serialize(result, Catalogue.Json));
             return result.Outcome is "Diagnosed" or "Inconclusive" ? 0 : 1;
         }
@@ -100,8 +103,8 @@ internal static class InvestigationCli
     }
 
     internal static Task<Result> Investigate(string model, EvidenceSession session, HttpClient http, int inputLimit,
-        Incident incident, CancellationToken token) =>
-        new Investigation(session, SharedProvider(http, model), inputLimit).Run(incident, token);
+        Incident incident, CancellationToken token, int dispatchLimit = InvestigationLimits.Attempts, string? replayMode = null) =>
+        new Investigation(session, SharedProvider(http, model), inputLimit, dispatchLimit, replayMode: replayMode).Run(incident, token);
 
     private static Groq SharedProvider(HttpClient http, string model) => new(http, model, DecisionProtocol.Foundation);
 }

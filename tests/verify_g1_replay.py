@@ -8,13 +8,14 @@ import sys
 from foundation_trace import ALTERNATIVE, PRIMARY, canonical, current_evidence_journal, integer, verified_normalized_diagnosis
 from verify_first_investigation import parse_json, require, trace
 
-MODE_OFFLINE = ('offline', 'offline-corrections', 'offline-exhaust', 'offline-http-failure')
+MODE_OFFLINE = ('offline', 'offline-corrections', 'offline-exhaust', 'offline-g1-exhaust', 'offline-http-failure')
 CASES = ('diagnosis', 'abstain')
 HISTORICAL_LIMITS = {'diagnosis': 5, 'abstain': 3}
 PILOT_INPUT = 12000
 
 
 def verify(receipt, raw_input, model, mode, case, reader_sha256, *, dispatch_limit=None, input_limit=None):
+    require(mode in (*MODE_OFFLINE, 'authorized-provider'), 'unknown replay mode')
     specification = parse_json(raw_input)
     require(receipt['mode'] == mode and receipt['model'] == model and receipt['readerSha256'] == reader_sha256
             and receipt['inputSha256'] == hashlib.sha256(raw_input).hexdigest(),
@@ -26,6 +27,10 @@ def verify(receipt, raw_input, model, mode, case, reader_sha256, *, dispatch_lim
     start, *events, end = records
     require(start['model'] == model and current_evidence_journal(start) and start['podHandlePilot'] is False,
             'replay journal configuration mismatch')
+    if mode == 'authorized-provider' and (dispatch_limit is not None or input_limit is not None):
+        require(integer(receipt.get('replayVersion'), 3, 3) and start.get('reliabilityVersion') == 2
+                and start.get('replayMode') == mode,
+                'current authorized-provider verification requires replay v3')
     if dispatch_limit is None and input_limit is None:
         require('replayVersion' not in receipt and 'budgetVersion' not in start
                 and specification['profile'] == {'diagnosis': 'paid', 'abstain': 'free'}[case]
@@ -33,16 +38,21 @@ def verify(receipt, raw_input, model, mode, case, reader_sha256, *, dispatch_lim
                 'historical replay configuration mismatch')
         limit = HISTORICAL_LIMITS[case]
     else:
-        require(integer(receipt.get('replayVersion'), 2, 2) and integer(start.get('budgetVersion'), 2, 2)
+        require(integer(receipt.get('replayVersion'), 3 if 'reliabilityVersion' in start else 2,
+                        3 if 'reliabilityVersion' in start else 2) and integer(start.get('budgetVersion'), 2, 2)
                 and integer(dispatch_limit, 1, 16) and integer(input_limit)
                 and (input_limit == PILOT_INPUT or mode in MODE_OFFLINE and input_limit == 4500)
-                and start['inputLimit'] == input_limit, 'prospective replay configuration mismatch')
+                and start['inputLimit'] == input_limit
+                and (start.get('reliabilityVersion') != 2 or start.get('replayMode') == mode)
+                and (mode != 'offline-g1-exhaust' or receipt['replayVersion'] == 2),
+                'prospective replay configuration mismatch')
         limit = dispatch_limit
     result = receipt['result']
     trace(raw, incident, result, foundation=True)
     dispatch = receipt['dispatch']
     sent, blocked = dispatch['forwarded'], dispatch['blocked']
     require(type(dispatch['limit']) is int and dispatch['limit'] == limit
+            and ('reliabilityVersion' not in start or start['dispatchLimit'] == limit and blocked == 0)
             and type(sent) is int and 0 <= sent <= limit and type(blocked) is int and blocked in (0, 1)
             and end['attempts'] == sent + blocked, 'dispatch ledger differs from journal attempts')
     if blocked:
@@ -100,7 +110,8 @@ def main():
         args.input_limit = PILOT_INPUT
     checked = verify(parse_json(sys.stdin.buffer.read()), args.input.read_bytes(), args.model, args.mode, args.case,
                      args.reader_sha256, dispatch_limit=args.dispatch_limit, input_limit=args.input_limit)
-    print(f'Verified {args.mode} {args.model} {args.case}: {checked}')
+    scope = ' archived' if args.dispatch_limit is None else ''
+    print(f'Verified{scope} {args.mode} {args.model} {args.case}: {checked}')
     require(args.integrity_only or checked['casePassed'], 'trajectory did not meet its required decision outcome')
 
 

@@ -13,7 +13,7 @@ internal static class ProviderReplay
         string inputLimit, string dispatchLimit)
     {
         if (model is not (Groq.Primary or Groq.Alternative) ||
-            mode is not ("offline" or "offline-corrections" or "offline-exhaust" or "offline-http-failure" or "authorized-provider"))
+            mode is not ("offline" or "offline-corrections" or "offline-exhaust" or "offline-g1-exhaust" or "offline-http-failure" or "authorized-provider"))
             return 2;
 
         bool live = mode == "authorized-provider";
@@ -39,7 +39,7 @@ internal static class ProviderReplay
         if (key != null && (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)))
             throw new InvalidDataException("Invalid credential file.");
         var transport = new ReplayTransport(allowance,
-            live ? new ReplayTransport.SingleRequest() : FixtureProvider(model, specification, mode));
+            live ? new IncidentAgent.SingleRequest() : FixtureProvider(model, specification, mode));
         using var http = ReplayTransport.Client(transport, key);
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
@@ -47,11 +47,15 @@ internal static class ProviderReplay
         try
         {
             var session = new EvidenceSession(directory, new Snapshot(specification.Reads));
-            var result = await InvestigationCli.Investigate(model, session, http, limit, specification.Incident, stop.Token);
+            bool historical = mode == "offline-g1-exhaust";
+            var result = historical
+                ? await new Investigation(session, new Groq(http, model, DecisionProtocol.Foundation), limit)
+                    .Run(specification.Incident, stop.Token)
+                : await InvestigationCli.Investigate(model, session, http, limit, specification.Incident, stop.Token, allowance, mode);
             var path = Path.Combine(directory, session.Id + ".jsonl");
             Console.WriteLine(JsonSerializer.Serialize(new
             {
-                replayVersion = 2, mode, model, inputSha256 = Digest(bytes.AsSpan(0, length)),
+                replayVersion = historical ? 2 : 3, mode, model, inputSha256 = Digest(bytes.AsSpan(0, length)),
                 readerSha256 = Digest(File.ReadAllBytes(typeof(EvidenceSession).Assembly.Location)),
                 incident = specification.Incident, result, dispatch = transport.Accounting,
                 journal = File.Exists(path) ? Convert.ToBase64String(File.ReadAllBytes(path)) : null
@@ -94,7 +98,7 @@ internal static class ProviderReplay
             if (mode == "offline-corrections" && iteration <= (diagnostic ? 2 : 1) &&
                 context.RootElement.GetProperty("feedback").ValueKind == JsonValueKind.Null)
                 return FoundationContracts.Reply(model, new(1, "Abstain", [], null, ["Truncated"]), [], finish: "length");
-            if (mode == "offline-exhaust" || diagnostic && iteration <= 2)
+            if (mode is "offline-exhaust" or "offline-g1-exhaust" || diagnostic && iteration <= 2)
             {
                 Tool tool = new Workloads();
                 if (diagnostic && iteration == 2)

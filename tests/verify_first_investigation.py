@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 import sys
 from uuid import UUID
@@ -13,13 +14,20 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def parse_json(raw):
+class JsonNumber:
+    def __init__(self, wire):
+        self.wire = wire
+        self.value = Decimal(wire)
+
+
+def parse_json(raw, *, exact=False):
     def unique(pairs):
         obj = dict(pairs)
         require(len(obj) == len(pairs), 'duplicate JSON property')
         return obj
 
-    return json.loads(raw, object_pairs_hook=unique)
+    return json.loads(raw, object_pairs_hook=unique,
+                      **(dict(parse_float=JsonNumber, parse_int=JsonNumber) if exact else {}))
 
 
 def timestamp(value):
@@ -30,7 +38,7 @@ def timestamp(value):
     return result
 
 
-def row_lengths(line):
+def row_lengths(line, *, wire=False):
     """Measure stored JSON elements in UTF-16 code units, as EvidenceSession.View does."""
     decoder = json.JSONDecoder()
     line = line.decode('utf-8')
@@ -47,7 +55,9 @@ def row_lengths(line):
     offset += 1  # opening array bracket
     while line[offset] != ']':
         _, end = decoder.raw_decode(line, offset)
-        lengths.append(len(line[offset:end].encode('utf-16-le')) // 2)
+        value = line[offset:end]
+        lengths.append(len(json.dumps(value, ensure_ascii=False).encode()) - 2
+                       if wire else len(value.encode('utf-16-le')) // 2)
         offset = end + (line[end] == ',')
     return lengths
 
@@ -80,16 +90,29 @@ def initial_projection_offset(observation):
     return boundary if boundary is not None else 0
 
 
-def project(observation, lengths, offset):
+class Projection(dict):
+    """The visible JSON, plus its lossless numeric values for projection equivalence."""
+
+
+def precise_project(observation, lengths, offset, exact, wire):
+    view = Projection(project(observation, lengths, offset, wire))
+    source = project(exact, lengths, offset, wire)
+    view.exact = (source['rows'], source['targetIdentity'])
+    return view
+
+
+def project(observation, lengths, offset, wire=None):
     rows = observation['rows']
     tool = observation['source']['tool']
     count_limit = 1 if offset == 0 and tool in ('get_deployment', 'get_pod', 'get_service') else 5
     end = offset
-    size = 0
+    size = wire_size = 0
     for length in lengths[offset:]:
-        if size + length > 4000 or end - offset == count_limit:
+        wire_length = wire[end] + (end > offset) if wire is not None else 0
+        if size + length > 4000 or wire_size + wire_length > 4000 or end - offset == count_limit:
             break
         size += length
+        wire_size += wire_length
         end += 1
     identity = None
     if rows and isinstance(rows[0], dict) and tool in (
@@ -155,6 +178,19 @@ def _trace(raw, incident, result, foundation):
     termination = None
     cursors, bindings, event_subjects = {}, {}, {}
     cancelled_collection = False
+    shared = foundation and 'reliabilityVersion' in start
+    quota = {}
+    planned = None
+    failure_reason = None
+    exact_observations = {}
+    wire_lengths = {}
+
+    def recover(tool):
+        eid = tool['evidenceId']
+        return precise_project(*observations[eid], tool['offset'], exact_observations[eid], wire_lengths[eid])
+
+    final_only = divert_correction = False
+    last_ms = older = 0
     phase = 'next'
     for event, line in zip(events, lines[1:-1]):
         kind = event.get('type')
@@ -164,10 +200,47 @@ def _trace(raw, incident, result, foundation):
             for key, maximum in (('attempt', 16), ('iteration', 12)):
                 require(key not in event or g1.integer(event[key], 1, maximum), 'invalid attempt or iteration counter')
             if hardened and kind in ('request', 'response', 'attemptFailure', 'proposedTools', 'batchStopped',
-                                     'rejected', 'terminalDecision'):
+                                     'rejected', 'terminalDecision', 'admission', 'reserveFinal'):
                 recorded = g1.instant(event['time'])
                 require(last_time <= recorded <= terminal_time, 'decision timestamp outside causal order')
                 last_time = recorded
+        if shared and planned is not None:
+            require(kind == ('reserveFinal' if divert_correction else 'request'), 'unexpected transition after admission')
+        if shared and kind == 'admission':
+            from shared_capacity import admission, withhold
+            next_iteration = iteration + (phase == 'next')
+            require(phase in ('next', 'correction') and event['iteration'] == next_iteration and
+                    (phase != 'correction' or iteration not in corrected_iterations and len(corrected_iterations) < 2),
+                    'invalid admission transition')
+            ms = event['admissionMs']
+            require(g1.integer(ms, last_ms) and ms <= end['elapsedMs'], 'invalid admission time')
+            last_ms = ms
+            base = dict(incident=incident, views=expected_views, feedback=None, iteration=next_iteration,
+                        remainingOperations=60-operations, remainingToolRequests=20-admitted)
+            planned = admission(start, base, correction_options if phase == 'correction' else [None],
+                                final_only, attempts, spent_input, spent_output, ms, older, quota)
+            divert_correction = phase == 'correction' and planned[0] and not final_only
+            final_only = planned[0]
+            continue
+        if shared and kind == 'reserveFinal':
+            require(event['iteration'] == iteration and g1.integer(event['admissionMs'], last_ms)
+                    and event['admissionMs'] <= end['elapsedMs'], 'invalid finalization transition')
+            if 'withheld' in event:
+                require(phase == 'decision' and not final_only, 'unexpected withheld batch')
+                decision = event['withheld']
+                g1.validate_decision(decision, 'Investigate', expected_views, incident['namespace'])
+                tools = [item['request'] for item in decision['toolRequests']]
+                for tool in tools:
+                    g1.validate_tool(tool, expected_views, cursors, observations, event_subjects)
+                require(withhold(start, base, tools, attempts, spent_input, spent_output, event['admissionMs'], quota, recover),
+                        'unnecessary withheld batch')
+            else:
+                require(phase == 'correction' and divert_correction and planned is not None,
+                        'unexpected correction diversion')
+            last_ms = event['admissionMs']
+            planned = generation_rule = None
+            final_only, divert_correction, phase = True, False, 'next'
+            continue
         if kind == 'request':
             require(phase in ('next', 'correction') and not pending and current is None, 'missing batch or response')
             if phase == 'next':
@@ -186,9 +259,9 @@ def _trace(raw, incident, result, foundation):
             ctx = parse_json(body['messages'][-1]['content'])
             final_message = {key: value for key, value in body['messages'][-1].items() if key != 'content'}
             configuration = dict(body, messages=[*body['messages'][:-1], final_message])
-            context = {key: value for key, value in ctx.items() if key != 'feedback'}
+            context = {key: value for key, value in ctx.items() if key not in ('feedback', 'remainingDispatches')}
             request_contract = json.dumps([configuration, context], sort_keys=True)
-            if phase == 'correction':
+            if phase == 'correction' and not shared:
                 require(request_contract == original_request, 'correction request changed outside feedback')
             else:
                 original_request = request_contract
@@ -197,27 +270,55 @@ def _trace(raw, incident, result, foundation):
                 generation_rule = None
             require(body['model'] == start['model'] and ctx['incident'] == incident and ctx['iteration'] == iteration,
                     'request binding')
-            require(json.dumps(ctx['views'], sort_keys=True) == json.dumps(expected_views, sort_keys=True),
+            if shared:
+                require(planned is not None and planned[1] is None and not divert_correction, 'request outside reserve')
+                plan_estimate = planned[2]
+                expected_visible = planned[3]['views']
+                require(g1.canonical(ctx.get('evidenceIndex')) == g1.canonical(planned[3]['evidenceIndex'])
+                        and ctx.get('allowedIntents') == planned[3]['allowedIntents']
+                        and g1.integer(ctx.get('remainingDispatches'), start['dispatchLimit'] - attempts + 1,
+                                       start['dispatchLimit'] - attempts + 1), 'incorrect packed index or reserve')
+                planned = None
+            else:
+                expected_visible = expected_views
+            require(json.dumps(ctx['views'], sort_keys=True) == json.dumps(expected_visible, sort_keys=True),
                     'model-visible projection differs from tool outputs')
             if foundation:
                 handles = g1.request_context(start, body, event['body'], ctx, incident, iteration, attempts, admitted,
                                              operations, estimate, expected_views, phase == 'correction', handle_pilot)
                 if phase == 'correction':
                     require(ctx['feedback'] in correction_options, 'correction feedback differs from recorded rejection')
+            if shared:
+                require(estimate == plan_estimate, 'estimate differs from reconstructed request')
             visible = {view['viewId'] for view in expected_views}
             phase = 'reply'
         elif kind == 'attemptFailure' and foundation:
             require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration)
                     and g1.integer(event['reservedInput'], estimate, estimate)
                     and g1.integer(event['reservedOutput'], completion_limit, completion_limit), 'unbound failed attempt')
+            if start.get('reliabilityVersion') == 2:
+                failure_reason = event['reason']
+                require(failure_reason in ('ProviderTimeout', 'ProviderTransportOrEnvelope'),
+                        'invalid attempt failure classification')
             phase = 'attemptFailure'
         elif kind == 'response':
             require(phase == 'reply' and (event['attempt'], event['iteration']) == (attempts, iteration),
                     'response binding')
+            if shared:
+                reported_quota = event['quota']
+                previous_total = spent_input + spent_output
+                require(isinstance(reported_quota, dict) and all(reported_quota[k] is None or g1.integer(reported_quota[k])
+                        for k in ('remainingDailyRequests', 'remainingMinuteTokens')), 'invalid provider quota')
             usage = event['usage']
             if foundation:
                 require(g1.integer(event['status'], 100, 599), 'invalid provider status')
                 spent_input, spent_output, overrun = g1.account_usage(event, estimate, spent_input, spent_output, completion_limit)
+                if shared:
+                    for key, used in (('remainingDailyRequests', 1),
+                                      ('remainingMinuteTokens', spent_input + spent_output - previous_total)):
+                        before = quota.get(key)
+                        quota[key] = (max(0, before - used) if reported_quota[key] is None and before is not None
+                                      else reported_quota[key])
                 generated_rejection = event.get('rejection') == 'ProviderGenerationRejected'
                 require(not generated_rejection or (event['status'] == 400 and event['finish'] == 'http_error'
                         and event.get('errorType') == 'invalid_request_error'
@@ -274,6 +375,8 @@ def _trace(raw, incident, result, foundation):
                     'usage accounting mismatch')
             phase = 'decision' if event['finish'] == 'stop' else 'invalid'
         elif kind == 'proposedTools':
+            older = len(expected_views)
+            require(not final_only, 'tool execution on a reserved decision')
             require(phase == 'decision' and event['iteration'] == iteration and
                     event['decision']['intent'] == 'Investigate', 'unexpected tool proposal')
             if foundation:
@@ -282,6 +385,13 @@ def _trace(raw, incident, result, foundation):
                 bindings = {binding['requestIndex']: binding['pod'] for binding in event['bindings']}
                 for item in event['decision']['toolRequests']:
                     g1.validate_tool(item['request'], expected_views, cursors, observations, event_subjects)
+                if shared:
+                    ms = event['admissionMs']
+                    tools = [item['request'] for item in event['decision']['toolRequests']]
+                    require(g1.integer(ms, last_ms) and ms <= end['elapsedMs'] and
+                            not withhold(start, base, tools, attempts, spent_input, spent_output, ms, quota, recover),
+                            'batch consumes finalization reserve')
+                    last_ms = ms
                 admitted += len(event['decision']['toolRequests'])
                 require(admitted <= 20 and (operations < 60 or
                         all(item['request']['tool'] == 'get_evidence' for item in event['decision']['toolRequests'])),
@@ -360,7 +470,15 @@ def _trace(raw, incident, result, foundation):
                     if (cursor := event['cursor']) is not None:
                         require(g1._uid(cursor) and cursor not in cursors and 'cursor' in tool, 'invalid observation cursor')
                         cursors[cursor] = g1.same_query(tool)
-            expected_views.append(project(observation, lengths, offset))
+            if shared:
+                if tool['tool'] != 'get_evidence':
+                    exact_observations[eid] = parse_json(line, exact=True)
+                    wire_lengths[eid] = row_lengths(line, wire=True) if start['reliabilityVersion'] == 2 else None
+                    if wire_lengths[eid] is not None:
+                        require(all(0 < n <= 4000 for n in wire_lengths[eid]), 'row exceeds the shared wire projection bound')
+                expected_views.append(precise_project(observation, lengths, offset, exact_observations[eid], wire_lengths[eid]))
+            else:
+                expected_views.append(project(observation, lengths, offset))
             current = None
             if not pending:
                 phase = 'next'
@@ -423,8 +541,35 @@ def _trace(raw, incident, result, foundation):
                 and len(calls) == end['executedTools'] == end['recordedTools'] == result['startedTools'] == result['recordedTools'],
                 'Foundation terminal accounting mismatch')
         if phase != 'done':
+            admission_reason = planned[1] if planned is not None and not divert_correction else None
+            if shared:
+                reason = result['terminationReason']
+                if phase == 'correction' and final_only and planned is None and (
+                        attempts == start['dispatchLimit'] or iteration in corrected_iterations or
+                        len(corrected_iterations) >= 2 or end['elapsedMs'] > 135000 or spent_output + completion_limit > 16000):
+                    termination = ('InvalidModelResponse', 'InvalidFinalDecision')
+                if result['outcome'] == 'BudgetExceeded' and reason not in (
+                        'Deadline', 'ReportedTokenOverrun', 'ReportedCompletionOverrun'):
+                    require(admission_reason is not None and reason == admission_reason,
+                            'shared budget stop differs from reconstructed admission')
+            if not shared and phase in ('next', 'correction') and result['terminationReason'] in (
+                    'ContextBudgetExceeded', 'TokenBudgetExhausted'):
+                require(iteration < 12 if phase == 'next' else
+                        iteration not in corrected_iterations and len(corrected_iterations) < 2,
+                        'inadmissible next decision')
+                next_context = dict(incident=incident, views=expected_views, feedback=None,
+                                    iteration=iteration + (phase == 'next'), remainingToolRequests=20-admitted,
+                                    remainingOperations=60-operations)
+                if handle_pilot:
+                    next_context['podHandles'] = g1.pod_handles(sid, expected_views, incident['namespace'])
+                estimate = min(g1.next_estimate(start, next_context, feedback)
+                               for feedback in (correction_options if phase == 'correction' else [None]))
+                if estimate > start['inputLimit']:
+                    admission_reason = 'ContextBudgetExceeded'
+                elif spent_input + estimate > 60000 or spent_output + completion_limit > 16000:
+                    admission_reason = 'TokenBudgetExhausted'
             g1.technical_terminal(result, incident, phase, termination, corrected_iterations, iteration, attempts,
-                                  admitted, operations)
+                                  admitted, operations, admission_reason, end['elapsedMs'], failure_reason)
         begin, finish = timestamp(start['started']), timestamp(end['ended'])
         require(begin <= finish, 'terminal timestamp precedes start')
         return begin, finish

@@ -9,6 +9,13 @@ internal static class InvestigationLimits
     internal const int HistoricalCompletion = 2000, PilotCompletion = 3000, PilotBudgetVersion = 2;
     internal const int WallSeconds = 180, AttemptSeconds = 45;
 
+    internal static bool OrdinaryFits(int iteration, int attempts, int dispatchLimit, int estimate, int inputLimit,
+        long input, long output, int completion, long elapsedMs, Quota? quota = null) =>
+        iteration < Iterations && attempts + 2 <= Math.Min(Attempts, dispatchLimit) &&
+        estimate <= inputLimit && input + estimate + inputLimit <= Input && output + 2 * completion <= Output &&
+        !(quota?.RemainingDailyRequests < 2 || quota?.RemainingMinuteTokens < estimate + inputLimit + 2 * completion) &&
+        elapsedMs <= (WallSeconds - 2 * AttemptSeconds - 3 * 8) * 1000;
+
     internal static int InputForProfile(string? profile) => profile switch
     {
         null or "free" or "paid" => PilotInput,
