@@ -34,7 +34,7 @@ internal sealed record Reply(int Status, string Finish, string? Content, Usage U
 internal enum DecisionProtocol { V4, Compact, Foundation }
 
 internal sealed class Groq(HttpClient client, string model, DecisionProtocol protocol = DecisionProtocol.V4,
-    bool podHandlePilot = false, string? treatment = null)
+    bool podHandlePilot = false, string? treatment = null, bool qwenHigh = false)
 {
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal const string GenerationRejected = "ProviderGenerationRejected";
@@ -51,7 +51,12 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
     internal bool Foundation => protocol == DecisionProtocol.Foundation;
     internal bool Handles => Foundation && podHandlePilot;
     internal bool PilotBudget => Foundation && !Handles;
-    internal int CompletionLimit => PilotBudget
+    internal bool QwenHigh { get; } = !qwenHigh ? false :
+        model == Alternative && protocol == DecisionProtocol.Foundation && !podHandlePilot && treatment is "B1" or "C1"
+            ? true : throw new InvalidDataException("Qwen High requires a treated Qwen investigation");
+    internal string Effort => QwenHigh ? "high" : "medium";
+    internal int AggregateCompletionLimit => QwenHigh ? InvestigationLimits.QwenHighOutput : InvestigationLimits.Output;
+    internal int CompletionLimit => QwenHigh ? InvestigationLimits.QwenHighCompletion : PilotBudget
         ? InvestigationLimits.PilotCompletion : InvestigationLimits.HistoricalCompletion;
     internal Decision ParseDecision(string content) => ParseDecision(content, out _);
 
@@ -206,7 +211,7 @@ internal sealed class Groq(HttpClient client, string model, DecisionProtocol pro
                 "Use uid=\"\" with that handle when the tool has a uid field.";
         var body = new Dictionary<string, object>
         {
-            ["model"] = Model, ["reasoning_effort"] = "medium", ["max_completion_tokens"] = completionLimit ?? CompletionLimit,
+            ["model"] = Model, ["reasoning_effort"] = Effort, ["max_completion_tokens"] = completionLimit ?? CompletionLimit,
             ["stream"] = false, ["messages"] = new[] { new { role = "system", content = instructions },
                 new { role = "user", content = context } },
             ["response_format"] = strict ? new { type = "json_schema", json_schema = new

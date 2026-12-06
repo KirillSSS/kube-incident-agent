@@ -158,10 +158,16 @@ internal static class SharedReliabilityContracts
         }
 
         bool Fits(int iteration = 1, int attempts = 0, int cap = 16, long input = 0, long output = 0, long elapsed = 0) =>
-            InvestigationLimits.OrdinaryFits(iteration, attempts, cap, 4000, 12000, input, output, 3000, elapsed);
+            InvestigationLimits.OrdinaryFits(iteration, attempts, cap, 4000, 12000, input, output, 3000, 16000, elapsed);
         if (!Fits(input: 44000, output: 10000, elapsed: 66000) || Fits(input: 44001) || Fits(output: 10001) ||
             Fits(elapsed: 66001) || Fits(iteration: 12) || Fits(attempts: 15) ||
             !Fits(attempts: 3, cap: 5) || Fits(attempts: 4, cap: 5))
             throw new Exception("Shared admission boundary");
+
+        bool HighFits(long input = 28000, long output = 20700, int quota = 45800, long ms = 66000, int attempts = 3) =>
+            InvestigationLimits.OrdinaryFits(3, attempts, 5, 16000, 16000, input, output, 6900, 34500, ms, new(2, quota, null));
+        if (!HighFits() || HighFits(input: 28001) || HighFits(output: 20701) ||
+            HighFits(quota: 45799) || HighFits(ms: 66001) || HighFits(attempts: 4))
+            throw new Exception("Qwen High admission boundary");
     }
 }

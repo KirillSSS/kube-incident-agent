@@ -1,4 +1,4 @@
-"""Trusted offline examples. New sources need their own custody and admission integration."""
+"""Project verified Path A exports and pinned offline examples to the same Planner contract."""
 import base64
 import gzip
 import hashlib
@@ -33,27 +33,51 @@ def load(source):
             gzip.decompress((FIXTURES/f'{source}.json.gz').read_bytes()))
     require(digest(data) == PINS[source], 'custody fingerprint mismatch')
     receipt = parse_json(data)
-    incident = receipt['incident']
     if oracle:
-        diagnosis, views = receipt['diagnosis'], receipt['views']
         details = dict(source='Offline Path B', artifact=digest(data), session=None,
                        outcome='Trusted ground truth', claims=[], limitations=receipt['limitations'])
+        return packet_for(receipt['incident'], receipt['diagnosis'], receipt['views']), details
+    return admit(receipt, 'Offline Path A fixture')
+
+
+def load_export(path, expected_sha256):
+    # The supervisor supplies this pin after durable export and lifecycle verification.
+    # A caller who controls the bytes and the expected pin remains inside the custody boundary.
+    with path.open('rb') as stream:
+        data = stream.read(24 * 1024 * 1024 + 1)
+    require(len(data) <= 24 * 1024 * 1024 and digest(data) == expected_sha256, 'export custody fingerprint mismatch')
+    return admit(parse_json(data), 'Verified Path A export', expected_sha256)
+
+
+def admit(receipt, source, export_sha256=None):
+    require(exact(receipt, 'incident', 'result', 'journal'), 'invalid Path A export')
+    incident, result = receipt['incident'], receipt['result']
+    raw = base64.b64decode(receipt['journal'], validate=True)
+    start = parse_json(raw.split(b'\n', 1)[0])
+    require(export_sha256 is None or 'replayMode' not in start, 'replay cannot be used as a supervised Path A export')
+    normalized = None
+    if result['outcome'] == 'Diagnosed':
+        normalized = verified_normalized_diagnosis(raw, incident, result)
     else:
-        raw = base64.b64decode(receipt['journal'], validate=True)
-        result = receipt['result']
-        if result['outcome'] == 'Diagnosed':
-            diagnosis = verified_normalized_diagnosis(raw, incident, result)['diagnosis']
-        else:
-            trace(raw, incident, result, foundation=True)
-            diagnosis = None
-        requests = [r for r in map(parse_json, raw.splitlines()) if r.get('type') == 'request']
-        views = []
-        if requests:
-            messages = parse_json(requests[-1]['body'])['messages']
+        trace(raw, incident, result, foundation=True)
+    views = []
+    for line in reversed(raw.splitlines()):
+        record = parse_json(line)
+        if record.get('type') == 'request':
+            messages = parse_json(record['body'])['messages']
             views = parse_json(messages[1]['content'])['views']
-        details = dict(source='Offline Path A fixture', artifact=result['traceSha256'], session=result['sessionId'],
-                       outcome=result['terminationReason'], claims=result['factualClaims'],
-                       limitations=result['limitations'], alternatives=result['alternativeHypotheses'])
+            break
+    details = dict(source=source, artifact=result['traceSha256'], session=result['sessionId'],
+                   outcome=result['terminationReason'], claims=result['factualClaims'],
+                   limitations=result['limitations'], alternatives=result['alternativeHypotheses'])
+    if export_sha256 is not None:
+        details.update(exportSha256=export_sha256, normalized=normalized,
+                       status='Admitted' if normalized else
+                       'Abstained' if result['terminationReason'] == 'ModelAbstained' else 'IncompleteInvestigation')
+    return packet_for(incident, normalized['diagnosis'] if normalized else None, views), details
+
+
+def packet_for(incident, diagnosis, views):
     require(incident['namespace'] == SCOPE and identifier(incident['incidentId']), 'invalid incident scope')
     if diagnosis is not None:
         require(exact(diagnosis, 'rootCauseEntity', 'faultCategory', 'causalMechanism')
@@ -67,4 +91,4 @@ def load(source):
     packet = dict(version=1, incident=incident, diagnosis=diagnosis, views=views)
     canonical = json.dumps(packet, sort_keys=True, separators=(',', ':')).encode()
     packet['diagnosisRef'] = digest(canonical)
-    return packet, details
+    return packet

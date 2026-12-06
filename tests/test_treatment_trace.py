@@ -6,7 +6,7 @@ import sys
 import unittest
 
 from foundation_trace import ALTERNATIVE, PRIMARY, verified_normalized_diagnosis
-from test_foundation_trace import repack
+from test_foundation_trace import edit_requests, repack
 from verify_first_investigation import parse_json, require, trace
 
 
@@ -220,8 +220,65 @@ def development_fixtures(lines):
     print('Accepted four development journals and rejected twelve resealed profile changes.')
 
 
+def qwen_high_fixtures(lines):
+    remaining = set(itertools.product(('B1', 'C1'), ('revise', 'high-correction', 'high-input',
+                                                   'high-input-cutoff', 'high-overrun', 'high-quota')))
+    verified = rejected = 0
+    for line in lines:
+        fixture = parse_json(line)
+        raw = base64.b64decode(fixture['journal'], validate=True)
+        trace(raw, fixture['incident'], fixture['result'], foundation=True)
+        records = list(map(parse_json, raw.splitlines()))
+        start = records[0]
+        mode = fixture['mode']
+        remaining.remove((start['treatment'], mode))
+        require(start['budgetVersion'] == 4 and start['dispatchLimit'] == 5, 'wrong Qwen High development profile')
+        attempts = [item for item in records if item.get('type') == 'request']
+        responses = [item for item in records if item.get('type') == 'response']
+        if mode in ('revise', 'high-correction'):
+            iterations = [1, 2, 3, 4, 5] if mode == 'revise' else [1, 1, 2, 2, 3]
+            require([item['iteration'] for item in attempts] == iterations and
+                    [item['accountedOutput'] for item in responses] == [6900, 13800, 20700, 27600, 34500],
+                    'physical dispatch, logical decision or completion accounting mismatch')
+            final = parse_json(parse_json(attempts[-1]['body'])['messages'][1]['content'])
+            require(final['allowedIntents'] == 'Finalize or Abstain' and final['remainingDispatches'] == 1,
+                    'Qwen High final reserve missing')
+            if mode == 'revise':
+                verified_normalized_diagnosis(raw, fixture['incident'], fixture['result'])
+            else:
+                require(responses[0]['status'] == 400 and responses[2]['finish'] == 'length' and
+                        all(responses[i]['usage']['output'] is None for i in (0, 2)), 'unknown usage lost')
+        else:
+            expected = {'high-input': (2, 'ReportedTokenOverrun'), 'high-input-cutoff': (1, 'TokenBudgetExhausted'),
+                        'high-overrun': (1, 'ReportedCompletionOverrun'), 'high-quota': (1, 'ProviderQuotaInsufficient')}
+            require((len(attempts), fixture['result']['terminationReason']) == expected[mode], 'missing budget cutoff')
+        mutations = [lambda rec, change=change: rec[0].update(change) for change in (
+            dict(budgetVersion=3), dict(budgetVersion=4.0), dict(model=PRIMARY), dict(modelEffort='medium'),
+            dict(maxCompletion=3000), dict(maxOutput=16000), dict(maxInput=120000), dict(inputLimit=12000))]
+        def downgrade(body, _ctx, _record):
+            body['max_completion_tokens'] = 3000
+            return True
+        mutations.append(lambda rec: edit_requests(rec, downgrade))
+        if mode == 'high-correction':
+            def erase_reservation(rec):
+                next(item for item in rec if item.get('type') == 'response')['accountedOutput'] = 0
+            mutations.append(erase_reservation)
+        for mutate in mutations:
+            altered = copy.deepcopy(records)
+            mutate(altered)
+            sealed, result = repack(altered)
+            with unittest.TestCase().assertRaises(ValueError):
+                trace(sealed, fixture['incident'], result, foundation=True)
+            rejected += 1
+        verified += 1
+    require(not remaining, 'missing Qwen High fixtures')
+    print(f'Accepted {verified} Qwen High journals and rejected {rejected} resealed mutations.')
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--development-fixtures']:
         development_fixtures(sys.stdin)
+    elif sys.argv[1:] == ['--qwen-high-fixtures']:
+        qwen_high_fixtures(sys.stdin)
     else:
         writer_fixtures(sys.stdin)

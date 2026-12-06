@@ -1,4 +1,4 @@
-"""One offline planning decision and at most one shape correction, with a shared policy."""
+"""One bounded planning decision and at most one shape correction, with a shared policy."""
 import json
 from time import monotonic
 
@@ -41,6 +41,10 @@ def request(packet, feedback=None):
     return body
 
 
+def wire(body):
+    return json.dumps(body, separators=(',', ':')).encode()
+
+
 def plan(packet, choose):
     """Request a proposal from the supplied decision source, with one optional shape correction."""
     started = monotonic()
@@ -53,7 +57,7 @@ def plan(packet, choose):
             except ValueError as exc:
                 status, reason = 'PlanningFailed', str(exc)
                 break
-            req_hash = digest(json.dumps(body, separators=(',', ':')).encode())
+            req_hash = digest(wire(body))
             try:
                 remaining = 45 - (monotonic() - started)
                 if remaining <= 0:
@@ -111,6 +115,8 @@ def report(packet, details, result):
         status, reason = evaluate(packet, p)
     lines = [f"Incident {incident['incidentId']} in {incident['namespace']}", incident['symptom'],
              f"{details['source']} | {details['outcome']} | {status}", '', 'Diagnosis and causal inference']
+    if details.get('exportSha256'):
+        lines.insert(3, f"Diagnosis admission {details['status']} | Export SHA-256 {details['exportSha256']}")
     if diagnosis:
         root = diagnosis['rootCauseEntity']
         lines.extend([f"{root['kind']}/{root['name']} ({diagnosis['faultCategory']})", diagnosis['causalMechanism']])

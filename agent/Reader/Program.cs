@@ -8,6 +8,13 @@ try
 {
     if (args is ["provider-smoke", ..])
         return await InvestigationCli.Smoke(args.Length == 2 ? args[1] : "", Groq.Connect, Console.Out);
+    if (args is ["provider-credential-check"])
+    {
+        stage = "provider credential";
+        using var provider = Groq.Connect();
+        Console.WriteLine("""{"credentialLoaded":true,"physicalDispatches":0}""");
+        return 0;
+    }
     bool investigation = args is ["investigate", _] or ["investigate", _, "--reader-config", _];
     bool cli = args is ["collect"] or ["collect", "--reader-config", _];
     if (!cli && !investigation && args.Length != 0) return 2;

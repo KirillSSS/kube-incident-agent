@@ -166,6 +166,10 @@ PILOT_REQUEST_CONTRACTS = {
     PRIMARY: '9e9afcb61831852face972c83d5f4d8545046867c05767934bc5de6e7968ce0d',
     ALTERNATIVE: 'bc2607909fea13fa9988063e7bf52b69f83b5cad5ea9d25ee3994c88ae4867a2',
 }
+QWEN_HIGH_PREFIXES = {
+    'B1': ('946789bed07e953eb316361eaaae7be05d7f06540a2914cdd7fdfe72dca1b726', 4629),
+    'C1': ('8c5000b98a0295db2f48dcd6e11dcb32bc36e3d4fc2ec2eb7dba15486de50f34', 5867),
+}
 LIMITS = dict(maxInput=60000, maxOutput=16000, maxIterations=12,
               maxAttempts=16, maxTools=20, maxOperations=60, wallSeconds=180, attemptSeconds=45)
 STATUSES = {'Success', 'Partial', 'NotFound', 'Forbidden', 'InvalidArguments', 'Timeout', 'Unavailable', 'Cancelled'}
@@ -190,9 +194,11 @@ def profile(start, incident, result):
     current = (integer(start.get('protocolVersion'), 1, 1) and integer(start.get('foundationVersion'), 1, 1)
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
     treated = any(k in start for k in ('treatment', 'treatmentVersion')) or start.get('promptVersion') == 11
-    development = (treated and integer(start.get('budgetVersion'), 3, 3) and
+    high = integer(start.get('budgetVersion'), 4, 4)
+    development = (treated and (high or integer(start.get('budgetVersion'), 3, 3)) and
                    integer(start.get('inputLimit'), 16000, 16000) and start.get('treatmentVersion') == 3
                    and integer(start.get('dispatchLimit'), 0, 16))
+    require(not high or development and start['model'] == ALTERNATIVE, 'invalid Qwen High profile')
     if treated:
         require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
                 and start.get('treatment') in ('B1', 'C1') and integer(start.get('reliabilityVersion'), 2, 2)
@@ -207,12 +213,13 @@ def profile(start, incident, result):
     if 'reliabilityVersion' in start or 'dispatchLimit' in start:
         require(pilot_budget and integer(start.get('reliabilityVersion'), 1, 2)
                 and integer(start.get('dispatchLimit'), 0, 16), 'unsupported shared reliability configuration')
-    require(integer(start['maxCompletion'], 3000, 3000) if pilot_budget else
-            integer(start['maxCompletion'], 2000, 2000), 'unexpected Foundation completion limit')
+    completion = 6900 if high else 3000 if pilot_budget else 2000
+    require(integer(start['maxCompletion'], completion, completion), 'unexpected Foundation completion limit')
+    limits = dict(LIMITS, maxOutput=34500) if high else LIMITS
     require((legacy and 'foundationVersion' not in start and 'podHandlePilot' not in start or current)
-            and start['model'] in (PRIMARY, ALTERNATIVE) and start['modelEffort'] == 'medium'
+            and start['model'] in (PRIMARY, ALTERNATIVE) and start['modelEffort'] == ('high' if high else 'medium')
             and integer(start['inputLimit']) and (development or start['inputLimit'] in (4500, 12000))
-            and all(integer(start[key], cap, cap) for key, cap in LIMITS.items()),
+            and all(integer(start[key], cap, cap) for key, cap in limits.items()),
             'unexpected Foundation profile')
     require('evidenceJournalVersion' not in start or
             current and current_evidence_journal(start), 'unsupported evidence journal version')
@@ -229,7 +236,9 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
     identity = start['promptVersion'], start['model'], handle_pilot
     pinned_hash = (PILOT_REQUEST_CONTRACTS.get(start['model']) if 'budgetVersion' in start
                    else REQUEST_CONTRACTS.get(identity))
-    if 'treatment' in start:
+    if start.get('budgetVersion') == 4:
+        pinned_hash = QWEN_HIGH_PREFIXES[start['treatment']][0]
+    elif 'treatment' in start:
         pinned_hash = TREATMENT_PREFIXES[start['treatment'], start['model']][0]
     require(hashlib.sha256(canonical(configuration).encode()).hexdigest() == pinned_hash,
             'unexpected Foundation request configuration')
@@ -740,7 +749,9 @@ def next_estimate(start, context, feedback):
     # Empty-user wire sizes from the pinned request configurations.
     primary = start['model'] == PRIMARY
     prefix = (9830 if primary else 4424) + (160 if start.get('podHandlePilot') else 0)
-    if 'treatment' in start:
+    if start.get('budgetVersion') == 4:
+        prefix = QWEN_HIGH_PREFIXES[start['treatment']][1]
+    elif 'treatment' in start:
         prefix = TREATMENT_PREFIXES[start['treatment'], start['model']][1]
     if start['promptVersion'] == 9:
         prefix = 7852 if primary else 3601

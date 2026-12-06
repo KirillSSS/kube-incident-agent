@@ -1,9 +1,13 @@
 """Offline RQ3 joins and adversarial policy cases. No provider or Kubernetes clients."""
+import gzip
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from recommendation import inputs
+from recommendation import live
 from recommendation.planner import plan, replay, report, request
 from recommendation.policy import ORIGIN, evaluate
 
@@ -46,6 +50,78 @@ class RecommendationTests(unittest.TestCase):
             self.assertEqual(result['attempts'], [])
             self.assertIn(expected, report(pkt, meta, result))
             self.assertNotIn('Proposed parameters', report(pkt, meta, result))
+
+    def test_supervised_export_admission(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / 'export.json'
+            for source, status in (('diagnosed', 'Admitted'), ('abstained', 'Abstained'),
+                                   ('incomplete', 'IncompleteInvestigation')):
+                data = gzip.decompress((inputs.FIXTURES / f'{source}.json.gz').read_bytes())
+                path.write_bytes(data)
+                packet, details = inputs.load_export(path, inputs.digest(data))
+                self.assertEqual(details['status'], status)
+                self.assertEqual(packet, inputs.load(source)[0])
+                if source == 'diagnosed':
+                    self.assertEqual(details['normalized']['diagnosis'], packet['diagnosis'])
+                    good = replay(packet, [json.dumps(self.p)])
+                    self.assertIn('Proposed parameters', report(packet, details, good))
+                else:
+                    with patch.object(live, 'credential', side_effect=AssertionError):
+                        result = live.run(packet, details, path, path, 1)
+                    self.assertEqual(result['status'], 'NoAction')
+                    self.assertIn(status, report(packet, details, result))
+            with self.assertRaisesRegex(ValueError, 'custody'):
+                inputs.load_export(path, '0' * 64)
+            edited = json.loads(gzip.decompress((inputs.FIXTURES / 'diagnosed.json.gz').read_bytes()))
+            edited['result']['causalMechanism'] = 'Replacement diagnosis.'
+            data = json.dumps(edited).encode()
+            path.write_bytes(data)
+            with self.assertRaises(ValueError):
+                inputs.load_export(path, inputs.digest(data))
+
+    def test_supervised_planner_ledgers(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            export = root / 'export.json'
+            data = gzip.decompress((inputs.FIXTURES / 'diagnosed.json.gz').read_bytes())
+            export.write_bytes(data)
+            packet, details = inputs.load_export(export, inputs.digest(data))
+            key = root / 'fake-key'
+            key.write_text('synthetic-planner-credential\n')
+            with patch.object(live.http.client, 'HTTPSConnection') as connect:
+                connection = connect.return_value
+                response = connection.getresponse.return_value
+                response.status = 200
+                response.getheader.return_value = None
+                def envelope(content):
+                    return json.dumps(dict(model='qwen/qwen3.8-27b',
+                                           choices=[dict(finish_reason='stop', message=dict(role='assistant', content=content))])).encode()
+                response.read.side_effect = [envelope('{}'), envelope(json.dumps(self.p))]
+                result = live.run(packet, details, export, key, 2)
+                self.assertEqual(connection.request.call_count, 2)
+                self.assertEqual(result['physicalDispatches'], 2)
+                self.assertEqual(result['status'], 'PolicyAccepted')
+                self.assertEqual(result['diagnosisRef'], packet['diagnosisRef'])
+                self.assertTrue(all(usage['input'] is None for usage in result['reportedUsage']))
+                for position, invocation in enumerate(connection.request.call_args_list, 1):
+                    reservation = json.loads((root / 'planner' / f'{position:02}-reserved.json').read_bytes())
+                    self.assertEqual(invocation.args[:2], ('POST', '/openai/v1/chat/completions'))
+                    self.assertEqual(inputs.digest(invocation.args[2]), reservation['requestSha256'])
+                    self.assertEqual(reservation['reservedOutput'], 3000)
+                    self.assertNotIn('synthetic-planner-credential', json.dumps(reservation))
+                with self.assertRaises(FileExistsError):
+                    live.run(packet, details, export, key, 2)
+                self.assertEqual(connection.request.call_count, 2)
+
+            other = root / 'second'
+            other.mkdir()
+            with patch.object(live.http.client, 'HTTPSConnection') as connect:
+                connect.return_value.request.side_effect = TimeoutError
+                failed = live.run(packet, details, other / 'export.json', key, 1)
+                self.assertEqual(failed['status'], 'PlanningFailed')
+                self.assertIsNone(failed['physicalDispatches'])
+                self.assertEqual(failed['dispatchReservations'], 1)
+                self.assertNotIn('Proposed parameters', report(packet, details, failed))
 
     def test_correction_and_failure(self):
         good = json.dumps(self.p)

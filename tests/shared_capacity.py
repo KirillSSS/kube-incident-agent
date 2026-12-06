@@ -125,8 +125,8 @@ def admission(start, base, feedbacks, already_final, attempts, spent_input, spen
     tokens = quota.get('remainingMinuteTokens')
     ordinary = (base['iteration'] < 12 and attempts + 2 <= min(16, start['dispatchLimit']) and
                 (sends is None or sends >= 2) and (tokens is None or tokens >= estimated + cap + 2 * completion) and
-                estimated <= cap and spent_input + estimated + cap <= 60000 and
-                spent_output + 2 * completion <= 16000 and ms <= 66000)
+                estimated <= cap and spent_input + estimated + cap <= start['maxInput'] and
+                spent_output + 2 * completion <= start['maxOutput'] and ms <= 66000)
     final = already_final or not ordinary
     if final and not already_final:
         estimated, ctx = select(start, base, feedbacks, True, attempts, spent_input, older)
@@ -141,7 +141,7 @@ def admission(start, base, feedbacks, already_final, attempts, spent_input, spen
         reason = 'FinalizationTimeInsufficient'
     elif estimated > cap:
         reason = 'ContextBudgetExceeded'
-    elif spent_input + estimated > 60000 or spent_output + completion > 16000:
+    elif spent_input + estimated > start['maxInput'] or spent_output + completion > start['maxOutput']:
         reason = 'TokenBudgetExhausted'
     return final, reason, estimated, ctx
 
@@ -180,5 +180,5 @@ def withhold(start, base, tools, attempts, spent_input, spent_output, ms, quota,
     return (len(tools) > base['remainingToolRequests']
             or base['remainingOperations'] == 0 and any(t['tool'] != 'get_evidence' for t in tools)
             or ms + 8000 * len(tools) + 45000 > 180000 or estimated > cap
-            or spent_input + estimated + allowance > 60000 or spent_output + completion > 16000
+            or spent_input + estimated + allowance > start['maxInput'] or spent_output + completion > start['maxOutput']
             or quota.get('remainingDailyRequests') == 0 or tokens is not None and tokens < estimated + allowance + completion)

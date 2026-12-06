@@ -58,6 +58,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--expected-image-id', required=True, help='Reviewed Docker image config ID')
     parser.add_argument('--investigator', action='store_true', help='Verify the T05.1 image and provider key projection')
+    parser.add_argument('--image-ref', help='Explicitly pinned image reference for a development candidate')
     args = parser.parse_args()
     state = json.loads(subprocess.check_output(['scripts/experiment', 'status', '--json']))
     require(state['state'] == 'IDLE' and state['data']['target'] == 'reachable', 'Expected an idle dedicated cluster')
@@ -65,7 +66,8 @@ def main():
                '--context', 'kind-kube-incident-agent', '--request-timeout=15s', '-n', 'agent-system']
     pod, = json.loads(subprocess.check_output(kubectl + ['get', 'pods', '-l', 'app=incident-agent', '-o', 'json']))['items']
     deployment = json.loads(subprocess.check_output(kubectl + ['get', 'deployment/incident-agent', '-o', 'json']))
-    verify_image('reader', deployment, pod, (('kube-incident-investigator:t05-1' if args.investigator else 'kube-incident-reader:t04'), args.expected_image_id))
+    default_ref = 'kube-incident-investigator:t05-1' if args.investigator else 'kube-incident-reader:t04'
+    verify_image('reader', deployment, pod, (args.image_ref or default_ref, args.expected_image_id))
     verify_spec(pod['spec'], args.investigator)
     status = subprocess.check_output(kubectl + ['exec', pod['metadata']['name'], '--', 'cat', '/proc/1/status'], text=True)
     verify_process(status)

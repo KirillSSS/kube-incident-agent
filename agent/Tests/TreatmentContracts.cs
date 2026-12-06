@@ -33,11 +33,13 @@ internal static class TreatmentContracts
         }
     }
 
-    internal static async Task Run(string directory, bool export, bool development = false)
+    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false)
     {
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in qwenHigh ? new[] { Groq.Alternative } : new[] { Groq.Primary, Groq.Alternative })
         foreach (var treatment in new[] { "B1", "C1" })
-        foreach (var mode in development ? new[] { "development" } : new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
+        foreach (var mode in qwenHigh ? new[] { "revise", "high-correction", "high-input", "high-input-cutoff",
+            "high-overrun", "high-quota" } :
+            development ? new[] { "development" } : new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
             "packed-unavailable", "packed-equivalent", "control-last", "control-correction",
             "finalization-only", "finalization-control", "finalization-envelope", "binding", "truncated" })
         {
@@ -58,6 +60,17 @@ internal static class TreatmentContracts
                 var last = views.LastOrDefault();
                 string[] refs = last == null ? [] : [(string)last["viewId"]!];
                 var reads = handler.Calls;
+                bool highTruncation = mode == "high-correction" && reads == 3;
+                if (qwenHigh)
+                {
+                    if ((string?)body["model"] != Groq.Alternative || (int?)body["max_completion_tokens"] != 6900 ||
+                        (string?)body["reasoning_effort"] != "high" || (string?)body["reasoning_format"] != "hidden" ||
+                        (string?)body["response_format"]?["type"] != "json_object" || (bool?)body["stream"] != false)
+                        throw new Exception("Invalid Qwen High wire configuration");
+                    bool final = (string?)ctx["allowedIntents"] == "Finalize or Abstain";
+                    if (final != (reads == 5 || mode == "high-input" && reads == 2))
+                        throw new Exception("Incorrect Qwen High final reserve");
+                }
                 if (ctx.AsObject().ContainsKey("state") != c1 || ctx.AsObject().ContainsKey("replan") != c1)
                     throw new Exception("Treatment state isolation");
                 if ((mode is "stall" or "replan") && c1 && (bool)ctx["replan"]! != (reads == 3))
@@ -65,6 +78,11 @@ internal static class TreatmentContracts
                 var hypothesis = new Hypothesis(1, "Requested replicas may be failing to become ready", "Plausible", refs, []);
                 var control = new Control([hypothesis], 1, "Has the available capacity changed?", null);
                 Decision decision = new(1, "Investigate", [new("Check capacity after reconciliation", new Workloads())], null, []);
+                if (mode == "high-correction" && reads == 5 || mode == "high-input" && reads == 2)
+                {
+                    decision = new(1, "Abstain", [], null, ["Current observations cannot distinguish causes"]);
+                    control = new([], null, null, null);
+                }
                 if (mode == "development")
                 {
                     if (reads == 1)
@@ -164,20 +182,46 @@ internal static class TreatmentContracts
                     throw new Exception("Withheld batch committed state or consumed reserve");
                 EvidenceAssertion[] assertions = mode == "revise" && decision.Intent == "Finalize" ?
                     [new(refs[0], 0, new("Deployment", incident.Namespace, "api", (string)last!["rows"]![0]!["identity"]!["uid"]!), nameof(EvidenceField.DeploymentReadyReplicas), JsonSerializer.SerializeToElement(0))] : [];
+                if (mode == "high-correction" && reads == 1)
+                    return new(System.Net.HttpStatusCode.BadRequest) { Content = new StringContent("""
+                        {"error":{"type":"invalid_request_error","code":"json_validate_failed","failed_generation":"{}"}}
+                        """) };
                 var reply = FoundationContracts.Reply(model, decision, assertions,
-                    finish: mode == "truncated" && reads == 1 ? "length" : "stop", retention: mode == "revise" ? refs : [],
+                    finish: highTruncation || (mode is "truncated" or "high-quota" && reads == 1) ? "length" : "stop",
+                    completion: mode == "high-overrun" ? 6901 : qwenHigh ? 6900 : 400,
+                    retention: mode == "revise" ? refs : [],
                     control: submittedControl);
+                if (highTruncation || mode is "high-input" or "high-input-cutoff")
+                {
+                    var envelope = JsonNode.Parse(reply.Content.ReadAsStringAsync().Result)!.AsObject();
+                    if (highTruncation) envelope.Remove("usage");
+                    else
+                    {
+                        int reportedInput = mode == "high-input-cutoff" ? 59000 : reads == 1 ? 54000 : 6001;
+                        envelope["usage"]!["prompt_tokens"] = reportedInput;
+                        envelope["usage"]!["total_tokens"] = reportedInput + 6900;
+                    }
+                    reply.Content = new StringContent(envelope.ToJsonString());
+                }
+                if (mode == "high-quota" && reads == 1)
+                    reply.Headers.Add("x-ratelimit-remaining-tokens", "6900");
                 if (mode == "withheld" && reads == 1)
                     reply.Headers.Add("x-ratelimit-remaining-tokens",
                         (sizing.EstimateInput(wire) + sizing.CompletionLimit + 128).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return reply;
             };
             var result = await InvestigationCli.Investigate(model, session, http,
-                InvestigationLimits.InputForProfile(development ? "development-16k" : null), incident, default,
-                development ? 5 : mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12, treatment: treatment);
+                InvestigationLimits.InputForProfile(qwenHigh ? InvestigationLimits.QwenHighProfile : development ? "development-16k" : null),
+                incident, default, development || qwenHigh ? 5 :
+                    mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12,
+                treatment: treatment, qwenHigh: qwenHigh);
             string expected = mode switch
             {
                 "revise" => "ModelFinalized",
+                "high-input" => "ReportedTokenOverrun",
+                "high-input-cutoff" => "TokenBudgetExhausted",
+                "high-overrun" => "ReportedCompletionOverrun",
+                "high-quota" => "ProviderQuotaInsufficient",
                 "invalid" => "CorrectionLimit",
                 "finalization-only" or "finalization-control" or "finalization-envelope" => "InvalidFinalDecision",
                 "last" or "control-last" => c1 ? "InvalidFinalDecision" : "ModelFinalized",

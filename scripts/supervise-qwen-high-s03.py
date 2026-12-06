@@ -1,0 +1,309 @@
+"""Prepare and supervise one owner-authorized Qwen High B1 S03 diagnostic session."""
+import argparse
+import base64
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from uuid import UUID, uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from recommendation.inputs import digest, load_export
+from recommendation.live import save, save_json, sync_directory
+from foundation_trace import ALTERNATIVE, QWEN_HIGH_PREFIXES
+from verify_first_investigation import parse_json, require, timestamp, trace
+from verify_s01 import verify_core_recovery, verify_core_sample
+
+STATE = Path.home() / '.local/state/kube-incident-agent'
+K = ['kubectl', '--kubeconfig', str(STATE / 'kubeconfig'), '--context', 'kind-kube-incident-agent',
+     '-n', 'agent-system']
+PROFILE = 'development-qwen-high'
+TAG = 'kube-incident-investigator:day18-qwen-high'
+SETTINGS = dict(model=ALTERNATIVE, modelEffort='high', budgetVersion=4, inputLimit=16000, maxCompletion=6900,
+                maxInput=60000, maxOutput=34500, maxIterations=12, maxAttempts=16, maxTools=20, maxOperations=60,
+                wallSeconds=180, attemptSeconds=45, promptVersion=11, protocolVersion=1, foundationVersion=1,
+                evidenceJournalVersion=2, reliabilityVersion=2, treatmentVersion=3, treatment='B1', dispatchLimit=5)
+
+REMOTE = r'''
+set -eu
+umask 077
+dir="/evidence/day18-$1"
+mkdir "$dir"
+printf '%s\n' "$$" > "$dir/wrapper"
+export DAY18_INVOCATION="$1" GROQ_PROFILE=development-qwen-high
+export INVESTIGATION_TREATMENT=B1 INVESTIGATION_DISPATCH_LIMIT="$2"
+set +e
+timeout --signal=INT --kill-after=5s "$3" sh -ec '
+  printf "%s\n" "$$" > "$1/reader"
+  exec dotnet Reader.dll investigate qwen/qwen3.8-27b
+' sh "$dir" 0<&0
+rc=$?
+printf '%s\n' "$rc" > "$dir/exit"
+exit "$rc"
+'''
+
+STOPPED = r'''
+set -eu
+dir="/evidence/day18-$1"
+for proc in /proc/[0-9]*; do
+  if test -r "$proc/environ" && grep -zqx "DAY18_INVOCATION=$1" "$proc/environ" 2>/dev/null; then
+    exit 1
+  fi
+done
+cat "$dir/wrapper" "$dir/reader" "$dir/exit"
+'''
+
+
+def command(args, timeout=60, **kwargs):
+    return subprocess.check_output(args, timeout=timeout, **kwargs)
+
+
+def exp(action, *args):
+    return parse_json(command(['scripts/experiment', action, *args, '--json'], timeout=260))
+
+
+def pod_identity(pod=None):
+    args = [pod] if pod else ['-l', 'app=incident-agent']
+    raw = parse_json(command(K + ['get', 'pod', *args, '-o', 'json']))
+    if not pod:
+        raw, = raw['items']
+    container, = raw['status']['containerStatuses']
+    return dict(name=raw['metadata']['name'], uid=raw['metadata']['uid'],
+                **{field: container[field] for field in ('containerID', 'imageID', 'restartCount')})
+
+
+def launch(pod, invocation, allowance, remote_timeout):
+    return K + ['exec', '-i', pod, '--', 'sh', '-ec', REMOTE, 'sh', invocation, str(allowance), remote_timeout]
+
+
+def stopped(instance, invocation):
+    pod = instance['name']
+    wrapper, reader, status = map(int, command(K + ['exec', pod, '--', 'sh', '-ec', STOPPED, 'sh', invocation], 15).splitlines())
+    require(pod_identity(pod) == instance and wrapper > 0 and reader > 0 and wrapper != reader,
+            'Pod/process identity changed')
+    return dict(invocation=invocation, wrapperPid=wrapper, readerPid=reader, remoteExit=status)
+
+
+def rehearsal(root, instance):
+    invocation = str(uuid4())
+    args = launch(instance['name'], invocation, 0, '3s')
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            child.wait(timeout=15)  # Keep stdin open so the CLI cannot start an investigation.
+            save(root / 'rehearsal.stdout', child.stdout.read())
+            save(root / 'rehearsal.stderr', child.stderr.read())
+            receipt = stopped(instance, invocation)
+            require(child.returncode == receipt['remoteExit'] == 124, 'watchdog rehearsal did not time out cleanly')
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+    duplicate = subprocess.run(args, input=b'', capture_output=True, timeout=15)
+    save(root / 'rehearsal-duplicate.stderr', duplicate.stderr)
+    require(duplicate.returncode and b'File exists' in duplicate.stderr, 'remote duplicate fence failed')
+    save_json(root / 'rehearsal.json', dict(receipt, duplicateRefused=True))
+
+
+def captured(root, name, args, timeout, input=None):
+    try:
+        result = subprocess.run(args, input=input, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        save(root / f'{name}.stdout', exc.stdout or b'')
+        save(root / f'{name}.stderr', exc.stderr or b'')
+        save_json(root / f'{name}-process.json', dict(status='HostTimeout'))
+        return None
+    save(root / f'{name}.stdout', result.stdout)
+    save(root / f'{name}.stderr', result.stderr)
+    save_json(root / f'{name}-process.json', dict(exit=result.returncode))
+    return result
+
+
+def controller_change(root, action, scope, *args):
+    save_json(root / f'{action}-reservation.json', scope)
+    process = captured(root, action, ['scripts/experiment', action, *args, '--json'], 260)
+    require(process is not None and process.returncode == 0, f'controller {action} requires reconciliation')
+    return parse_json(process.stdout)
+
+
+def controller_path(incoming):
+    run = incoming['runId']
+    require(isinstance(run, str) and len(run) == 32 and UUID(run).hex == run, 'invalid controller run ID')
+    return STATE / 'experiments' / 'runs' / run
+
+
+def verify_active(incoming, begin, finish):
+    status = exp('status')
+    require(status['state'] == 'ACTIVE' and status['runId'] == incoming['runId']
+            and status['data']['target'] == 'reachable', 'controller run changed before export admission')
+    lifecycle = [parse_json(line) for line in (controller_path(incoming) / 'lifecycle.jsonl').read_bytes().splitlines()]
+    active = next(event for event in lifecycle if event['event'] == 'ACTIVE')
+    require(timestamp(active['time']) <= begin <= finish <= datetime.now(timezone.utc), 'journal outside active fault window')
+
+
+def verify_artifacts(root, incoming, incident, journal, result):
+    records = list(map(parse_json, journal.splitlines()))
+    start = records[0]
+    require(all(start.get(key) == value for key, value in SETTINGS.items()) and 'replayMode' not in start,
+            'unapproved effective runtime configuration')
+    begin, finish = trace(journal, incident, result, foundation=True)
+    verify_active(incoming, begin, finish)
+    path = root / 'export.json'
+    save_json(path, dict(incident=incident, result=result, journal=base64.b64encode(journal).decode()))
+    pin = digest(path.read_bytes())
+    _, admission = load_export(path, pin)
+    save_json(root / 'admission.json', admission)
+    requests = [r for r in records if r.get('type') == 'request']
+    outcomes = {r['attempt']: r for r in records if r.get('type') in ('response', 'attemptFailure')}
+    ledger = []
+    for r in requests:
+        outcome = outcomes.get(r['attempt'], {})
+        ledger.append(dict(attempt=r['attempt'], iteration=r['iteration'], estimate=r['estimate'],
+                           reportedUsage=outcome.get('usage'), accountedInputTotal=outcome.get('accountedInput'),
+                           accountedOutputTotal=outcome.get('accountedOutput'),
+                           reservedOutput=start['maxCompletion'], disposition=outcome.get('finish', outcome.get('reason')),
+                           quota=outcome.get('quota')))
+    save_json(root / 'diagnostic-accounting.json', dict(attempts=ledger, maximumDispatches=5))
+    save(root / 'export.sha256', (pin + '\n').encode())
+    return admission
+
+
+def diagnose(args, root):
+    require(exp('status')['state'] == 'IDLE', 'expected an idle dedicated lab')
+    save_json(root / 'baseline.json', exp('check'))
+    source = args.source_manifest.read_bytes()
+    save(root / 'source.sha256', source)
+    command(['sha256sum', '--strict', '-c', str(root / 'source.sha256')])
+    commit = command(['git', 'rev-parse', 'HEAD']).decode().strip()
+    save_json(root / 'candidate.json', dict(base=commit, sourceSha256=digest(source), releaseImageId=args.image_id,
+              readerSha256=args.reader_sha256, imageRef=TAG, settings=SETTINGS,
+              requestConfigurationSha256=QWEN_HIGH_PREFIXES['B1'][0], profile=PROFILE))
+    isolation = command(['python3', '-B', 'tests/verify_reader_isolation.py', '--investigator',
+                         '--image-ref', TAG, '--expected-image-id', args.image_id], 120)
+    save(root / 'isolation.txt', isolation)
+    save(root / 'rbac.txt', command(['bash', 'scripts/verify-reader.sh', str(args.reader_kubeconfig)], 120))
+    instance = pod_identity()
+    pod = instance['name']
+    actual_hash = command(K + ['exec', pod, '--', 'sha256sum', '/app/Reader.dll']).decode().split()[0]
+    require(actual_hash == args.reader_sha256, 'running Reader.dll differs from offline candidate')
+    save_json(root / 'instance.json', instance)
+    credential = command(K + ['exec', pod, '--', 'dotnet', 'Reader.dll', 'provider-credential-check'], 15)
+    require(parse_json(credential) == dict(credentialLoaded=True, physicalDispatches=0), 'credential check failed')
+    save(root / 'credential.json', credential)
+    rehearsal(root, instance)
+    baseline = command(['python3', '-B', 'tests/verify_reader_scenario.py', 'baseline'], 120).decode().strip()
+    incident = dict(schemaVersion=1, incidentId=str(uuid4()), namespace='incident-lab', symptom='Item lookup request failed')
+    save_json(root / 'incident.json', incident)
+    invocation = str(uuid4())
+    require(pod_identity(pod) == instance and not exp('status')['data']['recoveryRequired'], 'pre-injection identity changed')
+    since = datetime.now(timezone.utc).isoformat()
+    incoming = controller_change(root, 'inject', dict(scenario='S03', instance=instance), 'S03')
+    save_json(root / 'injection.json', incoming)
+    require(incoming['state'] == 'ACTIVE' and incoming['data']['verified'], 'S03 injection incomplete')
+    evidence = command(['python3', '-B', 'tests/verify_reader_scenario.py', 'S03', '--run', incoming['runId'],
+                        '--since', since, '--original', baseline], 120)
+    save(root / 'accessible-evidence.txt', evidence)
+    require(pod_identity(pod) == instance, 'Pod changed before dispatch reservation')
+    command(['sha256sum', '--strict', '-c', str(root / 'source.sha256')])
+    save_json(root / 'diagnostic-reservation.json', dict(maximumDispatches=5, instance=instance, invocation=invocation,
+                                                        runId=incoming['runId'], incidentId=incident['incidentId']))
+    started = time.monotonic()
+    process = captured(root, 'reader', launch(pod, invocation, 5, '185s'), 205, (root / 'incident.json').read_bytes())
+    receipt = stopped(instance, invocation)
+    save_json(root / 'quiescent.json', dict(receipt, elapsedSeconds=time.monotonic() - started))
+    archive = command(K + ['exec', pod, '--', 'tar', '-C', '/evidence', '-cf', '-', '.'])
+    require(pod_identity(pod) == instance, 'Pod changed during export')
+    save(root / 'evidence.tar', archive)
+    save_json(root / 'archive.json', dict(sha256=digest(archive), runId=incoming['runId'], invocation=invocation))
+    require(process is not None and process.returncode == receipt['remoteExit'], 'reader process status unverified')
+    result = parse_json(process.stdout)
+    sid = result['sessionId']
+    require(str(UUID(sid)) == sid, 'invalid journal session name')
+    journal = command(K + ['exec', pod, '--', 'cat', f'/evidence/{sid}.jsonl'])
+    require(pod_identity(pod) == instance, 'Pod changed during journal export')
+    save(root / 'agent.jsonl', journal)
+    command(['sha256sum', '--strict', '-c', str(root / 'source.sha256')])
+    try:
+        admission = verify_artifacts(root, incoming, incident, journal, result)
+    except (ValueError, KeyError, TypeError, IndexError):
+        save_json(root / 'admission-failure.json', dict(status='InvalidDiagnosis', session=sid))
+        raise
+    print(f"{admission['status']} / {admission['outcome']}")
+
+
+def reset(root):
+    incoming = parse_json((root / 'injection.json').read_bytes())
+    current = exp('status')
+    require(current['state'] == 'ACTIVE' and current['runId'] == incoming['runId']
+            and current['data']['target'] == 'reachable', 'unsafe reset identity')
+    reservation = root / 'diagnostic-reservation.json'
+    if reservation.exists():
+        launch_record = parse_json(reservation.read_bytes())
+        archive = parse_json((root / 'archive.json').read_bytes())
+        receipt = parse_json((root / 'quiescent.json').read_bytes())
+        require(archive['runId'] == launch_record['runId'] == incoming['runId']
+                and archive['invocation'] == receipt['invocation'] == launch_record['invocation']
+                and archive['sha256'] == digest((root / 'evidence.tar').read_bytes()), 'missing or mismatched durable export')
+        verified = stopped(launch_record['instance'], launch_record['invocation'])
+        require(all(receipt.get(key) == value for key, value in verified.items()), 'quiescence changed')
+    result = controller_change(root, 'reset', dict(runId=incoming['runId']))
+    save_json(root / 'reset.json', result)
+    save_json(root / 'postflight.json', exp('check'))
+    status = exp('status')
+    save_json(root / 'final-status.json', status)
+    require(status['state'] == 'IDLE' and status['data']['target'] == 'reachable'
+            and status['data']['recoveryRequired'] is False, 'controller recovery unconfirmed')
+    run = controller_path(incoming)
+    meta = parse_json((run / 'metadata.json').read_bytes())
+    result = parse_json((run / 'result.json').read_bytes())
+    require(meta['scenario'] == 'S03' and meta['mode'] == 'manual' and meta['runId'] == result['runId'] == run.name
+            and meta['gitCommit'] == parse_json((root / 'candidate.json').read_bytes())['base']
+            and meta['identities'] == result['finalIdentities'] and meta['runtimeImages'] == result['finalRuntimeImages']
+            and result['valid'] and result['evidenceComplete'] and result['comparable']
+            and result['faultEstablished'] and result['reset'] == 'verified' and not result['interrupted'],
+            'controller recovery receipt invalid')
+    baseline, fault, recovered = [parse_json((run / 'evidence' / f'{name}.json').read_bytes())
+                                  for name in ('baseline', 'fault', 'recovery')]
+    for sample in fault['samples']:
+        verify_core_sample('S03', baseline, sample['observation'], meta['identities'], sample['predicates'])
+    verify_core_recovery('S03', baseline, fault, recovered, result)
+    save_json(root / 'recovery-verified.json', dict(runId=run.name, verified=True))
+    print('S03 controller recovery verified.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=('diagnose', 'reset'))
+    parser.add_argument('receipt_dir', type=Path)
+    parser.add_argument('--confirm', action='store_true', required=True)
+    parser.add_argument('--source-manifest', type=Path)
+    parser.add_argument('--image-id')
+    parser.add_argument('--reader-sha256')
+    parser.add_argument('--reader-kubeconfig', type=Path)
+    args = parser.parse_args()
+    if args.action == 'diagnose' and not all((args.source_manifest, args.image_id, args.reader_sha256, args.reader_kubeconfig)):
+        parser.error('diagnose requires the approved source manifest, image and assembly identities and temporary scoped kubeconfig')
+    root = args.receipt_dir.resolve()
+    require(not root.is_relative_to(ROOT), 'use a private receipt directory outside the source checkout')
+    os.chdir(ROOT)
+    os.umask(0o077)
+    with (STATE / 'day15-lab-owner.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action == 'diagnose':
+            root.mkdir(mode=0o700)
+            sync_directory(root.parent)
+            try:
+                diagnose(args, root)
+            except Exception as exc:
+                save_json(root / 'diagnosis-failure.json', dict(status='UnverifiedInvestigation', error=type(exc).__name__))
+                raise
+        else:
+            reset(root)
+
+
+if __name__ == '__main__':
+    main()

@@ -29,6 +29,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
             !Decision.Text(incident.Symptom, 256) || (inputLimit is not (ReducedInput or PilotInput) &&
             !(inputLimit == DevelopmentInput && provider.Treatment != null && dispatchLimit.HasValue))) throw new InvalidDataException();
         if (dispatchLimit is < 0 or > Attempts || dispatchLimit.HasValue && !provider.PilotBudget) throw new InvalidDataException();
+        if (provider.QwenHigh && inputLimit != DevelopmentInput) throw new InvalidDataException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(WallSeconds));
         var token = deadline.Token;
@@ -39,6 +40,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         int attempts = 0, corrections = 0, older = 0;
         long input = 0, output = 0;
         int completionLimit = provider.CompletionLimit;
+        int outputLimit = provider.AggregateCompletionLimit;
         bool controlled = provider.Treatment == "C1";
         if (provider.Treatment != null && dispatchLimit == null) throw new InvalidDataException();
         var state = InvestigationState.Empty;
@@ -61,8 +63,8 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
         async Task<Result> Investigate()
         {
             var start = JsonSerializer.SerializeToNode(new { type = "start", incident, sessionId = evidence.Id, model = provider.Model,
-                protocolVersion = provider.Compact ? 2 : 1, promptVersion = provider.PromptVersion, modelEffort = "medium", inputLimit,
-                maxCompletion = completionLimit, maxInput = Input, maxOutput = Output, maxIterations = Iterations, maxAttempts = Attempts,
+                protocolVersion = provider.Compact ? 2 : 1, promptVersion = provider.PromptVersion, modelEffort = provider.Effort, inputLimit,
+                maxCompletion = completionLimit, maxInput = Input, maxOutput = outputLimit, maxIterations = Iterations, maxAttempts = Attempts,
                 maxTools = Tools, maxOperations = Operations, wallSeconds = WallSeconds, attemptSeconds = AttemptSeconds,
                 started = DateTimeOffset.UtcNow }, Catalogue.Json)!.AsObject();
             if (provider.Foundation)
@@ -70,7 +72,8 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 start["foundationVersion"] = 1;
                 start["podHandlePilot"] = provider.Handles;
                 start["evidenceJournalVersion"] = 2;
-                if (provider.PilotBudget) start["budgetVersion"] = inputLimit == DevelopmentInput ? 3 : PilotBudgetVersion;
+                if (provider.PilotBudget) start["budgetVersion"] = provider.QwenHigh ? QwenHighBudgetVersion :
+                    inputLimit == DevelopmentInput ? 3 : PilotBudgetVersion;
             }
             Quota? quota = null;
             bool shared = dispatchLimit.HasValue, finalOnly = false;
@@ -101,7 +104,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     long admissionMs = (long)ElapsedMs();
                     if (shared) evidence.Append(new { type = "admission", iteration, admissionMs }, timestamp: true);
                     if (shared && !finalOnly && !InvestigationLimits.OrdinaryFits(iteration, attempts, dispatchLimit!.Value,
-                            estimate, inputLimit, input, output, completionLimit, admissionMs, quota))
+                            estimate, inputLimit, input, output, completionLimit, outputLimit, admissionMs, quota))
                     {
                         finalOnly = true;
                         if (correctionsToTry != null)
@@ -121,7 +124,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             throw new InvestigationLimit("FinalizationTimeInsufficient");
                     }
                     if (estimate > inputLimit) throw new InvestigationLimit("ContextBudgetExceeded");
-                    if (input + estimate > Input || output + completionLimit > Output) throw new InvestigationLimit("TokenBudgetExhausted");
+                    if (input + estimate > Input || output + completionLimit > outputLimit) throw new InvestigationLimit("TokenBudgetExhausted");
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
                     token.ThrowIfCancellationRequested();
                     if (correctionsToTry != null) corrections++;
@@ -173,7 +176,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                     if ((reply.Status is < 200 or >= 300) && reply.Rejection != Groq.GenerationRejected)
                         return End("ProviderFailed", $"ProviderHttp{reply.Status}");
                     if (reply.Usage.CompletionLimitExceeded) throw new InvestigationLimit("ReportedCompletionOverrun");
-                    if (input > Input || output > Output) throw new InvestigationLimit("ReportedTokenOverrun");
+                    if (input > Input || output > outputLimit) throw new InvestigationLimit("ReportedTokenOverrun");
                     var rejection = "MalformedJson";
                     var validationStage = "provider";
                     Decision? decision = null;
@@ -219,7 +222,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             batchMs = (long)ElapsedMs();
                             if (evidence.AdmittedTools + tools.Length > Tools || operations.Remaining == 0 && tools.Any(t => t is not History)
                                 || batchMs + 8000 * tools.Length + AttemptSeconds * 1000 > WallSeconds * 1000
-                                || final.Estimate > cap || input + final.Estimate + pageAllowance > Input || output + completionLimit > Output
+                                || final.Estimate > cap || input + final.Estimate + pageAllowance > Input || output + completionLimit > outputLimit
                                 || quota?.RemainingDailyRequests == 0 || quota?.RemainingMinuteTokens < final.Estimate + pageAllowance + completionLimit)
                             {
                                 finalOnly = true;
@@ -294,7 +297,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                             shape = decision?.Shape(), rule, argumentErrors }, timestamp: provider.Foundation);
                         if (finalOnly && (attempts >= dispatchLimit || attempts >= Attempts || correctionsToTry != null ||
                             corrections >= Corrections || ElapsedMs() / 1000 + AttemptSeconds > WallSeconds ||
-                            output + completionLimit > Output))
+                            output + completionLimit > outputLimit))
                             return End("InvalidModelResponse", "InvalidFinalDecision");
                         if (correctionsToTry != null || corrections >= Corrections) return End("InvalidModelResponse","CorrectionLimit");
                         correctionsToTry = CorrectionFeedback(rejection, rule, argumentErrors);

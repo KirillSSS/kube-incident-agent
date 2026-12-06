@@ -75,6 +75,8 @@ jobs:
             python3 tests/test_reliability_review.py --writer-fixtures
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --treatment-fixture |
             python3 tests/test_treatment_trace.py
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --qwen-high-fixture |
+            python3 tests/test_treatment_trace.py --qwen-high-fixtures
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --tool-binding-fixture |
             python3 tests/test_tool_binding.py
           docker build -f agent/Dockerfile -t kube-incident-investigator:t05-1 agent

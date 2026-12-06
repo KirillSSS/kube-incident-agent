@@ -80,7 +80,14 @@ internal static class InvestigationCli
 
     internal static async Task<int> Run(string model, EvidenceSession session)
     {
-        int limit = InvestigationLimits.InputForProfile(Environment.GetEnvironmentVariable("GROQ_PROFILE"));
+        var profile = Environment.GetEnvironmentVariable("GROQ_PROFILE");
+        int limit = InvestigationLimits.InputForProfile(profile);
+        bool qwenHigh = profile == InvestigationLimits.QwenHighProfile;
+        var dispatchSetting = Environment.GetEnvironmentVariable("INVESTIGATION_DISPATCH_LIMIT");
+        if (qwenHigh && (dispatchSetting == null || model != Groq.Alternative))
+            throw new InvalidDataException("Qwen High requires Qwen and an explicit dispatch limit");
+        int dispatchLimit = dispatchSetting == null ? InvestigationLimits.Attempts : int.Parse(dispatchSetting,
+            System.Globalization.CultureInfo.InvariantCulture);
         var buffer = new char[1025];
         var count = await Console.In.ReadBlockAsync(buffer.AsMemory());
         if (count == buffer.Length) throw new InvalidDataException();
@@ -92,11 +99,8 @@ internal static class InvestigationCli
         Console.CancelKeyPress += cancel;
         try
         {
-            var dispatchSetting = Environment.GetEnvironmentVariable("INVESTIGATION_DISPATCH_LIMIT");
-            int dispatchLimit = dispatchSetting == null ? InvestigationLimits.Attempts : int.Parse(dispatchSetting,
-                System.Globalization.CultureInfo.InvariantCulture);
             var result = await Investigate(model, session, http, limit, incident, stop.Token, dispatchLimit,
-                treatment: Environment.GetEnvironmentVariable("INVESTIGATION_TREATMENT") ?? "B1");
+                treatment: Environment.GetEnvironmentVariable("INVESTIGATION_TREATMENT") ?? "B1", qwenHigh: qwenHigh);
             Console.WriteLine(JsonSerializer.Serialize(result, Catalogue.Json));
             return result.Outcome is "Diagnosed" or "Inconclusive" ? 0 : 1;
         }
@@ -104,8 +108,10 @@ internal static class InvestigationCli
     }
 
     internal static Task<Result> Investigate(string model, EvidenceSession session, HttpClient http, int inputLimit,
-        Incident incident, CancellationToken token, int dispatchLimit = InvestigationLimits.Attempts, string? replayMode = null, string? treatment = null) =>
-        new Investigation(session, new Groq(http, model, DecisionProtocol.Foundation, treatment: treatment), inputLimit, dispatchLimit, replayMode: replayMode).Run(incident, token);
+        Incident incident, CancellationToken token, int dispatchLimit = InvestigationLimits.Attempts, string? replayMode = null,
+        string? treatment = null, bool qwenHigh = false) =>
+        new Investigation(session, new Groq(http, model, DecisionProtocol.Foundation, treatment: treatment, qwenHigh: qwenHigh),
+            inputLimit, dispatchLimit, replayMode: replayMode).Run(incident, token);
 
     private static Groq SharedProvider(HttpClient http, string model) => new(http, model, DecisionProtocol.Foundation);
 }

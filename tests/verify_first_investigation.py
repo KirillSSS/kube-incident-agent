@@ -145,10 +145,12 @@ def _trace(raw, incident, result, foundation):
         legacy, handle_pilot = g1.profile(start, incident, result)
         hardened = g1.current_evidence_journal(start)
         completion_limit = start['maxCompletion']
+        output_limit = start['maxOutput']
         last_time, terminal_time = g1.instant(start['started']), g1.instant(end['ended'])
         require(last_time <= terminal_time, 'terminal timestamp precedes start')
     else:
         completion_limit = 2000
+        output_limit = 16000
         require(incident['schemaVersion'] == 1 and incident['namespace'] == 'incident-lab'
                 and incident['symptom'] == 'Item lookup request failed' and start['model'] == 'openai/gpt-oss-120b'
                 and start.get('protocolVersion', 1) == 1 and 'foundationVersion' not in start
@@ -275,9 +277,11 @@ def _trace(raw, incident, result, foundation):
             require((event['attempt'], event['iteration']) == (attempts, iteration), 'attempt sequence')
             estimate = event['estimate']
             require(type(estimate) is int and 0 < estimate <= start['inputLimit'] and iteration <= 12 and attempts <= 16
-                    and spent_input + estimate <= 60000 and spent_output + completion_limit <= 16000, 'request over budget')
+                    and spent_input + estimate <= 60000 and spent_output + completion_limit <= output_limit, 'request over budget')
             body = parse_json(event['body'])
-            require(body['reasoning_effort'] == 'medium' and type(body['max_completion_tokens']) is int and body['max_completion_tokens'] == completion_limit, 'request settings')
+            require(body['reasoning_effort'] == (start['modelEffort'] if foundation else 'medium')
+                    and type(body['max_completion_tokens']) is int and body['max_completion_tokens'] == completion_limit,
+                    'request settings')
             ctx = parse_json(body['messages'][-1]['content'])
             final_message = {key: value for key, value in body['messages'][-1].items() if key != 'content'}
             configuration = dict(body, messages=[*body['messages'][:-1], final_message])
@@ -355,7 +359,7 @@ def _trace(raw, incident, result, foundation):
                     termination = ('ProviderFailed', 'UnexpectedModel')
                 elif not 200 <= event['status'] < 300 and not generated_rejection:
                     termination = ('ProviderFailed', f"ProviderHttp{event['status']}")
-                elif overrun or spent_input > 60000 or spent_output > 16000:
+                elif overrun or spent_input > 60000 or spent_output > output_limit:
                     termination = ('BudgetExceeded', 'ReportedCompletionOverrun' if overrun else 'ReportedTokenOverrun')
                 if termination:
                     phase = 'providerStopped'
@@ -606,7 +610,7 @@ def _trace(raw, incident, result, foundation):
                 reason = result['terminationReason']
                 if phase == 'correction' and final_only and planned is None and (
                         attempts == start['dispatchLimit'] or iteration in corrected_iterations or
-                        len(corrected_iterations) >= 2 or end['elapsedMs'] > 135000 or spent_output + completion_limit > 16000):
+                        len(corrected_iterations) >= 2 or end['elapsedMs'] > 135000 or spent_output + completion_limit > output_limit):
                     termination = ('InvalidModelResponse', 'InvalidFinalDecision')
                 if result['outcome'] == 'BudgetExceeded' and reason not in (
                         'Deadline', 'ReportedTokenOverrun', 'ReportedCompletionOverrun'):
@@ -626,7 +630,7 @@ def _trace(raw, incident, result, foundation):
                                for feedback in (correction_options if phase == 'correction' else [None]))
                 if estimate > start['inputLimit']:
                     admission_reason = 'ContextBudgetExceeded'
-                elif spent_input + estimate > 60000 or spent_output + completion_limit > 16000:
+                elif spent_input + estimate > 60000 or spent_output + completion_limit > output_limit:
                     admission_reason = 'TokenBudgetExhausted'
             g1.technical_terminal(result, incident, phase, termination, corrected_iterations, iteration, attempts,
                                   admitted, operations, admission_reason, end['elapsedMs'], failure_reason)
