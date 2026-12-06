@@ -19,10 +19,10 @@ internal static class ReplayTransportContracts
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        using var transport = new ReplayTransport(1, new IncidentAgent.SingleRequest());
+        var uri = $"http://127.0.0.1:{port}/original";
+        using var transport = new ReplayTransport(1, new IncidentAgent.SingleRequest(uri));
         using var client = ReplayTransport.Client(transport, "offline-test-token");
         var serving = Serve(listener, port, reply, stop.Token);
-        var uri = $"http://127.0.0.1:{port}/original";
         try
         {
             using var response = await client.PostAsync(uri, new StringContent("{}"), stop.Token);

@@ -21,6 +21,8 @@ The [4 December 2026 architecture](ARCHITECTURE.md#16-incremental-implementation
 
 G1 Engineering, Provider Capability, Normalized Contract Admission and semantic effectiveness have separate evidence requirements. Bounded G2 development can proceed on a preserved, reviewed candidate with no blocking contract or safety defect. Offline recommendation fixtures can precede admission freeze. Real Path A requires verified normalized admission and trusted custody. Formal trials require their applicable gates and a prospective freeze. The delivery gate is G4-R recommendation readiness. The prior G4 execution gate and resident HTTP interface are deferred. Keep one active experiment per lab and retain controller recovery records separately.
 
+The Day 1.10 dual-provider candidate passed targeted independent acceptance in Day 1.11. The supervised Sol Medium B1 S03 slot verified live provider compatibility for Investigate and Abstain, a trusted NoAction report and guarded recovery. The shared per-request reserve withheld the decisive read batch. The next engineering check is a narrow offline reproduction of a smaller batch within the existing finalization reserve. The practical live Path A demonstration and the formal prospective freeze remain open. [Day 1.11 verification](T05_2_VERIFICATION.md#day-111-independent-acceptance-and-supervised-sol-s03-6-december-2026)
+
 ## Evaluation planning targets
 
 - Protect the four validated core scenarios S01–S04. An independently validated additional mechanism is conditional.

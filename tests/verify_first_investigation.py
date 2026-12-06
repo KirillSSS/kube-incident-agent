@@ -139,6 +139,7 @@ def _trace(raw, incident, result, foundation):
     lines = raw.splitlines(keepends=True)
     records = list(map(parse_json, lines))
     start, *events, end = records
+    sol = foundation and start.get('budgetVersion') == 5
     sid = result['sessionId']
     if foundation:
         import foundation_trace as g1
@@ -343,24 +344,59 @@ def _trace(raw, incident, result, foundation):
             usage = event['usage']
             if foundation:
                 require(g1.integer(event['status'], 100, 599), 'invalid provider status')
-                spent_input, spent_output, overrun = g1.account_usage(event, estimate, spent_input, spent_output, completion_limit)
+                spent_input, spent_output, overrun = g1.account_usage(event, estimate, spent_input, spent_output, completion_limit, sol)
                 if shared:
-                    for key, used in (('remainingDailyRequests', 1),
-                                      ('remainingMinuteTokens', spent_input + spent_output - previous_total)):
+                    charged = spent_input + spent_output - previous_total
+                    if sol:
+                        require(reported_quota['remainingDailyRequests'] is None and reported_quota['remainingMinuteTokens'] is None,
+                                'Groq quota fields on an OpenAI response')
+                        reported_quota = reported_quota['openAi']
+                        windows = ('remainingRequests', 'remainingTokens', 'remainingProjectTokens')
+                        resets = ('resetRequests', 'resetTokens', 'resetProjectTokens')
+                        require(set(reported_quota) == set(windows + resets)
+                                and all(reported_quota[key] is None or g1.integer(reported_quota[key]) for key in windows)
+                                and all(reported_quota[key] is None or isinstance(reported_quota[key], str)
+                                        and re.fullmatch(r'[0-9.hmsd]{1,48}', reported_quota[key]) for key in resets),
+                                'invalid OpenAI quota windows')
+                        debit = max(charged, estimate + completion_limit)
+                        deltas = zip(windows, (1, debit, debit))
+                    else:
+                        require('openAi' not in reported_quota, 'OpenAI quota fields on a Groq response')
+                        deltas = (('remainingDailyRequests', 1), ('remainingMinuteTokens', charged))
+                    for key, used in deltas:
                         before = quota.get(key)
                         quota[key] = (max(0, before - used) if reported_quota[key] is None and before is not None
                                       else reported_quota[key])
                 generated_rejection = event.get('rejection') == 'ProviderGenerationRejected'
-                require(not generated_rejection or (event['status'] == 400 and event['finish'] == 'http_error'
+                require(not generated_rejection or (not sol and event['status'] == 400 and event['finish'] == 'http_error'
                         and event.get('errorType') == 'invalid_request_error'
                         and event.get('errorCode') == 'json_validate_failed'
                         and g1.text(event.get('errorMessage'))), 'invalid generation rejection')
+                if sol:
+                    model, finish, refusal = event['reportedModel'], event['finish'], event['rejection']
+                    require(finish in ('http_error', 'invalid_response', 'model_mismatch', 'stop', 'length',
+                                       'content_filter', 'tool_calls', 'function_call', 'invalid_finish')
+                            and (finish == 'http_error') == (not 200 <= event['status'] < 300)
+                            and (finish in ('http_error', 'invalid_response') and model in (None, g1.SOL)
+                             or finish == 'model_mismatch' and isinstance(model, str) and model != g1.SOL
+                             and re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', model)
+                             or finish not in ('http_error', 'invalid_response', 'model_mismatch') and model == g1.SOL)
+                            and (finish != 'content_filter' or refusal in ('ProviderRefusal', 'ProviderContentFiltered'))
+                            and (refusal != 'ProviderContentFiltered' or finish == 'content_filter')
+                            and (finish not in ('length', 'tool_calls', 'function_call', 'invalid_finish') or refusal is not None),
+                            'unbound OpenAI model identity or finish')
+                else:
+                    require('reportedModel' not in event, 'unexpected OpenAI model identity')
                 if event['finish'] == 'model_mismatch':
                     termination = ('ProviderFailed', 'UnexpectedModel')
                 elif not 200 <= event['status'] < 300 and not generated_rejection:
                     termination = ('ProviderFailed', f"ProviderHttp{event['status']}")
                 elif overrun or spent_input > 60000 or spent_output > output_limit:
                     termination = ('BudgetExceeded', 'ReportedCompletionOverrun' if overrun else 'ReportedTokenOverrun')
+                elif sol and event['rejection'] in ('ProviderRefusal', 'ProviderContentFiltered'):
+                    termination = ('ProviderFailed', event['rejection'])
+                elif sol and usage['inconsistent']:
+                    termination = ('ProviderFailed', 'InconsistentProviderUsage')
                 if termination:
                     phase = 'providerStopped'
                 elif generated_rejection:

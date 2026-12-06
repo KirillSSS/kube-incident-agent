@@ -7,11 +7,14 @@ var stage = "configuration";
 try
 {
     if (args is ["provider-smoke", ..])
-        return await InvestigationCli.Smoke(args.Length == 2 ? args[1] : "", Groq.Connect, Console.Out);
+    {
+        if (InvestigationCli.ProviderConfiguration().OpenAi) return 2;
+        return await InvestigationCli.Smoke(args.Length == 2 ? args[1] : "", ChatCompletions.Connect, Console.Out);
+    }
     if (args is ["provider-credential-check"])
     {
         stage = "provider credential";
-        using var provider = Groq.Connect();
+        using var provider = ChatCompletions.Connect(InvestigationCli.ProviderConfiguration().OpenAi);
         Console.WriteLine("""{"credentialLoaded":true,"physicalDispatches":0}""");
         return 0;
     }

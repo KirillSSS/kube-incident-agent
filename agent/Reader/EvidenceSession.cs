@@ -276,7 +276,7 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         _ => null
     };
 
-    private static int RowWireBytes(JsonElement row) => Groq.ContextWireBytes(JsonSerializer.Serialize(row, Catalogue.Json));
+    private static int RowWireBytes(JsonElement row) => ChatCompletions.ContextWireBytes(JsonSerializer.Serialize(row, Catalogue.Json));
 
     private static EvidenceView View(Observation o, int offset, bool wireBound)
     {

@@ -2,10 +2,15 @@
 import base64
 import copy
 import itertools
+import json
+from pathlib import Path
+import runpy
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from foundation_trace import ALTERNATIVE, PRIMARY, verified_normalized_diagnosis
+from foundation_trace import ALTERNATIVE, PRIMARY, SOL, TOOL_FIELDS, verified_normalized_diagnosis
 from test_foundation_trace import edit_requests, repack
 from verify_first_investigation import parse_json, require, trace
 
@@ -275,10 +280,129 @@ def qwen_high_fixtures(lines):
     print(f'Accepted {verified} Qwen High journals and rejected {rejected} resealed mutations.')
 
 
+def sol_fixtures(lines):
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root))
+    from recommendation.inputs import FIXTURES, load_export
+    from recommendation.planner import plan, replay, report, request
+
+    supervisor = runpy.run_path(str(root / 'scripts/supervise-qwen-high-s03.py'))
+    export = supervisor['verify_artifacts']
+    outcomes = {
+        'revise': (5, 'ModelFinalized'), 'sol-repair': (2, 'ModelAbstained'),
+        'sol-refused': (1, 'ProviderRefusal'), 'sol-filtered': (1, 'ProviderContentFiltered'),
+        'sol-rate': (1, 'ProviderHttp429'), 'sol-malformed': (2, 'CorrectionLimit'),
+        'sol-model': (1, 'UnexpectedModel'), 'sol-ambiguous': (1, 'ProviderTransportOrEnvelope'),
+        'sol-cancelled': (1, 'Requested'), 'sol-timeout': (1, 'ProviderTimeout'),
+        'sol-quota': (1, 'ProviderQuotaInsufficient'), 'sol-stale-quota': (2, 'ProviderQuotaInsufficient'),
+        'sol-inconsistent-usage': (1, 'InconsistentProviderUsage'), 'high-overrun': (1, 'ReportedCompletionOverrun'),
+    }
+    remaining = set(itertools.product(('B1', 'C1'), outcomes))
+    verified = rejected = handoffs = 0
+    for line in lines:
+        fixture = parse_json(line)
+        raw = base64.b64decode(fixture['journal'], validate=True)
+        incident, result = fixture['incident'], fixture['result']
+        trace(raw, incident, result, foundation=True)
+        records = list(map(parse_json, raw.splitlines()))
+        start = records[0]
+        mode, treatment = fixture['mode'], start['treatment']
+        remaining.remove((treatment, mode))
+        require(start['model'] == SOL, 'wrong diagnostic provider')
+        attempts = [e for e in records if e.get('type') == 'request']
+        responses = [e for e in records if e.get('type') == 'response']
+        require((len(attempts), result['terminationReason']) == outcomes[mode], 'wrong Sol outcome or physical allowance')
+        if mode == 'revise':
+            body = parse_json(attempts[0]['body'])
+            schema = body['response_format']['json_schema']
+            branches = {b['properties']['intent']['enum'][0]: b['properties']
+                        for b in schema['schema']['properties']['decision']['anyOf']}
+            require(set(branches) == {'Investigate', 'Finalize', 'Abstain'}, 'missing intent in strict schema')
+            tools = branches['Investigate']['toolRequests']['items']['properties']['request']['anyOf']
+            require({t['properties']['tool']['enum'][0] for t in tools} == set(TOOL_FIELDS), 'missing tool branches')
+            final = parse_json(parse_json(attempts[-1]['body'])['messages'][1]['content'])
+            require(final['allowedIntents'] == 'Finalize or Abstain' and final['remainingDispatches'] == 1
+                    and [r['accountedOutput'] for r in responses] == list(range(6900, 34501, 6900)),
+                    'Sol reserve or completion accounting mismatch')
+            require(all(r['usage']['cached'] == 200 and r['usage']['cacheWrite'] == 100
+                        and r['usage']['reasoning'] == 300 for r in responses), 'missing token detail')
+        if mode in ('sol-repair', 'sol-rate', 'sol-malformed'):
+            r = responses[0]
+            require(all(r['usage'][k] is None for k in ('input', 'output', 'total', 'reasoning', 'cached'))
+                    and r['accountedInput'] == attempts[0]['estimate'] and r['accountedOutput'] == 6900,
+                    'missing usage did not consume the reservation')
+            if mode == 'sol-rate':
+                require(r['quota']['retryAfterSeconds'] == 7 and r['errorMessage'] is None, 'unsafe rate-limit receipt')
+        if mode == 'sol-inconsistent-usage':
+            require(responses[0]['usage']['inconsistent'] and responses[0]['accountedOutput'] == 6900,
+                    'inconsistent usage released completion capacity')
+        require(b'private refusal canary' not in raw and b'private error canary' not in raw
+                and b'private transport canary' not in raw, 'provider text entered the journal')
+
+        # Exercise the actual export writer and consumer. Only the ACTIVE interval is simulated.
+        if treatment == 'B1' and mode in ('revise', 'sol-repair', 'sol-refused', 'sol-malformed'):
+            with tempfile.TemporaryDirectory() as work, patch.dict(export.__globals__, verify_active=lambda *_: None):
+                directory = Path(work)
+                details = export(directory, {}, incident, raw, result, supervisor['SOL_SETTINGS'])
+                packet, checked = load_export(directory / 'export.json', details['exportSha256'])
+                require(details == checked, 'different admission at the Planner boundary')
+                if mode == 'revise':
+                    require(details['status'] == 'Admitted' and request(packet)['model'] == ALTERNATIVE,
+                            'Sol did not reach the existing Groq Planner')
+                    proposal = parse_json((FIXTURES / 'diagnosed-reply.json').read_bytes())
+                    proposal['diagnosisRef'] = packet['diagnosisRef']
+                    proposal['precondition']['viewId'] = packet['views'][-1]['viewId']
+                    accepted = replay(packet, [json.dumps(proposal)])
+                    denied = replay(packet, [json.dumps(dict(proposal, parameters={'replicas': 4}))])
+                    failed = replay(packet, [])
+                    require((accepted['status'], denied['status'], failed['status']) ==
+                            ('PolicyAccepted', 'DeniedByPolicy', 'PlanningFailed')
+                            and 'Proposed parameters' in report(packet, details, accepted),
+                            'unexpected recommendation policy or report')
+                else:
+                    def unexpected(*_):
+                        raise AssertionError('unadmitted diagnosis reached Planner')
+                    expected = 'Abstained' if mode == 'sol-repair' else 'IncompleteInvestigation'
+                    require(details['status'] == expected and plan(packet, unexpected)['status'] == 'NoAction'
+                            and result['terminationReason'] in report(packet, details, replay(packet, [])),
+                            'unexpected noncompletion report')
+                handoffs += 1
+        elif mode == 'revise':
+            verified_normalized_diagnosis(raw, incident, result)
+
+        def first_response(entries):
+            return next(e for e in entries if e.get('type') == 'response')
+
+        changes = [lambda rec, d=d: rec[0].update(d) for d in (
+            dict(budgetVersion=4), dict(provider='groq'), dict(providerEndpoint='https://api.groq.com/'),
+            dict(providerProfile='free'), dict(modelEffort='high'), dict(maxCompletion=3000))]
+        def add_sampling(body, _ctx, _record):
+            body['temperature'] = 0
+            return True
+        changes.append(lambda rec: edit_requests(rec, add_sampling))
+        if responses:
+            changes.append(lambda rec: first_response(rec)['quota'].update(remainingDailyRequests=7))
+            if mode == 'revise':
+                changes.append(lambda rec: first_response(rec).update(reportedModel=ALTERNATIVE))
+                changes.append(lambda rec: first_response(rec)['usage'].update(cacheWrite=7000))
+        for mutate in changes:
+            modified = copy.deepcopy(records)
+            mutate(modified)
+            sealed, altered = repack(modified)
+            with unittest.TestCase().assertRaises(ValueError):
+                trace(sealed, incident, altered, foundation=True)
+            rejected += 1
+        verified += 1
+    require(not remaining, 'missing Sol fixtures')
+    print(f'Accepted {verified} Sol journals and {handoffs} mock Path A exports. Rejected {rejected} resealed mutations.')
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--development-fixtures']:
         development_fixtures(sys.stdin)
     elif sys.argv[1:] == ['--qwen-high-fixtures']:
         qwen_high_fixtures(sys.stdin)
+    elif sys.argv[1:] == ['--sol-fixtures']:
+        sol_fixtures(sys.stdin)
     else:
         writer_fixtures(sys.stdin)

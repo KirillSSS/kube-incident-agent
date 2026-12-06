@@ -911,3 +911,146 @@ The journal verified budget v4 with B1, Qwen High, 16,000 estimated input and 6,
 **Recovery.** The supervisor independently verified process exit and marker absence before exporting. After the report and semantic assessment were sealed, the guarded reset rechecked the same S03 run, process identity and durable archive. Reset took 27.804 seconds. The independent S03 recovery verifier confirmed selector and endpoint restoration, protected workload identities and probe recovery. T01/T02 postflight passed. A separate status check confirmed reachable `IDLE` with `recoveryRequired=false`. The reset was performed by the experiment controller. The agent applied zero changes.
 
 **Artifacts and next decision.** Owner-only custody is `~/.local/state/kube-incident-agent/day19-qwen-high-01/`. It holds the rollout, process receipts, exact requests and evidence journal, accounting summary, independent assessment, `session/operator-report.txt`, and the verified pre-reset artifact manifest. Journal digest `01078550833db358ce19b308e0b3e0ae750fa41b7c2d2fb9900a23766ecd52d1`. Trusted export digest `c7034ee8a2b4392c0ee5766786ae9acede6206cec0bb4d25abcefdfb5929486c`. The next bounded engineering step is the pinned Sol Medium adapter and independent offline verification of all v4 decisions, request schema and accounting. A subsequent live demonstration requires separate authorization. Formal evaluation requires a prospective configuration, design and rubric freeze.
+
+### Day 1.10 dual-provider runtime and Sol readiness
+
+The starting checkpoint was the clean `feature/agent-reliability-foundation` branch at `6e739eab0c1e0a7a7e340dd5467e2555f881405b`. All 134 files in the Day 1.8 accepted source manifest matched this checkpoint. The independent verifier retained the Day 1.9 export classification `IncompleteInvestigation / InvalidFinalDecision`. Screening v2 accepted Sol Medium on 8/8 evidence-only cases and Qwen High on 6/8. Sol used substantially fewer completion tokens in the screen. In the separate Day 1.10 one-shot replay, Qwen High completed a grounded finalization of the supplied Day 1.9 evidence at the larger cap. That replay contributes zero new live investigations or Path A admissions. [Screening results](research/model-screening/SCREENING_V2_REPORT.md) · [Qwen capacity replay](research/QWEN_FINALIZATION_CAPACITY.md)
+
+| Candidate pin | Identity |
+| --- | --- |
+| Source manifest over 136 current implementation, test, procedure and workflow files | `26f8fadf36204e47de14d97f9a3a53d4f55c1eb55c769e65f4d11a666337c26d` |
+| Release `kube-incident-investigator:day110-sol`, Docker config ID | `sha256:131118fb1a515ce609020d6b5f28f8d7985174922fff96d56aa5b656a3560d28` |
+| Tests `kube-incident-investigator-tests:day110-sol` | `sha256:516d0e2d9fd7089f02ee32892420cbfab1a91c9d90c7eac0ba705e0af4a59c1e` |
+| Reader.dll SHA-256, matched in both images | `c2c8dc2451f8a508eecac46b41ae4dc8f253181e0489362be4b79636f74a3b00` |
+| Empty-user request configuration, B1 | `2884aa6ea49a96faba2b45aa515a293c808f4831ce390448831cc2886f98926f` |
+| Empty-user request configuration, C1 | `37005fa3de3edd2f1352a7e7deedb6884e8cb27c35978ab94dae182fa75bb156` |
+
+**Configuration.** Set `INVESTIGATION_PROVIDER=openai` and `OPENAI_PROFILE=development-sol-medium`, select `investigate gpt-6.2-sol`, and explicitly set `INVESTIGATION_DISPATCH_LIMIT` to the authorized allowance. The proposed slot sets it to five. The diagnostic runtime uses `https://api.openai.com/v1/chat/completions`, `reasoning_effort=medium`, `stream=false`, `service_tier=default` (Standard), `store=false`, and nested strict JSON Schema over the existing system/user messages. Budget v5 pins 16,000 locally estimated input and a 6,900 provider completion cap per request, 60,000 input and 34,500 completion per session, a 180-second deadline and 45-second per-attempt timeout. The existing 12 logical iterations, 16 runtime attempts, two corrections with at most one per decision, 20 tool requests, 60 operations and three tools per batch apply. The schema closes all nested objects, requires every property and represents nullable fields and union branches explicitly. The wire estimate charges the complete serialized request, including the schema, at the conservative uncalibrated byte estimate. OpenAI publishes the Sol alias and the retained screen used that returned ID. This candidate admits exactly that model ID and rejects an unexpected returned identifier pending verification of its compatibility. [Sol model](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Chat request reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Strict schema requirements](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+**Provider and treatment boundaries.** The shared Chat Completions transport binds each credential client to one HTTPS POST endpoint and prevents redirects and reconnection. OpenAI loads `/run/openai/key` from the dedicated read-only projection in `infra/investigator-openai`. Groq remains the default, with explicit `INVESTIGATION_PROVIDER=groq` also supported. Use the existing Groq overlay and `/run/groq/key` with Qwen Medium, the explicit `development-qwen-high` profile, or GPT-OSS 120B. The existing `free`, `paid`, and `development-16k` behavior and separate Groq Planner are preserved. Incompatible selections fail. Both providers use shared local v4 parsing, typed validation, read-only tools and resource bindings, evidence provenance, reversible packing, correction accounting, the finalization reserve and normalized admission. C1 alone carries controlled state, sufficiency gating and progress interventions. The new OpenAI schema covers all three intents and every catalogue branch. Provider schemas and token consumption differ across model configurations. Compare B1 with C1 within the same model/provider settings.
+
+**Normalization and accounting.** OpenAI journal receipts identify the requested provider/profile/endpoint and reported model. They retain sanitized status, request/completion IDs, finish, refusal/content-filter disposition, quota and nullable usage. The runtime excludes refusals, filtered replies, truncation, invalid envelopes and unexpected model/content from diagnosis admission. Refusals end as `ProviderFailed / ProviderRefusal`; model-selected abstention is `Inconclusive / ModelAbstained`. The current reserve can allocate a bounded correction after malformed or truncated decisions. HTTP 429 terminates the attempt path with no network retry. On timeout, cancelled or uncertain delivery, the already journaled request consumes its physical reservation. Missing input/output usage charges the estimate/cap locally while preserving null reported values. Reasoning is included in completion, and cache read/write subsets are included in input. Inconsistent Sol usage retains conservative charges and cannot supply a diagnosis. OpenAI request, token and optional project-token windows constrain admission independently of Groq RPD/TPM. The verifier reconstructs each gate and the conservative debit from a prior window when a later header is missing. Reset and Retry-After headers are recorded without assuming newly available quota or scheduling waits. [OpenAI rate limits](https://developers.openai.com/api/docs/guides/rate-limits) · [Usage and cache accounting](https://developers.openai.com/api/docs/guides/prompt-caching)
+
+**Actual verification.** The local pinned Docker release/test builds produced matching assemblies. Offline tests ran without network, aside from the separately authorized Qwen replay. The .NET contract suite and independent writer gates passed: typed trace, 14 G1, 10 shared reserve, 16 reliability, 72 Groq treatment, 12 Qwen High, four development and 28 Sol journals, 188 binding cases, four diagnosis/abstention replay combinations and four dispatch/input probes. The Sol checker rejected 222 digest-resealed mutations. Both treatments finalized on the fifth mock POST with all 34,500 completion tokens accounted. Focused cases covered truncation and correction, malformed responses, HTTP 429, refusal, filtering, unexpected model, timeout, cancellation, ambiguous delivery, absent/inconsistent usage, reported overrun, and OpenAI project quota exhaustion with missing later headers. The previous Day 1.8 development and Qwen High journals, historical Day 1.5 triples and the actual Day 1.9 export verified on their original profiles. The 121 Python tests, bytecode checks, shell syntax, Kustomize rendering, reader RBAC render checks and diff whitespace check passed. Workload source was unchanged and its accepted build and contract evidence was reused. Logs and receipts are in `/tmp/day110-verification/`.
+
+**Credential and Path A checks.** The real owner-provided OpenAI file was opened by the release loader as UID/GID 1654 in a network-disabled, capability-dropped, read-only-root container. The check used one temporary in-memory mode-0440 file at the production mount path and reported zero dispatches. Both production loaders and both missing-selected-key counterexamples passed, including when the other provider key was present. Rendered Pod settings matched the expected identity, exclusive mount, mode, read-only projection and unchanged access policy. Actual kubelet projection, live read permissions and CRI image identity remain to be checked on the authorized deployment. Four Sol B1 mock trajectories passed the real supervisor export and verified Path A consumer with the ACTIVE interval simulated. The diagnosed trajectory reached the unchanged Qwen Medium Planner request and mock Policy Gate v3 outcomes `PolicyAccepted`, `DeniedByPolicy`, and `PlanningFailed`. Abstention, refusal, and invalid decision produced separate outcomes and zero Planner dispatches. Sol C1 also passed normalized admission. No real Sol diagnosis, Planner proposal, Policy Gate approval on a genuine Sol trajectory, or Kubernetes mutation was performed in this increment.
+
+**Status.** The candidate is ready for targeted independent engineering acceptance. The actual provider acceptance of the runtime schemas and the proposed supervised S03 trajectory are pending. Screening results establish capability on the evidence-only contract. The Day 1.10 mock results establish offline integration. Live diagnostic effectiveness, genuine Path A, and the prospective experimental freeze remain open.
+
+#### Proposed first supervised Sol experiment
+
+Authorize **one S03 B1 development slot on `kind-kube-incident-agent`**, up to **five diagnostic OpenAI POST reservations** including corrections and uncertain sends, and **one conditional Groq Planner POST** after trusted diagnosis admission and independent semantic review. The Planner remains Qwen Medium, with a 24,000-byte request cap, 3,000 completion tokens, a 45-second planning deadline and no correction dispatch on this slot. The approval includes the verified image load and rollout, mounting the existing OpenAI key in the dedicated lab Secret, a short-lived reader TokenRequest for authenticated preflight, one S03 injection, and one guarded controller reset after verified quiescence. It also covers read-only provider metadata checks using the existing scoped keys. An ambiguous dispatch consumes its slot and is never replaced.
+
+At short-context Standard rates, the Sol aggregate reservation estimates $0.465 with uncached input and $0.495 if all 60,000 input tokens are charged as 30-minute writes. The independent Groq Planner reservation estimates at most $0.022. These are separate pre-tax estimates from local reservations and published rates. Confirm effective account/project access, Standard tier, available credits and price/region settings, rate windows and the available token/request limits before rollout. Reserve headroom for 22,900 tokens on one full Sol attempt and 45,800 tokens for an ordinary-plus-final pair, including any project-token window. Confirm enough throughput for the bounded slot without concurrent traffic and record diagnostic and Planner usage independently. [Sol rates](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Groq rates](https://console.groq.com/docs/models)
+
+After independent engineering acceptance and owner authorization, reproduce and compare these identities from the candidate checkout. A metadata GET may establish model access using the owner-approved project credential before starting the fault. The GET cannot establish full-schema acceptance.
+
+```bash
+set -euo pipefail
+umask 077
+export LC_ALL=C
+state="$HOME/.local/state/kube-incident-agent"
+trial="$state/day110-sol-b1-01"
+mkdir "$trial"
+tag=kube-incident-investigator:day110-sol
+image=sha256:131118fb1a515ce609020d6b5f28f8d7985174922fff96d56aa5b656a3560d28
+reader=c2c8dc2451f8a508eecac46b41ae4dc8f253181e0489362be4b79636f74a3b00
+k=(kubectl --kubeconfig "$state/kubeconfig" --context kind-kube-incident-agent --request-timeout=30s)
+git ls-files --cached --others --exclude-standard -z -- agent tests scripts recommendation experiment_controller infra .github/workflows/ci.yml |
+    sort -zu | while IFS= read -r -d '' path; do
+        if [[ -f $path ]]; then sha256sum -- "$path"; fi
+    done > "$trial/source.sha256"
+test "$(sha256sum < "$trial/source.sha256" | cut -d' ' -f1)" = 26f8fadf36204e47de14d97f9a3a53d4f55c1eb55c769e65f4d11a666337c26d
+test "$(docker image inspect --format '{{.Id}}' "$tag")" = "$image"
+test -f "$state/openai-api-key" && test ! -L "$state/openai-api-key"
+test "$(stat -c '%u:%a' "$state/openai-api-key")" = "$(id -u):600"
+timeout 20s python3 -B - "$state/openai-api-key" <<'PY' > "$trial/openai-model-access.json"
+import http.client
+import json
+from pathlib import Path
+import sys
+from recommendation.live import credential
+
+connection = http.client.HTTPSConnection('api.openai.com', timeout=10)
+try:
+    connection.request('GET', '/v1/models/gpt-6.2-sol',
+                       headers={'Authorization': 'Bearer ' + credential(Path(sys.argv[1]))})
+    response = connection.getresponse()
+    model = json.loads(response.read(65536)) if response.status == 200 else {}
+    ok = response.status == 200 and model.get('id') == 'gpt-6.2-sol'
+    print(json.dumps(dict(status=response.status, modelAccessible=ok)))
+finally:
+    connection.close()
+sys.exit(0 if ok else 1)
+PY
+(
+    flock -n 9
+    scripts/experiment status --json | tee "$trial/pre-rollout-status.json" |
+        jq -e '.state=="IDLE" and .data.target=="reachable" and .data.recoveryRequired==false'
+    "${k[@]}" -n agent-system exec deployment/incident-agent -- tar -C /evidence -cf - . > "$trial/prior-evidence.tar"
+    sha256sum "$trial/prior-evidence.tar" > "$trial/prior-evidence.sha256"
+    kind load docker-image --name kube-incident-agent "$tag"
+    "${k[@]}" kustomize infra/investigator-openai > "$trial/investigator.yaml"
+    "${k[@]}" -n agent-system create secret generic incident-agent-openai --from-file=key="$state/openai-api-key"
+    "${k[@]}" apply -f "$trial/investigator.yaml"
+    "${k[@]}" -n agent-system rollout status deployment/incident-agent --timeout=120s
+) 9>>"$state/day15-lab-owner.lock" 2>&1 | tee "$trial/rollout.log"
+reader_dir=$(mktemp -d)
+trap 'if [[ -f $reader_dir/kubeconfig ]]; then unlink "$reader_dir/kubeconfig"; fi; rmdir "$reader_dir"' EXIT
+python3 -B scripts/reader-config.py "$reader_dir/kubeconfig"
+python3 -B scripts/supervise-qwen-high-s03.py diagnose "$trial/session" --confirm \
+    --profile development-sol-medium --source-manifest "$trial/source.sha256" \
+    --image-id "$image" --reader-sha256 "$reader" --reader-kubeconfig "$reader_dir/kubeconfig" \
+    2>&1 | tee "$trial/diagnose.log"
+```
+
+The example creates the dedicated Secret for first use. A conflict stops the rollout. For an existing Secret, first verify its owner-approved custody and scope, and use that projection only after the owner has reconciled its identity. The supervisor checks admitted Pod and CRI identity against the reviewed image, authenticated read-only access, actual key loading with zero dispatches, cancellation and duplicate refusal. It sends the neutral incident `Item lookup request failed` once after verified ACTIVE S03. Keep the 185-second remote watchdog with five-second kill grace and 205-second host bound. Preserve the trusted export pin, normalized admission, physical attempt accounting, exact journal and independently collected fault observations. If launch, termination, export or mutation acknowledgment is uncertain, reconcile against the original Pod identity, process marker and controller ledger before attempting guarded reset. [Controller operations](CONTROLLER_OPERATIONS.md) · [Day 1.8 lifecycle](#proposed-one-slot-authorization-and-operator-procedure)
+
+An independent reviewer checks the terminal diagnosis against the existing S03 rubric before the optional Planner POST. Seal the assessment in private custody before revealing model and configuration metadata where feasible. A grounded admission can use the existing report command below. Supply the previously approved private Groq Planner credential path as `PLANNER_GROQ_KEY_FILE`. Verify Qwen model access and effective Groq quotas using its existing account and metadata procedure if authorizing the Planner. For an abstention or technical noncompletion, use the same export command without the Planner flags and retain the explicit `NoAction` report. Preserve an invalid or absent export as an explicit noncompletion and retain its receipts. The only Planner input for this slot is the admitted diagnosis and its trusted observations.
+
+```bash
+export_file="$trial/session/export.json"
+export_pin=$(cat "$trial/session/export.sha256")
+planner_status=0
+timeout --kill-after=5s 50s python3 -B -m recommendation export \
+    --export "$export_file" --export-sha256 "$export_pin" \
+    --planner-key-file "$PLANNER_GROQ_KEY_FILE" --planner-dispatch-limit 1 \
+    > "$trial/session/operator-report.txt" 2> "$trial/session/planner.stderr" || planner_status=$?
+printf '%s\n' "$planner_status" > "$trial/session/planner-exit.txt"
+```
+
+Review the proposal, policy outcome, operator checks and private evidence. The report is advisory. As a separate approved action, use the same supervisor to reset the exact recorded run after verifying process exit and durable archive. The controller checks healthy reachable IDLE and independently verifies S03 fault reversal, workload identities and probe recovery. Seal the report and recovery receipts. Formal G3/G4-R acceptance and RQ1–RQ3 evaluation require their own gates and a prospective freeze.
+
+```bash
+python3 -B scripts/supervise-qwen-high-s03.py reset "$trial/session" --confirm \
+    2>&1 | tee "$trial/reset.log"
+```
+
+### Day 1.11 independent acceptance and supervised Sol S03, 6 December 2026
+
+**Engineering verdict.** The complete Day 1.10 working candidate passed targeted independent acceptance for the authorized development slot. The 136-file source manifest, including the untracked transport and OpenAI overlay, matched `26f8fadf36204e47de14d97f9a3a53d4f55c1eb55c769e65f4d11a666337c26d` on base `6e739eab0c1e0a7a7e340dd5467e2555f881405b`. Both Docker config IDs matched the Day 1.10 record. Fresh network-disabled assembly hashes in the release and test images matched each other and the deployed Reader.dll at `c2c8dc2451f8a508eecac46b41ae4dc8f253181e0489362be4b79636f74a3b00`. The review covered the default and explicit Groq path, separate Planner and credential files, both Sol wire configurations, the endpoint-bound single-send transport, shared validation and accounting, evidence provenance, B1/C1 controls and the trusted export consumer. The replay check of the matching Day 1.10 receipts accepted 28 Sol journals, four mock Path A exports and 12 Qwen High journals. It rejected 222 Sol and 110 Qwen High resealed mutations. The 13 focused Python recommendation tests passed. The larger Day 1.10 regression gate was reused on the matching artifacts. The authenticated preflight verified the CRI image, deployed identity and credential projection, read-only RBAC, zero-dispatch credential load, watchdog cancellation and duplicate refusal.
+
+**Live provider result.** The two read-only model metadata GETs returned HTTP 200. Neither returned quota headers. Effective credit balance, account settings and any project-specific token limit remained unverified. Recent receipts from the approved credential paths showed sufficient capacity at the time of those receipts. Sol returned HTTP 200, model `gpt-6.2-sol` and finish `stop` to all three actual strict B1 requests. The observed decisions were Investigate, Investigate and Abstain. Live B1 Finalize and the live C1 schema remain unverified. There were no corrections, retries, uncertain deliveries, overruns or parallel slots. The live Sol responses reported about 998,000 remaining tokens and 4,999 remaining requests, with no project-token header.
+
+**Pinned slot.** One supervised private controller run `aff46a7b111f475192267a5bc3de72e6`, reader session `43b5c97d-7e4e-49d7-81b8-d971513b8a05`. B1, `development-sol-medium`, budget v5, medium effort, Standard request tier, five dispatches, 16,000 locally estimated input and 6,900 requested completion per attempt, 60,000 input and 34,500 completion per session, 180-second session and 45-second per-attempt limit. The only incident text was `Item lookup request failed`. Controller ground truth and the independent fault observations stayed in host custody.
+
+| POST | Local input estimate | Input / completion | Cache read / write | Reasoning | Observed decision and disposition |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 7,005 | 2,440 / 230 | 0 / 2,437 | 0 | Investigate. API item HTTP 502 `UPSTREAM_UNAVAILABLE`, Backend Service item transport failure before a response, and an inventory showing one Ready replica each for API and Backend. |
+| 2 | 9,121 | 3,715 / 309 | 2,337 / 1,375 | 0 | Investigate. Proposed Backend Service, EndpointSlice and Pod reads. The shared reserve withheld the entire batch before any of these reads started. |
+| 3 | 9,114 | 3,711 / 290 | 2,337 / 1,371 | 58 | Final-only request with the same three observations. Model-selected Abstain cited the observed symptoms and named the missing corroboration. |
+| Total | 25,240 | 9,866 / 829 | 4,674 / 5,183 | 58 | Three confirmed POSTs out of five authorized. |
+
+**Observed bottleneck.** Independent reconstruction with `tests/shared_capacity.py` found 9,178 estimated final-request tokens before the proposed views and a 7,262-token allowance for the three new views. The 16,440-token forecast exceeded the 16,000 per-request cap by 440. The projected aggregate input was 22,595 and completion 7,439. The quota, elapsed time, operations and dispatch checks permitted further investigation. The original one-read and two-read prefixes would have forecast 11,783 and 14,115 under the same reserve rules. The reserve sent the model directly to a final-only turn. The first collection batch ran three tools, accounting for three Kubernetes API requests and two HTTP probes. The diagnostic loop took 14.560 seconds, including 14.003 seconds summed provider time. Verified process quiescence took 15.625 seconds from diagnostic launch.
+
+**Independent semantic assessment and handoff.** The exact technical result was `Inconclusive / ModelAbstained` with a complete trace. The abstention was appropriate given the three exposed observations. The API response, failed Service-path probe and ready replica count leave routing, listener and network causes unresolved. Neither a root-cause claim nor an unsupported material causal assertion was returned. The S03 root cause was independently verified on the host. The decisive Service and EndpointSlice observations and direct Pod corroboration were accessible in the lab. Those observations were outside the model's actual evidence. The verified export had admission `Abstained`, with no normalized diagnosis. The existing recommendation CLI produced the deterministic Policy Gate v3 `NoAction` operator report. Its rendering was independently reproduced from the pinned export. There were zero Planner POSTs and no recommendation or action preconditions to score. Model and treatment identity were visible to the reviewer.
+
+**Resource and billing record.** The provider reported 10,695 total tokens. Cache reads and writes are input subsets, and reasoning is part of completion. At short-context Standard list prices, the estimate is $0.021733 at 30-minute cache-write pricing or $0.034690 at 12-hour pricing, before tax. The applicable billing and retention settings were not independently verified. Planner inference estimate is $0. [Published Sol rates](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [Chat Completions cache defaults](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+
+**Guarded reset.** After verifying process exit and the durable archive, the supervisor reset the original controller run once. It independently verified the restored `app=backend` selector, one matched Backend Pod and one endpoint, API readiness and the item fixture at HTTP 200, with the original API and Backend Pod and runtime image identities. The fresh T01/T02 postflight passed. The controller ended reachable at `IDLE` with `recoveryRequired=false`. The Sol deployment remains on the dedicated lab. No operator recommendation was executed.
+
+**Private custody.** The owner-only `~/.local/state/kube-incident-agent/day111-sol-b1-01/` contains the exact diagnostic requests, sanitized provider receipts, observations, trusted export, independent assessment, reserve reconstruction and operator report. The verified pre-reset manifest covers 56 files. Journal SHA-256 `47e49793213411910425852e198e0c40306fc2d99fb233f8ecbce92ff430c067`. Export SHA-256 `376e60d3dd99a8017540f0e99d3dcab7dc0a38558b7852555fb85d93ef5aeae5`. Operator report SHA-256 `55f7ebe6e69297ecf6d96865e4336b61620ff5a5ef5383990b40560e8a6e0437`. The controller holds fault ground truth in its own run directory.
+
+**Readiness.** The integrated live B1 runtime and trusted non-diagnosis path were verified. The genuine live Path A diagnosis and advisory recommendation milestone remains open. G3 still needs the repeatable demonstration across at least two validated scenarios. G4-R has the verified NoAction branch and offline policy coverage. Live grounded admission, proposal selection, semantic verification and policy acceptance on that proposal remain open. G5 needs the applicable gates, live capability at the selected settings, matched treatments and a prospective freeze. G6 still needs the frozen eligible trials and independent scoring. This slot adds zero formal RQ1–RQ3 trials.
+
+**Smallest next step.** Reproduce the withheld decision offline and exercise one existing bounded correction to request a smaller batch when the per-request forecast is the sole blocker and a protected final request still fits. Keep the same read-only catalogue, request limits and B1/C1 reserve rules. The two-read counterfactual establishes headroom at the observed step. End-to-end sufficiency would require later evidence. A subsequent live demonstration would require a separately authorized slot.

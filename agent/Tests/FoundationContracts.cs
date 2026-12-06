@@ -23,7 +23,7 @@ internal static class FoundationContracts
             !registry.Remember(PodUid, "backend-c3-d4") && registry.Name(PodUid) == PodName &&
             registry.TakeAdditions().Count == 1 && registry.TakeAdditions().Count == 0,
             "Registration rebound or was recorded more than once");
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         {
             await Pilot(directory, model, DecisionProtocol.Foundation);
             await Pilot(directory, model, DecisionProtocol.Compact);
@@ -35,7 +35,7 @@ internal static class FoundationContracts
 
     internal static async Task Export(string directory)
     {
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         {
             await Pilot(directory, model, DecisionProtocol.Foundation, export: true);
             await Production(directory, model, abstain: false, export: true);
@@ -86,7 +86,7 @@ internal static class FoundationContracts
             var context = JsonNode.Parse(body["messages"]![1]!["content"]!.GetValue<string>())!;
             var views = context["views"]!.AsArray();
             bool foundation = protocol == DecisionProtocol.Foundation;
-            if (model == Groq.Primary)
+            if (model == ChatCompletions.Primary)
             {
                 var strict = body["response_format"]!["json_schema"]!;
                 var fields = foundation
@@ -149,7 +149,7 @@ internal static class FoundationContracts
             return Reply(model, decision, foundation ? assertions : null);
         };
         using var http = new HttpClient(transport);
-        var provider = new Groq(http, model, protocol, podHandlePilot: true);
+        var provider = new ChatCompletions(http, model, protocol, podHandlePilot: true);
         var result = await new Investigation(session, provider, InvestigationLimits.PilotInput).Run(Incident, default);
         bool pilot = protocol == DecisionProtocol.Foundation;
         Check(result is { Outcome: "Diagnosed", TraceComplete: true } && transport.Calls == (pilot ? 5 : 2) &&
@@ -199,7 +199,7 @@ internal static class FoundationContracts
             if (abstain) return Reply(model, new(1, "Abstain", [], null, ["Insufficient evidence"]), []);
             if (transport.Calls == 1)
             {
-                if (model == Groq.Primary)
+                if (model == ChatCompletions.Primary)
                     return new(System.Net.HttpStatusCode.BadRequest) { Content = new StringContent("""
                         {"error":{"type":"invalid_request_error","code":"json_validate_failed","failed_generation":"{}"},
                          "usage":{"prompt_tokens":1400}}
@@ -209,7 +209,7 @@ internal static class FoundationContracts
             if (transport.Calls == 2)
             {
                 Check(views.Count == 0 && source.Reads.Count == 0 &&
-                    (string?)context["feedback"] == (model == Groq.Primary
+                    (string?)context["feedback"] == (model == ChatCompletions.Primary
                         ? "The response is missing the required top-level decision field."
                         : "Completion limit reached. Return one concise, complete decision. Keep claims and alternatives brief."),
                     "Provider recovery changed state or lost actionable feedback");

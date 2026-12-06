@@ -6,7 +6,7 @@ namespace IncidentAgent;
 
 internal static class InvestigationContext
 {
-    internal static (string Body, int Estimate) Build(Groq provider, Incident incident, IReadOnlyList<EvidenceView> views,
+    internal static (string Body, int Estimate) Build(ChatCompletions provider, Incident incident, IReadOnlyList<EvidenceView> views,
         int older, string[]? correctionsToTry, int iteration, int remainingTools, int remainingOps,
         int? remainingDispatches, bool final, int inputLimit, long input, PodHandle[] handles, IReadOnlyList<Tool>? incoming = null,
         InvestigationState? state = null, string[]? retained = null, bool replan = false)
@@ -71,7 +71,7 @@ internal static class InvestigationContext
             targetIdentity = tool is Deployment or Pod or Service or Config or Logs or Probe ? scope : null,
             rows = Array.Empty<object>() };
         var json = JsonNode.Parse(JsonSerializer.Serialize(shape, Catalogue.Json))!.ToJsonString(Catalogue.Json);
-        return Groq.ContextWireBytes(json) + EvidenceSession.ViewCharacters + 1;
+        return ChatCompletions.ContextWireBytes(json) + EvidenceSession.ViewCharacters + 1;
     }
 
     // Projection equivalence ignores object member order, while preserving array order,

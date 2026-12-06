@@ -22,12 +22,12 @@ internal static class DecisionProbe
         using var document = JsonDocument.Parse(archived);
         var model = document.RootElement.GetProperty("model").GetString()!;
         var context = document.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
-        var transport = new ReplayTransport(1, new IncidentAgent.SingleRequest());
+        var transport = new ReplayTransport(1, new SingleRequest(ChatCompletions.GroqEndpoint));
         var key = mode == "prepare" ? null : File.ReadAllText("/run/groq/key").Trim();
         if (key != null && (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)))
             throw new InvalidDataException("Invalid credential file.");
         using var http = ReplayTransport.Client(transport, key);
-        var provider = new Groq(http, model, DecisionProtocol.Foundation);
+        var provider = new ChatCompletions(http, model, DecisionProtocol.Foundation);
         if (provider.Request(context, InvestigationLimits.HistoricalCompletion) != archived) throw new InvalidDataException("Archived request differs from prompt 10.");
 
         string Request(string user)
@@ -39,7 +39,7 @@ internal static class DecisionProbe
         }
         var request = Request(context);
         var bytes = Encoding.UTF8.GetBytes(request);
-        int prefix = model == Groq.Primary ? Encoding.UTF8.GetByteCount(Request("")) : 0;
+        int prefix = model == ChatCompletions.Primary ? Encoding.UTF8.GetByteCount(Request("")) : 0;
         int estimate = 64 + (prefix + 2) / 3 + (bytes.Length - prefix + 1) / 2;
         var requestSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         if (mode == "prepare")

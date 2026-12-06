@@ -4,7 +4,7 @@ using IncidentAgent;
 
 internal static class ReliabilityReviewContracts
 {
-    private sealed class AttemptClock : TimeProvider
+    internal sealed class AttemptClock : TimeProvider
     {
         private TimerCallback? expire;
         private object? state;
@@ -51,7 +51,7 @@ internal static class ReliabilityReviewContracts
 
     internal static async Task Export(string directory)
     {
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         foreach (var mode in new[] { "growth", "neighbor", "escaped", "property-order", "uid-change", "timeout", "transport", "interrupted" })
         {
             var incident = new Incident(1, Guid.NewGuid(), "incident-lab", "Item lookup failed");
@@ -81,7 +81,7 @@ internal static class ReliabilityReviewContracts
             using var http = new HttpClient(transport);
             int cap = mode switch { "property-order" => 7, "escaped" => 2,
                 "growth" or "neighbor" or "uid-change" => 3, _ => 1 };
-            var result = await new Investigation(session, new Groq(http, model, DecisionProtocol.Foundation), 12000,
+            var result = await new Investigation(session, new ChatCompletions(http, model, DecisionProtocol.Foundation), 12000,
                 cap, mode == "timeout" ? clock : null).Run(incident, default);
             if (mode == "uid-change")
             {

@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: incident-agent, namespace: agent-system}
+spec:
+  template:
+    spec:
+      containers:
+        - name: reader
+          env:
+            - {name: INVESTIGATION_PROVIDER, value: openai}
+            - {name: OPENAI_PROFILE, value: development-sol-medium}
+          volumeMounts:
+            - {name: openai, mountPath: /run/openai, readOnly: true}
+      volumes:
+        - name: openai
+          secret:
+            secretName: incident-agent-openai
+            defaultMode: 0440
+            items:
+              - {key: key, path: key}

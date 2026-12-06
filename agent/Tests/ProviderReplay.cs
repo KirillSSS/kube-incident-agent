@@ -12,7 +12,7 @@ internal static class ProviderReplay
     internal static async Task<int> Run(string directory, string model, string mode,
         string inputLimit, string dispatchLimit)
     {
-        if (model is not (Groq.Primary or Groq.Alternative) ||
+        if (model is not (ChatCompletions.Primary or ChatCompletions.Alternative) ||
             mode is not ("offline" or "offline-corrections" or "offline-exhaust" or "offline-g1-exhaust" or "offline-http-failure" or "authorized-provider"))
             return 2;
 
@@ -39,7 +39,7 @@ internal static class ProviderReplay
         if (key != null && (key.Length is < 1 or > 512 || key.Any(char.IsWhiteSpace)))
             throw new InvalidDataException("Invalid credential file.");
         var transport = new ReplayTransport(allowance,
-            live ? new IncidentAgent.SingleRequest() : FixtureProvider(model, specification, mode));
+            live ? new SingleRequest(ChatCompletions.GroqEndpoint) : FixtureProvider(model, specification, mode));
         using var http = ReplayTransport.Client(transport, key);
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
@@ -49,7 +49,7 @@ internal static class ProviderReplay
             var session = new EvidenceSession(directory, new Snapshot(specification.Reads));
             bool historical = mode == "offline-g1-exhaust";
             var result = historical
-                ? await new Investigation(session, new Groq(http, model, DecisionProtocol.Foundation), limit)
+                ? await new Investigation(session, new ChatCompletions(http, model, DecisionProtocol.Foundation), limit)
                     .Run(specification.Incident, stop.Token)
                 : await InvestigationCli.Investigate(model, session, http, limit, specification.Incident, stop.Token, allowance, mode);
             var path = Path.Combine(directory, session.Id + ".jsonl");

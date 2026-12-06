@@ -50,7 +50,7 @@ Groq publishes Free Plan limits of 30 requests/minute, 1,000 requests/day, 8,000
 
 For an illustrative investigation consuming 20,000 input and 4,000 billable output tokens (including reasoning where applicable), 100 runs cost approximately $0.54 on paid GPT-OSS 120B, $3.20 on paid Qwen, or $8.00 on GPT-6.2 Sol at the listed standard rates, excluding cache discounts, taxes, extra requests and other charges. At 24,000 combined tokens per run, the 200K daily allowance permits at most eight such complete runs per model per day if all tokens count and no other usage occurs; the minute limit may dominate. Use measured usage for planning. The previously discussed $5–15 reserve is illustrative, not an approved ceiling or guaranteed total.
 
-**Integration:** use the verified Groq Chat Completions adapter with normalized provider semantics and a fixed model configuration per session. A full OpenAI adapter is deferred. Keep credentials outside Git, model inputs and experiment logs. Hosted inference requires outbound connectivity.
+**Integration:** Groq Chat Completions remains the default. Day 1.10 adds the owner-approved opt-in OpenAI Sol Medium development profile to the same investigation runtime. Each session has a fixed provider, model and budget profile. Provider-specific credential projections and fixed endpoints enforce credential isolation. The existing Groq Planner remains separately configured. The full runtime schema and live Sol diagnosis still require separately authorized verification. Keep credentials outside Git, model inputs and experiment logs. [Day 1.10 verification](T05_2_VERIFICATION.md#day-110-dual-provider-runtime-and-sol-readiness)
 
 ## 4. Model interaction and prompting strategy
 

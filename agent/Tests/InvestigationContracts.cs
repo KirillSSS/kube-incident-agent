@@ -30,7 +30,7 @@ internal static class InvestigationContracts
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var body = JsonDocument.Parse(await request.Content!.ReadAsByteArrayAsync(token)).RootElement;
-            var strict = model == Groq.Primary;
+            var strict = model == ChatCompletions.Primary;
             Check(request.RequestUri?.Host == "api.groq.com" && body.GetProperty("model").GetString() == model &&
                 !body.TryGetProperty("tools",out _) && body.GetProperty("max_completion_tokens").GetInt32() == 2000 &&
                 body.GetProperty("reasoning_effort").GetString() == "medium", "Unexpected inference configuration");
@@ -67,18 +67,21 @@ internal static class InvestigationContracts
     }
 
     // Groq strict mode requires a closed object with every property required at every nesting level.
-    private static void VerifySchema(JsonElement node)
+    internal static void VerifySchema(JsonElement node, bool sol = false)
     {
-        if (node.ValueKind == JsonValueKind.Array) { foreach (var item in node.EnumerateArray()) VerifySchema(item); }
+        if (node.ValueKind == JsonValueKind.Array) { foreach (var item in node.EnumerateArray()) VerifySchema(item, sol); }
         if (node.ValueKind != JsonValueKind.Object) return;
         if (node.TryGetProperty("anyOf", out var branches))
         {
             Check(!node.TryGetProperty("type", out _), "Open polymorphic wrapper");
             foreach (var branch in branches.EnumerateArray())
+            {
+                if (sol && branch.GetProperty("type").GetString() is "integer" or "string") continue;
                 Check(branch.GetProperty("type").GetString() == "object" &&
                     branch.GetProperty("properties").EnumerateObject().Any(p => p.Name is "tool" or "intent" &&
                         p.Value.GetProperty("enum").GetArrayLength() == 1),
                     "Untyped tool discriminator");
+            }
         }
         if (node.TryGetProperty("properties", out var properties))
         {
@@ -86,14 +89,14 @@ internal static class InvestigationContracts
                 properties.EnumerateObject().Select(p => p.Name).ToHashSet()
                     .SetEquals(node.GetProperty("required").EnumerateArray().Select(p => p.GetString()!)), "Strict schema mismatch");
         }
-        foreach (var p in node.EnumerateObject()) VerifySchema(p.Value);
+        foreach (var p in node.EnumerateObject()) VerifySchema(p.Value, sol);
     }
 
     private static void DecisionMatrix()
     {
         using var http = new HttpClient(new StubHandler());
-        using var strict = JsonDocument.Parse(new Groq(http, Groq.Primary).Request("{}"));
-        using var qwen = JsonDocument.Parse(new Groq(http, Groq.Alternative).Request("{}"));
+        using var strict = JsonDocument.Parse(new ChatCompletions(http, ChatCompletions.Primary).Request("{}"));
+        using var qwen = JsonDocument.Parse(new ChatCompletions(http, ChatCompletions.Alternative).Request("{}"));
         var schema = strict.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema");
         var qwenPrompt = qwen.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
         Check(qwenPrompt.Contains("only a decision field") && qwenPrompt.Contains("at least 1 limitation") &&
@@ -232,7 +235,7 @@ internal static class InvestigationContracts
     private static void ToolArgumentSchema()
     {
         using var client = new HttpClient(new StubHandler());
-        using var request = JsonDocument.Parse(new Groq(client, Groq.Primary).Request("Synthetic tool contract"));
+        using var request = JsonDocument.Parse(new ChatCompletions(client, ChatCompletions.Primary).Request("Synthetic tool contract"));
         var schema = request.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema");
         var intents = schema.GetProperty("properties").GetProperty("decision").GetProperty("anyOf")
             .EnumerateArray().Select(b => b.GetProperty("properties")).ToArray();
@@ -248,7 +251,7 @@ internal static class InvestigationContracts
             .GetProperty("properties").GetProperty("request").GetProperty("anyOf").EnumerateArray()
             .Select(b => b.GetProperty("properties"))
             .ToDictionary(p => p.GetProperty("tool").GetProperty("enum")[0].GetString()!);
-        using var qwen = JsonDocument.Parse(new Groq(client, Groq.Alternative).Request("{}"));
+        using var qwen = JsonDocument.Parse(new ChatCompletions(client, ChatCompletions.Alternative).Request("{}"));
         var lines = qwen.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!.Split('\n');
         foreach (var (tool, properties) in branches)
         {
@@ -362,10 +365,10 @@ internal static class InvestigationContracts
             var candidate = Diagnose(view.GetProperty("viewId").GetString()!);
             var entity = candidate.Diagnosis!.RootCauseEntity with { Uid = row.GetProperty("identity").GetProperty("uid").GetString() };
             return (Json(candidate with { Diagnosis = candidate.Diagnosis with { RootCauseEntity = entity } }), "stop");
-        }, Groq.Primary, 200, overrideResponse: attempt => export && attempt == 2
+        }, ChatCompletions.Primary, 200, overrideResponse: attempt => export && attempt == 2
             ? GenerationFailure(Json(Abstain), usage: new { prompt_tokens = 1400 }) : null);
         using var http = new HttpClient(transport);
-        var result = await new Investigation(session, new Groq(http, Groq.Primary), 4500).Run(Input, default);
+        var result = await new Investigation(session, new ChatCompletions(http, ChatCompletions.Primary), 4500).Run(Input, default);
         Check(result.Outcome == "Diagnosed" && result.RootCauseEntity?.Uid == uid && api.Calls == 3 &&
             api.Last!.Contains(export ? "/namespaces/incident-lab/deployments/backend" : "/namespaces/incident-lab/services/backend")
             && transport.Calls == (export ? 3 : 2), $"Typed evidence round trip: {result.TerminationReason}, {transport.Calls} calls");
@@ -410,9 +413,9 @@ internal static class InvestigationContracts
     {
         var session = new EvidenceSession(directory, new CollectorFault());
         var provider = new Transport((_,_) => (Json(Inspect(Inventory,Tool(new Service("backend")),Inventory)), "stop"),
-            Groq.Primary, 200);
+            ChatCompletions.Primary, 200);
         using var client = new HttpClient(provider);
-        var failed = await new Investigation(session,new Groq(client,Groq.Primary),4500).Run(Input,default);
+        var failed = await new Investigation(session,new ChatCompletions(client,ChatCompletions.Primary),4500).Run(Input,default);
         Check(failed is { Outcome: "ExecutionFailed", TraceComplete: false, AdmittedTools: 3, StartedTools: 2,
             RecordedTools: 1 }, "Partial execution counters or trace completeness");
         var log = File.ReadAllLines(Path.Combine(directory, session.Id + ".jsonl")).Select(l => JsonDocument.Parse(l).RootElement).ToArray();
@@ -465,7 +468,7 @@ internal static class InvestigationContracts
         }
         var wire = new StubHandler { Body = """{"model":"qwen/qwen3.8-27b","id":"chatcmpl-fixture","x_groq":{"id":"req_fixture"},"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{}","tool_calls":[]}}],"usage":{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":11},"completion_tokens_details":{"reasoning_tokens":6}}}""" };
         using var http = new HttpClient(wire);
-        var reply = await new Groq(http,Groq.Alternative).Send("{}",default);
+        var reply = await new ChatCompletions(http,ChatCompletions.Alternative).Send("{}",default);
         Check(reply.Usage is { Inconsistent:true, Cached:11, Reasoning:6 } && reply.Content == "{}" &&
             reply.CompletionId == "chatcmpl-fixture" && reply.RequestId == "req_fixture","Usage or provider identity");
         Check(InvestigationCli.ValidateSmoke(reply with {Content = Wrap(Json(Abstain))}) == (true,"Passed","Abstain") &&
@@ -495,13 +498,13 @@ internal static class InvestigationContracts
         await PaidContextLimit(directory);
         await TypedEvidenceRoundTrip(directory);
         async Task Test(Func<int,JsonElement,(string,string)> steps, string outcome, int calls, int reads,
-            string model = Groq.Primary, int status = 200, CancellationTokenSource? stop = null, int? reportedInput = 1100, int? reportedOutput = 600, string? reason = null)
+            string model = ChatCompletions.Primary, int status = 200, CancellationTokenSource? stop = null, int? reportedInput = 1100, int? reportedOutput = 600, string? reason = null)
         {
             var transport = new Transport(steps, model, status, stop == null ? null : stop.Cancel, reportedInput, reportedOutput);
             using var http = new HttpClient(transport);
             var source = new FakeSource();
             var session = new EvidenceSession(directory,source);
-            var result = await new Investigation(session,new Groq(http,model),4500).Run(Input,stop?.Token ?? default);
+            var result = await new Investigation(session,new ChatCompletions(http,model),4500).Run(Input,stop?.Token ?? default);
             var journal = File.ReadAllText(Path.Combine(directory,$"{session.Id}.jsonl"));
             Check(result.Outcome == outcome && result.TraceComplete && transport.Calls == calls && source.Calls == reads,
                 $"Expected {outcome}/{calls}/{reads}, got {result.Outcome}/{result.TerminationReason}/{transport.Calls}/{source.Calls}: {journal[^Math.Min(600,journal.Length)..]}");
@@ -515,10 +518,10 @@ internal static class InvestigationContracts
             if (outcome == "Diagnosed") Check(journal.Contains("\"reasoning\":540") && journal.Contains("\"cached\":null"),
                 "Missing vs measured token breakdown lost");
         }
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
             await Test((i,ctx) => (Json(i == 1 ? Inspect(Inventory) :
                 Diagnose(ctx.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop"),"Diagnosed",2,1,model);
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         {
             await Test((attempt, ctx) =>
             {
@@ -564,7 +567,7 @@ internal static class InvestigationContracts
             reportedInput: 61000, reason: "ReportedTokenOverrun");
         await Test((_,_) => (Json(Inspect(Inventory)), "stop"), "BudgetExceeded", 1, 0,
             reportedOutput: 2001, reason: "ReportedCompletionOverrun");
-        await Test((_,_) => (Json(Inspect(Inventory)), "stop"), "BudgetExceeded", 8, 8, Groq.Alternative,
+        await Test((_,_) => (Json(Inspect(Inventory)), "stop"), "BudgetExceeded", 8, 8, ChatCompletions.Alternative,
             reportedOutput: null, reason: "TokenBudgetExhausted");
         await Test((i,ctx) =>
         {
@@ -573,11 +576,11 @@ internal static class InvestigationContracts
             Check(views[0].GetProperty("status").GetString() == "Success" &&
                 views[1].GetProperty("status").GetString() == "Timeout", "Partial batch lost per-tool outcomes");
             return (Json(Abstain), "stop");
-        }, "Inconclusive", 2, 2, Groq.Alternative);
+        }, "Inconclusive", 2, 2, ChatCompletions.Alternative);
         var failedStorage = Path.Combine(directory, "not-a-directory");
         File.WriteAllText(failedStorage, "fixture");
-        using var unused = new HttpClient(new Transport((_,_) => throw new Exception(), Groq.Primary, 200));
-        var failed = await new Investigation(new(failedStorage, new FakeSource()), new(unused, Groq.Primary), 4500).Run(Input, default);
+        using var unused = new HttpClient(new Transport((_,_) => throw new Exception(), ChatCompletions.Primary, 200));
+        var failed = await new Investigation(new(failedStorage, new FakeSource()), new(unused, ChatCompletions.Primary), 4500).Run(Input, default);
         Check(!failed.TraceComplete && failed.TerminationReason == "ArtifactsUnavailable", "Persistence failure");
         var transport = new StubHandler();
         using var boundary = new HttpClient(new ResponseLimit { InnerHandler = transport });
@@ -599,7 +602,7 @@ internal static class InvestigationContracts
         const string privateValue = "private-generation-canary";
         const string rule = "The decision fields are at the root. Place them inside the sole top-level decision field.";
         var bareDecision = Json(Inspect(new ToolRequest(privateValue, new Workloads())));
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         {
             async Task<JsonElement[]> Trial(Func<int, JsonElement, Decision> decisions,
                 Func<int, HttpResponseMessage?> failures, string outcome, string reason, int calls, int reads,
@@ -610,7 +613,7 @@ internal static class InvestigationContracts
                 using var http = new HttpClient(transport);
                 var source = new FakeSource();
                 var session = new EvidenceSession(directory, source);
-                var result = await new Investigation(session, new Groq(http, model), InvestigationLimits.PilotInput).Run(Input, token);
+                var result = await new Investigation(session, new ChatCompletions(http, model), InvestigationLimits.PilotInput).Run(Input, token);
                 Check(result.Outcome == outcome && result.TerminationReason == reason && result.TraceComplete &&
                     transport.Calls == calls && source.Calls == reads && result.AdmittedTools == reads &&
                     result.StartedTools == reads && result.RecordedTools == reads,
@@ -638,7 +641,7 @@ internal static class InvestigationContracts
             var failed = responses[1];
             var estimate = records.Single(r => r.TryGetProperty("type", out var type) && type.GetString() == "request" &&
                 r.GetProperty("attempt").GetInt32() == 2).GetProperty("estimate").GetInt32();
-            Check(failed.GetProperty("rejection").GetString() == Groq.GenerationRejected &&
+            Check(failed.GetProperty("rejection").GetString() == ChatCompletions.GenerationRejected &&
                 failed.GetProperty("requestId").GetString() == "req_generation_fixture" &&
                 failed.GetProperty("usage").GetProperty("output").ValueKind == JsonValueKind.Null &&
                 failed.GetProperty("accountedInput").GetInt32() == 1100 + estimate &&
@@ -717,7 +720,7 @@ internal static class InvestigationContracts
 
     private static async Task GroundedRecovery(string directory)
     {
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         foreach (var condition in new[] { "observed", "ambiguous", "unavailable", "partial" })
         {
             var transport = new Transport((attempt, ctx) =>
@@ -761,7 +764,7 @@ internal static class InvestigationContracts
             }, model, 200);
             using var client = new HttpClient(transport);
             var session = new EvidenceSession(directory, new PodDiscoveryFixture(condition));
-            var result = await new Investigation(session, new Groq(client, model), InvestigationLimits.PilotInput).Run(Input, default);
+            var result = await new Investigation(session, new ChatCompletions(client, model), InvestigationLimits.PilotInput).Run(Input, default);
             int reads = condition is "observed" or "ambiguous" ? 3 : 2;
             Check(result.Outcome == (condition == "observed" ? "Diagnosed" : "Inconclusive") && result.RecordedTools == reads
                 && result.AdmittedTools == reads && result.StartedTools == reads && result.TraceComplete &&
@@ -802,11 +805,11 @@ internal static class InvestigationContracts
                 var views = ctx.GetProperty("views");
                 Check(views.GetArrayLength() == 6, "Paid context lost earlier evidence");
                 return (Json(Diagnose(views[0].GetProperty("viewId").GetString()!)), "stop");
-            }, Groq.Primary, 200, reportedInput: reportedInput, reportedOutput: null);
+            }, ChatCompletions.Primary, 200, reportedInput: reportedInput, reportedOutput: null);
             using var http = new HttpClient(transport);
             var source = new PaddedEvidence(padding);
             var session = new EvidenceSession(directory, source);
-            var result = await new Investigation(session, new Groq(http, Groq.Primary), limit).Run(Input, default);
+            var result = await new Investigation(session, new ChatCompletions(http, ChatCompletions.Primary), limit).Run(Input, default);
             var start = JsonSerializer.Deserialize<JsonElement>(File.ReadLines(Path.Combine(directory, session.Id + ".jsonl")).First());
             Check(start.GetProperty("inputLimit").GetInt32() == limit, "Journal did not record the effective limit");
             Check(result.TerminationReason == reason && transport.Calls == expectedCalls && source.Reads == 3 * (expectedCalls == 3 ? 2 : expectedCalls),
@@ -823,7 +826,7 @@ internal static class InvestigationContracts
     {
         const string privateValue = "private-argument-canary";
         var invalid = Tool(new Logs(privateValue, privateValue, privateValue, Lines: 101, Seconds: 0, RequestId: "/"));
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         {
             async Task<(Result result, JsonElement[] requests, JsonElement[] journal)> Trial(int padding, bool calibrate)
             {
@@ -851,7 +854,7 @@ internal static class InvestigationContracts
                     return (Json(Diagnose(views[0].GetProperty("viewId").GetString()!)), "stop");
                 }, model, 200));
                 var session = new EvidenceSession(directory, source);
-                var result = await new Investigation(session, new Groq(http, model), 4500).Run(Input, default);
+                var result = await new Investigation(session, new ChatCompletions(http, model), 4500).Run(Input, default);
                 var journal = File.ReadAllText(Path.Combine(directory, session.Id + ".jsonl"));
                 Check(source.Reads == 2 && !journal.Contains(privateValue), "Rejected batch read evidence or retained private arguments");
                 var records = journal.Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -880,7 +883,7 @@ internal static class InvestigationContracts
                     $"({e.GetProperty("tool").GetString()}): {e.GetProperty("rule").GetString()}.")) +
                     "  Return a complete decision.";
                 using var unused = new HttpClient(new StubHandler());
-                var provider = new Groq(unused, model);
+                var provider = new ChatCompletions(unused, model);
                 var oldEstimate = provider.EstimateInput(provider.Request(context.ToJsonString(Catalogue.Json)));
                 Check(oldEstimate > 4500, "Legacy full feedback should overflow");
 
@@ -908,7 +911,7 @@ internal static class InvestigationContracts
         const string privateValue = "private-argument-canary";
         var invalid = Inspect(Inventory, Tool(new Deployment(privateValue, "default")),
             Tool(new Probe("api", "ready", privateValue, privateValue)));
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         {
             var source = new FakeSource();
             var session = new EvidenceSession(directory, source);
@@ -931,7 +934,7 @@ internal static class InvestigationContracts
                 return (Json(Diagnose(context.GetProperty("views")[0].GetProperty("viewId").GetString()!)), "stop");
             }, model, 200);
             using var client = new HttpClient(transport);
-            var result = await new Investigation(session, new Groq(client, model), 4500).Run(Input, default);
+            var result = await new Investigation(session, new ChatCompletions(client, model), 4500).Run(Input, default);
             Check(result.Outcome == "Diagnosed" && source.Calls == 1 && transport.Calls == 3,
                 "Corrected batch did not produce evidence");
             var journal = File.ReadAllText(Path.Combine(directory, session.Id + ".jsonl"));
@@ -954,7 +957,7 @@ internal static class InvestigationContracts
         async Task<JsonElement> RunSmoke(Func<HttpClient> connect, int expectedExit)
         {
             using var output = new StringWriter();
-            var exit = await InvestigationCli.Smoke(Groq.Primary, connect, output);
+            var exit = await InvestigationCli.Smoke(ChatCompletions.Primary, connect, output);
             var receipt = JsonSerializer.Deserialize<JsonElement>(output.ToString());
             Check(exit == expectedExit && receipt.GetProperty("exitStatus").GetInt32() == exit &&
                 !output.ToString().Contains("private-canary"), "Sanitized smoke receipt");
@@ -1037,7 +1040,7 @@ internal static class InvestigationContracts
         foreach (var tokens in new[] { 3000, 3001 })
         {
             var valid = tokens == 3000;
-            var body = Json(new { model = Groq.Primary,
+            var body = Json(new { model = ChatCompletions.Primary,
                 choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content = Wrap(g1Abstain.ToJsonString()) } } },
                 usage = new { prompt_tokens = 20, completion_tokens = tokens, total_tokens = 20 + tokens } });
             var receipt = await RunSmoke(() => new HttpClient(new StubHandler { Body = body }), valid ? 0 : 1);
@@ -1052,7 +1055,7 @@ internal static class InvestigationContracts
             (new { role = "assistant", content = (string?)"{", refusal = (string?)null }, "length", "Truncated")
         })
         {
-            var body = Json(new { model = Groq.Primary, choices = new[] { new { finish_reason = finish, message } } });
+            var body = Json(new { model = ChatCompletions.Primary, choices = new[] { new { finish_reason = finish, message } } });
             var receipt = await RunSmoke(() => new HttpClient(new StubHandler { Body = body }), 1);
             Check(receipt.GetProperty("validation").GetString() == reason, "Distinct provider rejection");
         }

@@ -12,7 +12,7 @@ def require(ok, reason):
         raise SystemExit(reason)
 
 
-def verify_spec(spec, investigator):
+def verify_spec(spec, investigator, provider='groq'):
     require(spec['serviceAccountName'] == 'incident-agent-reader' and not spec.get('hostPID')
             and not spec.get('hostIPC') and not spec.get('hostNetwork'), 'Unexpected identity or host access')
     require(not spec.get('initContainers') and not spec.get('ephemeralContainers'), 'Unexpected additional container')
@@ -22,16 +22,19 @@ def verify_spec(spec, investigator):
     require(pod_security.get('fsGroup') == 1654 and effective.get('runAsUser') == 1654
             and effective.get('runAsGroup') == 1654 and effective.get('runAsNonRoot') is True
             and effective.get('seccompProfile') == {'type': 'RuntimeDefault'}, 'Unexpected effective process identity or seccomp')
-    require(not reader.get('envFrom') and not reader.get('env'), 'Unexpected injected environment')
+    expected_env = [{'name': 'INVESTIGATION_PROVIDER', 'value': 'openai'},
+                    {'name': 'OPENAI_PROFILE', 'value': 'development-sol-medium'}] if investigator and provider == 'openai' else []
+    require(not reader.get('envFrom') and (reader.get('env') or []) == expected_env, 'Unexpected injected environment')
     volumes = {v['name']: v for v in spec['volumes']}
     mount_specs = {m['mountPath']: m for m in reader['volumeMounts']}
     require(len(mount_specs) == len(reader['volumeMounts']), 'Duplicate mount paths')
     mounts = {path: volumes[m['name']] for path, m in mount_specs.items()}
     sa_dir = '/var/run/secrets/kubernetes.io/serviceaccount'
     if investigator:
-        secret = mounts.pop('/run/groq', {}).get('secret', {})
-        mount = mount_specs.get('/run/groq', {})
-        require(secret.get('secretName') == 'incident-agent-groq' and secret.get('defaultMode') == 0o440
+        path = f'/run/{provider}'
+        secret = mounts.pop(path, {}).get('secret', {})
+        mount = mount_specs.get(path, {})
+        require(secret.get('secretName') == f'incident-agent-{provider}' and secret.get('defaultMode') == 0o440
                 and secret.get('items') == [{'key': 'key', 'path': 'key'}]
                 and not secret.get('optional') and mount.get('readOnly') is True
                 and not mount.get('subPath') and not mount.get('subPathExpr'),
@@ -58,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--expected-image-id', required=True, help='Reviewed Docker image config ID')
     parser.add_argument('--investigator', action='store_true', help='Verify the T05.1 image and provider key projection')
+    parser.add_argument('--provider', choices=('groq', 'openai'), default='groq')
     parser.add_argument('--image-ref', help='Explicitly pinned image reference for a development candidate')
     args = parser.parse_args()
     state = json.loads(subprocess.check_output(['scripts/experiment', 'status', '--json']))
@@ -68,12 +72,12 @@ def main():
     deployment = json.loads(subprocess.check_output(kubectl + ['get', 'deployment/incident-agent', '-o', 'json']))
     default_ref = 'kube-incident-investigator:t05-1' if args.investigator else 'kube-incident-reader:t04'
     verify_image('reader', deployment, pod, (args.image_ref or default_ref, args.expected_image_id))
-    verify_spec(pod['spec'], args.investigator)
+    verify_spec(pod['spec'], args.investigator, args.provider)
     status = subprocess.check_output(kubectl + ['exec', pod['metadata']['name'], '--', 'cat', '/proc/1/status'], text=True)
     verify_process(status)
     if args.investigator:
         subprocess.run(kubectl + ['exec', pod['metadata']['name'], '-c', 'reader', '--', 'sh', '-ec',
-                                   'test -f /run/groq/key && test -r /run/groq/key && test -s /run/groq/key'],
+                                   'test -f "$1" && test -r "$1" && test -s "$1"', 'sh', f'/run/{args.provider}/key'],
                        check=True)
     private = Path.home() / '.local/state/kube-incident-agent'
     for path in [private, Path.cwd(), '/app/experiment_controller', '/app/tests', '/root/.kube/config']:

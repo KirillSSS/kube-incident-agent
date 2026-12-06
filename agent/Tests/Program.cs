@@ -6,7 +6,7 @@ using k8s;
 
 // Exercise the CLI's cold-start order before any other serializer has initialized options.
 using (var coldClient = new HttpClient(new StubHandler()))
-    _ = new Groq(coldClient, Groq.Primary).Request("Synthetic cold start");
+    _ = new ChatCompletions(coldClient, ChatCompletions.Primary).Request("Synthetic cold start");
 var temp = Directory.CreateTempSubdirectory();
 try
 {
@@ -35,6 +35,11 @@ try
         await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true);
         return 0;
     }
+    if (args is ["--sol-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, sol: true);
+        return 0;
+    }
     if (args is ["--treatment-fixture"])
     {
         await TreatmentContracts.Run(temp.FullName, true);
@@ -58,6 +63,7 @@ try
     await FailureDiagnostics(temp.FullName);
     await Contracts(temp.FullName);
     await Provider(temp.FullName);
+    await ProviderSelection();
     await ResourceContracts(temp.FullName);
     await ConfigurationProjectionContracts(temp.FullName);
     await ReviewContracts.Run(temp.FullName);
@@ -66,6 +72,7 @@ try
     await InvestigationContracts.Run(temp.FullName);
     await SharedReliabilityContracts.Run(temp.FullName, false);
     await TreatmentContracts.Run(temp.FullName, false);
+    await TreatmentContracts.Run(temp.FullName, false, sol: true);
     await ReplayTransportContracts.Run();
     Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");
@@ -76,6 +83,32 @@ finally { temp.Delete(true); }
 static void Check(bool condition, string message)
 {
     if (!condition) throw new Exception(message);
+}
+
+static async Task ProviderSelection()
+{
+    Check(InvestigationCli.SelectProvider(null, "development-qwen-high", null) == (false, "development-qwen-high") &&
+        InvestigationCli.SelectProvider("groq", null, null) == (false, null) &&
+        InvestigationCli.SelectProvider("openai", null, "development-sol-medium") == (true, "development-sol-medium"),
+        "Unexpected provider selection");
+    foreach (var selection in new (string?, string?, string?)[] {
+        (null, null, "development-sol-medium"), ("openai", null, null),
+        ("openai", "free", "development-sol-medium"), ("groq", null, "development-sol-medium"),
+        ("unknown", null, null) })
+    {
+        try { InvestigationCli.SelectProvider(selection.Item1, selection.Item2, selection.Item3); }
+        catch (InvalidDataException) { continue; }
+        throw new Exception("Incompatible provider settings fell back");
+    }
+    foreach (var (endpoint, other) in new[] {
+        (ChatCompletions.GroqEndpoint, ChatCompletions.OpenAiEndpoint),
+        (ChatCompletions.OpenAiEndpoint, ChatCompletions.GroqEndpoint) })
+    {
+        using var http = new HttpClient(new SingleRequest(endpoint));
+        try { await http.PostAsync(other, new StringContent("{}")); }
+        catch (HttpRequestException error) when (error.Message.Contains("forbids", StringComparison.Ordinal)) { continue; }
+        throw new Exception("Credential transport allowed a cross-provider request");
+    }
 }
 
 static async Task FailureDiagnostics(string dir)

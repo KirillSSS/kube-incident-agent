@@ -79,11 +79,11 @@ internal static class ToolBindingContracts
             ("history-before-cursor", [new History(unknown), new Workloads(Unseen)]),
             ("cursor-before-history", [new Workloads(Unseen), new History(unknown)])
         ];
-        foreach (var model in new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         foreach (var treatment in new[] { "B1", "C1" })
         {
             using var http = new HttpClient(new StubHandler());
-            var provider = new Groq(http, model, DecisionProtocol.Foundation, treatment: treatment);
+            var provider = new ChatCompletions(http, model, DecisionProtocol.Foundation, treatment: treatment);
             object Check(string name, Tool[] tools, Action<JsonObject>? change = null)
             {
                 var decision = new Decision(1, "Investigate",

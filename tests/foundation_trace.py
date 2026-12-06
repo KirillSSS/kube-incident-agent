@@ -147,6 +147,13 @@ def typed_assertions(assertions, views, namespace, legacy=False):
 # Journal discriminator 3 denotes the earlier flat pilot. Current G1 uses v4 with grounding v1.
 PRIMARY = 'openai/gpt-oss-120b'
 ALTERNATIVE = 'qwen/qwen3.8-27b'
+SOL = 'gpt-6.2-sol'
+SOL_PROVIDER = dict(provider='openai', providerProfile='development-sol-medium',
+                    providerEndpoint='https://api.openai.com/v1/chat/completions')
+SOL_PREFIXES = {
+    'B1': ('2884aa6ea49a96faba2b45aa515a293c808f4831ce390448831cc2886f98926f', 13491),
+    'C1': ('37005fa3de3edd2f1352a7e7deedb6884e8cb27c35978ab94dae182fa75bb156', 14563),
+}
 EVIDENCE_JOURNAL_VERSION = 2
 REQUEST_CONTRACTS = {
     (10, ALTERNATIVE, False): '83ed4c53cc432f8ad9f55d61eb0c9dad9a685effc7a683c08c87a8fce40ae80a',
@@ -195,10 +202,14 @@ def profile(start, incident, result):
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
     treated = any(k in start for k in ('treatment', 'treatmentVersion')) or start.get('promptVersion') == 11
     high = integer(start.get('budgetVersion'), 4, 4)
-    development = (treated and (high or integer(start.get('budgetVersion'), 3, 3)) and
+    sol = integer(start.get('budgetVersion'), 5, 5)
+    development = (treated and (high or sol or integer(start.get('budgetVersion'), 3, 3)) and
                    integer(start.get('inputLimit'), 16000, 16000) and start.get('treatmentVersion') == 3
                    and integer(start.get('dispatchLimit'), 0, 16))
     require(not high or development and start['model'] == ALTERNATIVE, 'invalid Qwen High profile')
+    provider = {k: start[k] for k in ('provider', 'providerProfile', 'providerEndpoint') if k in start}
+    require(provider == (SOL_PROVIDER if sol else {}) and (not sol or development and start['model'] == SOL),
+            'invalid provider profile')
     if treated:
         require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
                 and start.get('treatment') in ('B1', 'C1') and integer(start.get('reliabilityVersion'), 2, 2)
@@ -213,11 +224,11 @@ def profile(start, incident, result):
     if 'reliabilityVersion' in start or 'dispatchLimit' in start:
         require(pilot_budget and integer(start.get('reliabilityVersion'), 1, 2)
                 and integer(start.get('dispatchLimit'), 0, 16), 'unsupported shared reliability configuration')
-    completion = 6900 if high else 3000 if pilot_budget else 2000
+    completion = 6900 if high or sol else 3000 if pilot_budget else 2000
     require(integer(start['maxCompletion'], completion, completion), 'unexpected Foundation completion limit')
-    limits = dict(LIMITS, maxOutput=34500) if high else LIMITS
+    limits = dict(LIMITS, maxOutput=34500) if high or sol else LIMITS
     require((legacy and 'foundationVersion' not in start and 'podHandlePilot' not in start or current)
-            and start['model'] in (PRIMARY, ALTERNATIVE) and start['modelEffort'] == ('high' if high else 'medium')
+            and start['model'] in ((SOL,) if sol else (PRIMARY, ALTERNATIVE)) and start['modelEffort'] == ('high' if high else 'medium')
             and integer(start['inputLimit']) and (development or start['inputLimit'] in (4500, 12000))
             and all(integer(start[key], cap, cap) for key, cap in limits.items()),
             'unexpected Foundation profile')
@@ -236,7 +247,9 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
     identity = start['promptVersion'], start['model'], handle_pilot
     pinned_hash = (PILOT_REQUEST_CONTRACTS.get(start['model']) if 'budgetVersion' in start
                    else REQUEST_CONTRACTS.get(identity))
-    if start.get('budgetVersion') == 4:
+    if start.get('budgetVersion') == 5:
+        pinned_hash = SOL_PREFIXES[start['treatment']][0]
+    elif start.get('budgetVersion') == 4:
         pinned_hash = QWEN_HIGH_PREFIXES[start['treatment']][0]
     elif 'treatment' in start:
         pinned_hash = TREATMENT_PREFIXES[start['treatment'], start['model']][0]
@@ -661,13 +674,16 @@ def event_registrations(event, tool, registered, hardened, *, bound_pod=None, op
     registered.update(added)
 
 
-def account_usage(event, estimate, spent_input, spent_output, completion_limit):
+def account_usage(event, estimate, spent_input, spent_output, completion_limit, sol=False):
     usage = event['usage']
     inp, output, total, cached, reasoning = (usage[k] for k in ('input', 'output', 'total', 'cached', 'reasoning'))
-    require(all(n is None or integer(n) for n in (inp, output, total, cached, reasoning)), 'invalid provider usage')
+    writes = usage.get('cacheWrite')
+    require(('cacheWrite' not in usage or sol and integer(writes))
+            and all(n is None or integer(n) for n in (inp, output, total, cached, reasoning)), 'invalid provider usage')
     overrun = output is not None and output > completion_limit
     inconsistent = (overrun or cached is not None and inp is not None and cached > inp
                     or reasoning is not None and output is not None and reasoning > output
+                    or writes is not None and inp is not None and writes + (cached or 0) > inp
                     or total is not None and inp is not None and output is not None and total != inp + output)
     require(usage['inconsistent'] is inconsistent and usage['completionLimitExceeded'] is overrun,
             'provider usage consistency mismatch')
@@ -749,7 +765,9 @@ def next_estimate(start, context, feedback):
     # Empty-user wire sizes from the pinned request configurations.
     primary = start['model'] == PRIMARY
     prefix = (9830 if primary else 4424) + (160 if start.get('podHandlePilot') else 0)
-    if start.get('budgetVersion') == 4:
+    if start.get('budgetVersion') == 5:
+        prefix = SOL_PREFIXES[start['treatment']][1]
+    elif start.get('budgetVersion') == 4:
         prefix = QWEN_HIGH_PREFIXES[start['treatment']][1]
     elif 'treatment' in start:
         prefix = TREATMENT_PREFIXES[start['treatment'], start['model']][1]

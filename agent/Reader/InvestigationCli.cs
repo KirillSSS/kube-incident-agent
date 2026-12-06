@@ -9,7 +9,7 @@ internal static class InvestigationCli
         var stage = "configuration";
         object receipt;
         var exitStatus = 1;
-        string? selectedModel = model is Groq.Primary or Groq.Alternative ? model : null;
+        string? selectedModel = model is ChatCompletions.Primary or ChatCompletions.Alternative ? model : null;
         try
         {
             if (selectedModel == null) throw new InvalidDataException();
@@ -61,7 +61,7 @@ internal static class InvestigationCli
         return exitStatus;
     }
 
-    internal static (bool ValidDecision, string Validation, string? Intent) ValidateSmoke(Reply reply, Groq? provider = null)
+    internal static (bool ValidDecision, string Validation, string? Intent) ValidateSmoke(Reply reply, ChatCompletions? provider = null)
     {
         if (reply.Status is < 200 or >= 300) return (false,"ProviderHttpError",null);
         if (reply.Finish == "model_mismatch") return (false,"UnexpectedModel",null);
@@ -80,27 +80,33 @@ internal static class InvestigationCli
 
     internal static async Task<int> Run(string model, EvidenceSession session)
     {
-        var profile = Environment.GetEnvironmentVariable("GROQ_PROFILE");
-        int limit = InvestigationLimits.InputForProfile(profile);
-        bool qwenHigh = profile == InvestigationLimits.QwenHighProfile;
+        var (openAi, profile) = ProviderConfiguration();
+        int limit = openAi ? InvestigationLimits.DevelopmentInput : InvestigationLimits.InputForProfile(profile);
+        bool qwenHigh = !openAi && profile == InvestigationLimits.QwenHighProfile;
         var dispatchSetting = Environment.GetEnvironmentVariable("INVESTIGATION_DISPATCH_LIMIT");
-        if (qwenHigh && (dispatchSetting == null || model != Groq.Alternative))
+        if (qwenHigh && (dispatchSetting == null || model != ChatCompletions.Alternative))
             throw new InvalidDataException("Qwen High requires Qwen and an explicit dispatch limit");
+        if (openAi && (dispatchSetting == null || model != ChatCompletions.Sol))
+            throw new InvalidDataException("Sol Medium requires Sol and an explicit dispatch limit");
+        if (!openAi && model is not (ChatCompletions.Primary or ChatCompletions.Alternative))
+            throw new InvalidDataException("Unsupported Groq model");
         int dispatchLimit = dispatchSetting == null ? InvestigationLimits.Attempts : int.Parse(dispatchSetting,
             System.Globalization.CultureInfo.InvariantCulture);
+        if (dispatchLimit is < 0 or > InvestigationLimits.Attempts) throw new InvalidDataException();
         var buffer = new char[1025];
         var count = await Console.In.ReadBlockAsync(buffer.AsMemory());
         if (count == buffer.Length) throw new InvalidDataException();
         var incident = JsonSerializer.Deserialize<Incident>(buffer.AsSpan(0,count), Decision.Wire) ?? throw new InvalidDataException();
         using var lease = new FileStream("/evidence/investigation.lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
-        using var http = Groq.Connect();
+        using var http = ChatCompletions.Connect(openAi);
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += cancel;
         try
         {
             var result = await Investigate(model, session, http, limit, incident, stop.Token, dispatchLimit,
-                treatment: Environment.GetEnvironmentVariable("INVESTIGATION_TREATMENT") ?? "B1", qwenHigh: qwenHigh);
+                treatment: Environment.GetEnvironmentVariable("INVESTIGATION_TREATMENT") ?? "B1", qwenHigh: qwenHigh,
+                openAi: openAi);
             Console.WriteLine(JsonSerializer.Serialize(result, Catalogue.Json));
             return result.Outcome is "Diagnosed" or "Inconclusive" ? 0 : 1;
         }
@@ -109,9 +115,22 @@ internal static class InvestigationCli
 
     internal static Task<Result> Investigate(string model, EvidenceSession session, HttpClient http, int inputLimit,
         Incident incident, CancellationToken token, int dispatchLimit = InvestigationLimits.Attempts, string? replayMode = null,
-        string? treatment = null, bool qwenHigh = false) =>
-        new Investigation(session, new Groq(http, model, DecisionProtocol.Foundation, treatment: treatment, qwenHigh: qwenHigh),
+        string? treatment = null, bool qwenHigh = false, bool openAi = false) =>
+        new Investigation(session, new ChatCompletions(http, model, DecisionProtocol.Foundation, treatment: treatment,
+            qwenHigh: qwenHigh, openAi: openAi),
             inputLimit, dispatchLimit, replayMode: replayMode).Run(incident, token);
 
-    private static Groq SharedProvider(HttpClient http, string model) => new(http, model, DecisionProtocol.Foundation);
+    internal static (bool OpenAi, string? Profile) ProviderConfiguration() =>
+        SelectProvider(Environment.GetEnvironmentVariable("INVESTIGATION_PROVIDER"),
+            Environment.GetEnvironmentVariable("GROQ_PROFILE"), Environment.GetEnvironmentVariable("OPENAI_PROFILE"));
+
+    internal static (bool OpenAi, string? Profile) SelectProvider(string? provider, string? groqProfile, string? openAiProfile) =>
+        provider switch
+        {
+            null or "groq" when openAiProfile == null => (false, groqProfile),
+            "openai" when openAiProfile == InvestigationLimits.SolProfile && groqProfile == null => (true, openAiProfile),
+            _ => throw new InvalidDataException("Incompatible investigation provider and profile")
+        };
+
+    private static ChatCompletions SharedProvider(HttpClient http, string model) => new(http, model, DecisionProtocol.Foundation);
 }

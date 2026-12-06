@@ -118,13 +118,17 @@ def select(start, base, feedbacks, final, attempts, spent_input, older, incoming
     return best
 
 
+def quota_insufficient(quota, requests, tokens):
+    return any(quota.get(key) is not None and quota[key] < need for key, need in (
+        ('remainingDailyRequests', requests), ('remainingMinuteTokens', tokens),
+        ('remainingRequests', requests), ('remainingTokens', tokens), ('remainingProjectTokens', tokens)))
+
+
 def admission(start, base, feedbacks, already_final, attempts, spent_input, spent_output, ms, older, quota):
     estimated, ctx = select(start, base, feedbacks, already_final, attempts, spent_input, older)
     cap, completion = start['inputLimit'], start['maxCompletion']
-    sends = quota.get('remainingDailyRequests')
-    tokens = quota.get('remainingMinuteTokens')
     ordinary = (base['iteration'] < 12 and attempts + 2 <= min(16, start['dispatchLimit']) and
-                (sends is None or sends >= 2) and (tokens is None or tokens >= estimated + cap + 2 * completion) and
+                not quota_insufficient(quota, 2, estimated + cap + 2 * completion) and
                 estimated <= cap and spent_input + estimated + cap <= start['maxInput'] and
                 spent_output + 2 * completion <= start['maxOutput'] and ms <= 66000)
     final = already_final or not ordinary
@@ -135,7 +139,7 @@ def admission(start, base, feedbacks, already_final, attempts, spent_input, spen
         reason = 'AttemptLimit'
     elif attempts >= start['dispatchLimit']:
         reason = 'DispatchLimit'
-    elif sends == 0 or tokens is not None and tokens < estimated + completion:
+    elif quota_insufficient(quota, 1, estimated + completion):
         reason = 'ProviderQuotaInsufficient'
     elif ms > 135000:
         reason = 'FinalizationTimeInsufficient'
@@ -175,10 +179,9 @@ def withhold(start, base, tools, attempts, spent_input, spent_output, ms, quota,
                      remainingToolRequests=base['remainingToolRequests'] - len(tools))
     estimated, _ = select(dict(start, inputLimit=cap), projected, [None], True, attempts,
                           spent_input + allowance, len(base['views']), tools if current else ())
-    tokens = quota.get('remainingMinuteTokens')
     completion = start['maxCompletion']
     return (len(tools) > base['remainingToolRequests']
             or base['remainingOperations'] == 0 and any(t['tool'] != 'get_evidence' for t in tools)
             or ms + 8000 * len(tools) + 45000 > 180000 or estimated > cap
             or spent_input + estimated + allowance > start['maxInput'] or spent_output + completion > start['maxOutput']
-            or quota.get('remainingDailyRequests') == 0 or tokens is not None and tokens < estimated + allowance + completion)
+            or quota_insufficient(quota, 1, estimated + allowance + completion))

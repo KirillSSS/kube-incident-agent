@@ -3,10 +3,12 @@ using System.Net.Sockets;
 
 namespace IncidentAgent;
 
-internal sealed class SingleRequest : HttpMessageHandler
+internal sealed class SingleRequest(string endpoint) : HttpMessageHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
     {
+        if (request.Method != HttpMethod.Post || request.RequestUri?.AbsoluteUri != endpoint)
+            throw new HttpRequestException("Credential transport forbids a different operation or endpoint.");
         request.Version = HttpVersion.Version11;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
         request.Headers.ConnectionClose = true;

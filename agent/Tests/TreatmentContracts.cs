@@ -33,11 +33,15 @@ internal static class TreatmentContracts
         }
     }
 
-    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false)
+    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false)
     {
-        foreach (var model in qwenHigh ? new[] { Groq.Alternative } : new[] { Groq.Primary, Groq.Alternative })
+        foreach (var model in sol ? new[] { ChatCompletions.Sol } :
+            qwenHigh ? new[] { ChatCompletions.Alternative } : new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         foreach (var treatment in new[] { "B1", "C1" })
-        foreach (var mode in qwenHigh ? new[] { "revise", "high-correction", "high-input", "high-input-cutoff",
+        foreach (var mode in sol ? new[] { "revise", "sol-repair", "sol-refused", "sol-filtered", "sol-rate", "sol-malformed",
+            "sol-model", "sol-ambiguous", "sol-cancelled", "sol-timeout", "sol-quota", "sol-stale-quota",
+            "sol-inconsistent-usage", "high-overrun" } :
+            qwenHigh ? new[] { "revise", "high-correction", "high-input", "high-input-cutoff",
             "high-overrun", "high-quota" } :
             development ? new[] { "development" } : new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
             "packed-unavailable", "packed-equivalent", "control-last", "control-correction",
@@ -47,7 +51,9 @@ internal static class TreatmentContracts
             var session = new EvidenceSession(directory, new Source(mode));
             var handler = new StubHandler();
             using var http = new HttpClient(handler);
-            var sizing = new Groq(http, model, DecisionProtocol.Foundation, treatment: treatment);
+            var sizing = new ChatCompletions(http, model, DecisionProtocol.Foundation, treatment: treatment, openAi: sol);
+            using var cancel = new CancellationTokenSource();
+            var clock = new ReliabilityReviewContracts.AttemptClock();
             bool c1 = treatment == "C1";
             Guid recovered = Guid.Empty;
             int unavailableReads = 0;
@@ -61,9 +67,51 @@ internal static class TreatmentContracts
                 string[] refs = last == null ? [] : [(string)last["viewId"]!];
                 var reads = handler.Calls;
                 bool highTruncation = mode == "high-correction" && reads == 3;
+                if (sol)
+                {
+                    if (request.RequestUri?.AbsoluteUri != ChatCompletions.OpenAiEndpoint ||
+                        (string?)body["model"] != ChatCompletions.Sol || (int?)body["max_completion_tokens"] != 6900 ||
+                        (string?)body["reasoning_effort"] != "medium" || (bool?)body["stream"] != false ||
+                        (string?)body["service_tier"] != "default" || (bool?)body["store"] != false ||
+                        !body.AsObject().Select(field => field.Key).ToHashSet().SetEquals(
+                            ["model", "reasoning_effort", "max_completion_tokens", "stream", "messages", "response_format", "service_tier", "store"]) ||
+                        (string?)body["response_format"]?["type"] != "json_schema")
+                        throw new Exception("Invalid Sol wire configuration");
+                    var schema = body["response_format"]!["json_schema"]!;
+                    if ((bool?)schema["strict"] != true ||
+                        (string?)schema["name"] != $"investigation_v4_{treatment}_openai_v1")
+                        throw new Exception("Invalid Sol schema configuration");
+                    InvestigationContracts.VerifySchema(JsonSerializer.SerializeToElement(schema["schema"]), sol: true);
+                    if (mode == "revise" && ((string?)ctx["allowedIntents"] == "Finalize or Abstain") != (reads == 5))
+                        throw new Exception("Incorrect Sol finalization reserve");
+                    if (mode == "sol-ambiguous") throw new HttpRequestException("private transport canary");
+                    if (mode == "sol-timeout")
+                    {
+                        clock.Expire();
+                        throw new OperationCanceledException();
+                    }
+                    if (mode == "sol-cancelled")
+                    {
+                        cancel.Cancel();
+                        throw new OperationCanceledException();
+                    }
+                    if (mode == "sol-malformed")
+                        return new(System.Net.HttpStatusCode.OK) { Content = new StringContent("{[") };
+                    if (mode == "sol-rate")
+                    {
+                        var limited = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests)
+                        {
+                            Content = new StringContent("""
+                                {"error":{"type":"rate_limit_error","code":"rate_limit_exceeded","message":"private error canary"}}
+                                """)
+                        };
+                        limited.Headers.RetryAfter = new(TimeSpan.FromSeconds(7));
+                        return limited;
+                    }
+                }
                 if (qwenHigh)
                 {
-                    if ((string?)body["model"] != Groq.Alternative || (int?)body["max_completion_tokens"] != 6900 ||
+                    if ((string?)body["model"] != ChatCompletions.Alternative || (int?)body["max_completion_tokens"] != 6900 ||
                         (string?)body["reasoning_effort"] != "high" || (string?)body["reasoning_format"] != "hidden" ||
                         (string?)body["response_format"]?["type"] != "json_object" || (bool?)body["stream"] != false)
                         throw new Exception("Invalid Qwen High wire configuration");
@@ -78,9 +126,14 @@ internal static class TreatmentContracts
                 var hypothesis = new Hypothesis(1, "Requested replicas may be failing to become ready", "Plausible", refs, []);
                 var control = new Control([hypothesis], 1, "Has the available capacity changed?", null);
                 Decision decision = new(1, "Investigate", [new("Check capacity after reconciliation", new Workloads())], null, []);
-                if (mode == "high-correction" && reads == 5 || mode == "high-input" && reads == 2)
+                if (mode == "high-correction" && reads == 5 || (mode is "high-input" or "sol-repair") && reads == 2)
                 {
                     decision = new(1, "Abstain", [], null, ["Current observations cannot distinguish causes"]);
+                    control = new([], null, null, null);
+                }
+                if (mode == "sol-inconsistent-usage")
+                {
+                    decision = new(1, "Abstain", [], null, ["Incomplete evidence"]);
                     control = new([], null, null, null);
                 }
                 if (mode == "development")
@@ -186,11 +239,42 @@ internal static class TreatmentContracts
                     return new(System.Net.HttpStatusCode.BadRequest) { Content = new StringContent("""
                         {"error":{"type":"invalid_request_error","code":"json_validate_failed","failed_generation":"{}"}}
                         """) };
+                bool solTruncation = mode == "sol-repair" && reads == 1;
                 var reply = FoundationContracts.Reply(model, decision, assertions,
-                    finish: highTruncation || (mode is "truncated" or "high-quota" && reads == 1) ? "length" : "stop",
-                    completion: mode == "high-overrun" ? 6901 : qwenHigh ? 6900 : 400,
+                    finish: mode == "sol-filtered" ? "content_filter" :
+                        highTruncation || solTruncation || mode == "sol-stale-quota" ||
+                        (mode is "truncated" or "high-quota" or "sol-quota" && reads == 1) ? "length" : "stop",
+                    completion: mode == "high-overrun" ? 6901 : qwenHigh || mode == "revise" && sol ? 6900 : 400,
                     retention: mode == "revise" ? refs : [],
                     control: submittedControl);
+                if (sol)
+                {
+                    var envelope = JsonNode.Parse(reply.Content.ReadAsStringAsync().Result)!.AsObject();
+                    envelope["id"] = "chatcmpl-sol-mock";
+                    envelope["object"] = "chat.completion";
+                    envelope["choices"]![0]!["index"] = 0;
+                    if (mode == "sol-model") envelope["model"] = "gpt-6.2-astra";
+                    if (mode == "sol-refused") envelope["choices"]![0]!["message"]!["refusal"] = "private refusal canary";
+                    if (solTruncation) envelope.Remove("usage");
+                    else
+                    {
+                        envelope["usage"]!["prompt_tokens_details"] = new JsonObject
+                            { ["cached_tokens"] = 200, ["cache_write_tokens"] = mode == "sol-inconsistent-usage" ? 1100 : 100 };
+                        envelope["usage"]!["completion_tokens_details"] = new JsonObject { ["reasoning_tokens"] = 300 };
+                    }
+                    reply.Content = new StringContent(envelope.ToJsonString());
+                    reply.Headers.Add("x-request-id", "req_sol_mock");
+                    reply.Headers.Add("x-ratelimit-remaining-requests", "100");
+                    reply.Headers.Add("x-ratelimit-remaining-tokens", "200000");
+                    if (mode != "sol-stale-quota" || reads == 1)
+                        reply.Headers.Add("x-ratelimit-remaining-project-tokens", mode switch
+                        {
+                            "sol-quota" => "6900", "sol-stale-quota" => "20000", _ => "200000"
+                        });
+                    reply.Headers.Add("x-ratelimit-reset-requests", "12ms");
+                    reply.Headers.Add("x-ratelimit-reset-tokens", "2s");
+                    reply.Headers.Add("x-ratelimit-reset-project-tokens", "3s");
+                }
                 if (highTruncation || mode is "high-input" or "high-input-cutoff")
                 {
                     var envelope = JsonNode.Parse(reply.Content.ReadAsStringAsync().Result)!.AsObject();
@@ -210,11 +294,14 @@ internal static class TreatmentContracts
                         (sizing.EstimateInput(wire) + sizing.CompletionLimit + 128).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return reply;
             };
-            var result = await InvestigationCli.Investigate(model, session, http,
-                InvestigationLimits.InputForProfile(qwenHigh ? InvestigationLimits.QwenHighProfile : development ? "development-16k" : null),
-                incident, default, development || qwenHigh ? 5 :
+            var result = mode == "sol-timeout"
+                ? await new Investigation(session, sizing, InvestigationLimits.DevelopmentInput, 5, clock).Run(incident, cancel.Token)
+                : await InvestigationCli.Investigate(model, session, http,
+                sol ? InvestigationLimits.DevelopmentInput :
+                    InvestigationLimits.InputForProfile(qwenHigh ? InvestigationLimits.QwenHighProfile : development ? "development-16k" : null),
+                incident, cancel.Token, development || qwenHigh || sol ? 5 :
                     mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12,
-                treatment: treatment, qwenHigh: qwenHigh);
+                treatment: treatment, qwenHigh: qwenHigh, openAi: sol);
             string expected = mode switch
             {
                 "revise" => "ModelFinalized",
@@ -222,6 +309,17 @@ internal static class TreatmentContracts
                 "high-input-cutoff" => "TokenBudgetExhausted",
                 "high-overrun" => "ReportedCompletionOverrun",
                 "high-quota" => "ProviderQuotaInsufficient",
+                "sol-quota" => "ProviderQuotaInsufficient",
+                "sol-stale-quota" => "ProviderQuotaInsufficient",
+                "sol-refused" => "ProviderRefusal",
+                "sol-filtered" => "ProviderContentFiltered",
+                "sol-rate" => "ProviderHttp429",
+                "sol-malformed" => "CorrectionLimit",
+                "sol-model" => "UnexpectedModel",
+                "sol-ambiguous" => "ProviderTransportOrEnvelope",
+                "sol-cancelled" => "Requested",
+                "sol-timeout" => "ProviderTimeout",
+                "sol-inconsistent-usage" => "InconsistentProviderUsage",
                 "invalid" => "CorrectionLimit",
                 "finalization-only" or "finalization-control" or "finalization-envelope" => "InvalidFinalDecision",
                 "last" or "control-last" => c1 ? "InvalidFinalDecision" : "ModelFinalized",

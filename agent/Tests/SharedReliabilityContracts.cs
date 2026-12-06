@@ -55,28 +55,28 @@ internal static class SharedReliabilityContracts
                 var stop = new Decision(1, "Abstain", [], null, ["Insufficient evidence"]);
                 Tool tool = new Workloads();
                 if (mode == "correct" && seen.Count == 1)
-                    return FoundationContracts.Reply(Groq.Primary, stop, [], "length");
+                    return FoundationContracts.Reply(ChatCompletions.Primary, stop, [], "length");
                 if (mode == "time") clock.Milliseconds = 136000;
                 if (mode == "last-quota")
                 {
                     if (seen.Count == 1)
                     {
-                        var first = FoundationContracts.Reply(Groq.Primary, new(1, "Investigate",
+                        var first = FoundationContracts.Reply(ChatCompletions.Primary, new(1, "Investigate",
                             [new("Inspect evidence", tool)], null, []), []);
                         first.Headers.Add("x-ratelimit-remaining-requests", "1");
                         return first;
                     }
-                    return FoundationContracts.Reply(Groq.Primary, stop, [], "length");
+                    return FoundationContracts.Reply(ChatCompletions.Primary, stop, [], "length");
                 }
                 if (mode == "invalid-final")
                 {
                     if (seen.Count == 1)
                     {
                         clock.Milliseconds = 70000;
-                        return FoundationContracts.Reply(Groq.Primary, new(1, "Investigate",
+                        return FoundationContracts.Reply(ChatCompletions.Primary, new(1, "Investigate",
                             [new("Inspect evidence", tool)], null, []), []);
                     }
-                    return FoundationContracts.Reply(Groq.Primary, stop, [], "length");
+                    return FoundationContracts.Reply(ChatCompletions.Primary, stop, [], "length");
                 }
                 if (mode == "indexed")
                 {
@@ -85,7 +85,7 @@ internal static class SharedReliabilityContracts
                     {
                         recovered = views.Any(v => (string?)v!["evidenceId"] == original.ToString()
                             && (string?)v["rows"]![0]!["detail"] == new string('b', 3500));
-                        return FoundationContracts.Reply(Groq.Primary, stop, []);
+                        return FoundationContracts.Reply(ChatCompletions.Primary, stop, []);
                     }
                     var entry = ctx["evidenceIndex"]!.AsArray().FirstOrDefault(v => (string?)v!["recoverWith"] == "get_evidence");
                     if (entry != null)
@@ -120,11 +120,11 @@ internal static class SharedReliabilityContracts
                     {
                         recovered = ctx["views"]!.AsArray().Any(v => (string?)v!["evidenceId"] == original.ToString()
                             && (int)v["rows"]![0]!["ready"]! == 0);
-                        return FoundationContracts.Reply(Groq.Primary, stop, []);
+                        return FoundationContracts.Reply(ChatCompletions.Primary, stop, []);
                     }
                 }
                 var answer = final ? stop : new Decision(1, "Investigate", [new("Inspect evidence", tool)], null, []);
-                var reply = FoundationContracts.Reply(Groq.Primary, answer, []);
+                var reply = FoundationContracts.Reply(ChatCompletions.Primary, answer, []);
                 if (mode == "quota") reply.Headers.Add("x-ratelimit-remaining-requests", "0");
                 if (mode == "aggregate")
                 {
@@ -137,7 +137,7 @@ internal static class SharedReliabilityContracts
             };
             using var http = new HttpClient(transport);
             int cap = mode switch { "zero" => 0, "correct" => 2, "protected" => 3, _ => 16 };
-            var result = await new Investigation(session, new Groq(http, Groq.Primary, DecisionProtocol.Foundation),
+            var result = await new Investigation(session, new ChatCompletions(http, ChatCompletions.Primary, DecisionProtocol.Foundation),
                 12000, cap, clock).Run(incident, default);
             bool ok = mode switch
             {
