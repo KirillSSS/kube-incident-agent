@@ -1,0 +1,121 @@
+{
+  "namespace": "incident-lab",
+  "symptom": "Item lookup request failed",
+  "views": [
+    {
+      "source": {
+        "tool": "list_pods",
+        "app": null,
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Pod",
+          "ownership": "verified",
+          "phase": "Running",
+          "deletionTimestamp": null,
+          "identity": {
+            "name": "api-5f67c7bf8-5csxk",
+            "namespaceProperty": "incident-lab",
+            "uid": "1691a81c-5a83-4b31-8e0e-232f82c724a3",
+            "app": "api"
+          },
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "True",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "kind": "Pod",
+          "ownership": "verified",
+          "phase": "Running",
+          "deletionTimestamp": null,
+          "identity": {
+            "name": "backend-bc4bf9876-2gn7x",
+            "namespaceProperty": "incident-lab",
+            "uid": "247cfd76-4d9e-4b2d-9582-8f065b57d51b",
+            "app": "backend"
+          },
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "False",
+              "reason": "ContainersNotReady"
+            }
+          ]
+        }
+      ],
+      "viewId": "v1"
+    },
+    {
+      "source": {
+        "tool": "probe_http",
+        "target": "api",
+        "endpoint": "item",
+        "name": null,
+        "uid": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "statusCode": 502,
+          "body": {
+            "code": "UPSTREAM_UNAVAILABLE",
+            "requestId": "211a1c49c7c04a968a1a4cd20c113d93"
+          },
+          "target": {
+            "path": "/v1/items/item-1",
+            "requestId": "211a1c49c7c04a968a1a4cd20c113d93",
+            "freshConnection": true,
+            "identity": {
+              "name": "api",
+              "namespaceProperty": "incident-lab",
+              "uid": "b10f2bdf-5882-4490-adf2-b3f3693de6d7",
+              "app": null
+            }
+          }
+        }
+      ],
+      "viewId": "v2"
+    },
+    {
+      "source": {
+        "tool": "get_service_endpoints",
+        "name": "backend",
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "endpointCount": 1,
+          "identity": {
+            "name": "backend-9qxjv",
+            "namespaceProperty": "incident-lab",
+            "uid": "98c1e365-354a-45ff-93af-cfb6e13ded9d",
+            "app": null
+          }
+        },
+        {
+          "target": {
+            "kind": "Pod",
+            "name": "backend-bc4bf9876-2gn7x",
+            "uid": "247cfd76-4d9e-4b2d-9582-8f065b57d51b"
+          },
+          "conditions": {
+            "ready": false,
+            "serving": false,
+            "terminating": false
+          }
+        }
+      ],
+      "viewId": "v3"
+    }
+  ]
+}

@@ -25,6 +25,11 @@ try
         await ToolBindingContracts.Export(temp.FullName);
         return 0;
     }
+    if (args is ["--development-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, development: true);
+        return 0;
+    }
     if (args is ["--treatment-fixture"])
     {
         await TreatmentContracts.Run(temp.FullName, true);

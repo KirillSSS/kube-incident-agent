@@ -1,0 +1,75 @@
+{
+  "namespace": "incident-lab",
+  "symptom": "Item lookup request failed",
+  "views": [
+    {
+      "source": {
+        "tool": "get_service",
+        "name": "backend"
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "appSelector": "unavailable-backend",
+          "selectorKeyCount": 1,
+          "excludedSelectorCount": 0,
+          "identity": {
+            "name": "backend",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v1"
+    },
+    {
+      "source": {
+        "tool": "list_pods",
+        "cursor": null,
+        "app": "backend"
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Pod",
+          "phase": "Running",
+          "identity": {
+            "name": "backend-5c89d6dcb7-qsvpd",
+            "namespaceProperty": "incident-lab",
+            "app": "backend"
+          },
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "True",
+              "reason": null
+            }
+          ]
+        }
+      ],
+      "viewId": "v2"
+    },
+    {
+      "source": {
+        "tool": "get_service_endpoints",
+        "name": "backend",
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "endpointCount": 0,
+          "identity": {
+            "name": "backend-9qxjv",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v3"
+    }
+  ]
+}

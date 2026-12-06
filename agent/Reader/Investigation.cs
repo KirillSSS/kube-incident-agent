@@ -26,7 +26,8 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
     internal async Task<Result> Run(Incident incident, CancellationToken cancellation)
     {
         if (incident.SchemaVersion != 1 || incident.IncidentId == Guid.Empty || incident.Namespace != "incident-lab" ||
-            !Decision.Text(incident.Symptom, 256) || inputLimit is not (ReducedInput or PilotInput)) throw new InvalidDataException();
+            !Decision.Text(incident.Symptom, 256) || (inputLimit is not (ReducedInput or PilotInput) &&
+            !(inputLimit == DevelopmentInput && provider.Treatment != null && dispatchLimit.HasValue))) throw new InvalidDataException();
         if (dispatchLimit is < 0 or > Attempts || dispatchLimit.HasValue && !provider.PilotBudget) throw new InvalidDataException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(WallSeconds));
@@ -69,7 +70,7 @@ internal sealed class Investigation(EvidenceSession evidence, Groq provider, int
                 start["foundationVersion"] = 1;
                 start["podHandlePilot"] = provider.Handles;
                 start["evidenceJournalVersion"] = 2;
-                if (provider.PilotBudget) start["budgetVersion"] = PilotBudgetVersion;
+                if (provider.PilotBudget) start["budgetVersion"] = inputLimit == DevelopmentInput ? 3 : PilotBudgetVersion;
             }
             Quota? quota = null;
             bool shared = dispatchLimit.HasValue, finalOnly = false;

@@ -190,15 +190,18 @@ def profile(start, incident, result):
     current = (integer(start.get('protocolVersion'), 1, 1) and integer(start.get('foundationVersion'), 1, 1)
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
     treated = any(k in start for k in ('treatment', 'treatmentVersion')) or start.get('promptVersion') == 11
+    development = (treated and integer(start.get('budgetVersion'), 3, 3) and
+                   integer(start.get('inputLimit'), 16000, 16000) and start.get('treatmentVersion') == 3
+                   and integer(start.get('dispatchLimit'), 0, 16))
     if treated:
         require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
                 and start.get('treatment') in ('B1', 'C1') and integer(start.get('reliabilityVersion'), 2, 2)
-                and integer(start.get('budgetVersion'), 2, 2) and integer(start.get('protocolVersion'), 1, 1)
+                and (development or integer(start.get('budgetVersion'), 2, 2)) and integer(start.get('protocolVersion'), 1, 1)
                 and integer(start.get('foundationVersion'), 1, 1) and start.get('podHandlePilot') is False,
                 'invalid treatment configuration')
         current = True
     pilot_budget = 'budgetVersion' in start
-    require(not pilot_budget or (integer(start['budgetVersion'], 2, 2) and current
+    require(not pilot_budget or ((development or integer(start['budgetVersion'], 2, 2)) and current
             and start['podHandlePilot'] is False and current_evidence_journal(start)),
             'unsupported investigation budget version')
     if 'reliabilityVersion' in start or 'dispatchLimit' in start:
@@ -208,7 +211,7 @@ def profile(start, incident, result):
             integer(start['maxCompletion'], 2000, 2000), 'unexpected Foundation completion limit')
     require((legacy and 'foundationVersion' not in start and 'podHandlePilot' not in start or current)
             and start['model'] in (PRIMARY, ALTERNATIVE) and start['modelEffort'] == 'medium'
-            and integer(start['inputLimit']) and start['inputLimit'] in (4500, 12000)
+            and integer(start['inputLimit']) and (development or start['inputLimit'] in (4500, 12000))
             and all(integer(start[key], cap, cap) for key, cap in LIMITS.items()),
             'unexpected Foundation profile')
     require('evidenceJournalVersion' not in start or

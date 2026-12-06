@@ -197,5 +197,31 @@ def writer_fixtures(lines):
     print(f'Accepted {verified} treatment journals and rejected {rejected} resealed mutations.')
 
 
+def development_fixtures(lines):
+    remaining = set(itertools.product((PRIMARY, ALTERNATIVE), ('B1', 'C1')))
+    for line in lines:
+        fixture = parse_json(line)
+        raw = base64.b64decode(fixture['journal'], validate=True)
+        trace(raw, fixture['incident'], fixture['result'], foundation=True)
+        records = list(map(parse_json, raw.splitlines()))
+        start = records[0]
+        remaining.remove((start['model'], start['treatment']))
+        require(fixture['mode'] == 'development' and start['budgetVersion'] == 3 and
+                start['inputLimit'] == 16000 and start['dispatchLimit'] == 5 and
+                fixture['result']['recordedTools'] == 3 and fixture['result']['terminationReason'] == 'ModelAbstained',
+                'development batch or final request failed')
+        for change in (dict(budgetVersion=2), dict(inputLimit=12000), dict(budgetVersion=3.0)):
+            altered = copy.deepcopy(records)
+            altered[0].update(change)
+            sealed, result = repack(altered)
+            with unittest.TestCase().assertRaises(ValueError):
+                trace(sealed, fixture['incident'], result, foundation=True)
+    require(not remaining, 'missing development fixture')
+    print('Accepted four development journals and rejected twelve resealed profile changes.')
+
+
 if __name__ == '__main__':
-    writer_fixtures(sys.stdin)
+    if sys.argv[1:] == ['--development-fixtures']:
+        development_fixtures(sys.stdin)
+    else:
+        writer_fixtures(sys.stdin)

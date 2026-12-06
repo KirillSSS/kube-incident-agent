@@ -1,0 +1,26 @@
+{
+  "namespace": "incident-lab",
+  "symptom": "Item lookup request failed",
+  "views": [
+    {
+      "source": {
+        "tool": "get_service_endpoints",
+        "name": "backend",
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "endpointCount": 0,
+          "identity": {
+            "name": "backend-9qxjv",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v1"
+    }
+  ]
+}

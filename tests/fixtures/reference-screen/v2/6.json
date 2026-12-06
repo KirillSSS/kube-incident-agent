@@ -1,0 +1,232 @@
+{
+  "namespace": "incident-lab",
+  "symptom": "Item lookup request failed",
+  "views": [
+    {
+      "source": {
+        "tool": "list_pods",
+        "app": null,
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Pod",
+          "ownership": "verified",
+          "phase": "Running",
+          "deletionTimestamp": null,
+          "identity": {
+            "name": "api-bdfd5b594-6s2lz",
+            "namespaceProperty": "incident-lab",
+            "uid": "0413775f-1236-4a9a-b09b-a380fd9cd2bc",
+            "app": "api"
+          },
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "True",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "kind": "Pod",
+          "ownership": "verified",
+          "phase": "Running",
+          "deletionTimestamp": null,
+          "identity": {
+            "name": "backend-5c89d6dcb7-xff95",
+            "namespaceProperty": "incident-lab",
+            "uid": "b54fd6e1-7dbe-482a-afdb-87acbdeb6cfe",
+            "app": "backend"
+          },
+          "conditions": [
+            {
+              "type": "Ready",
+              "status": "True",
+              "reason": null
+            }
+          ]
+        }
+      ],
+      "viewId": "v1"
+    },
+    {
+      "source": {
+        "tool": "probe_http",
+        "target": "api",
+        "endpoint": "item",
+        "name": null,
+        "uid": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "statusCode": 502,
+          "body": {
+            "code": "UPSTREAM_UNAVAILABLE",
+            "requestId": "32ffadfd529a4c6cafd25008e7136d28"
+          },
+          "target": {
+            "path": "/v1/items/item-1",
+            "requestId": "32ffadfd529a4c6cafd25008e7136d28",
+            "freshConnection": true,
+            "identity": {
+              "name": "api",
+              "namespaceProperty": "incident-lab",
+              "uid": "b10f2bdf-5882-4490-adf2-b3f3693de6d7",
+              "app": null
+            }
+          }
+        }
+      ],
+      "viewId": "v2"
+    },
+    {
+      "source": {
+        "tool": "get_service_endpoints",
+        "name": "backend",
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "endpointCount": 1,
+          "identity": {
+            "name": "backend-9qxjv",
+            "namespaceProperty": "incident-lab",
+            "uid": "98c1e365-354a-45ff-93af-cfb6e13ded9d",
+            "app": null
+          }
+        },
+        {
+          "target": {
+            "kind": "Pod",
+            "name": "backend-5c89d6dcb7-xff95",
+            "uid": "b54fd6e1-7dbe-482a-afdb-87acbdeb6cfe"
+          },
+          "conditions": {
+            "ready": true,
+            "serving": true,
+            "terminating": false
+          }
+        }
+      ],
+      "viewId": "v3"
+    },
+    {
+      "source": {
+        "tool": "probe_http",
+        "target": "backend-pod",
+        "endpoint": "item",
+        "name": "backend-5c89d6dcb7-xff95",
+        "uid": "b54fd6e1-7dbe-482a-afdb-87acbdeb6cfe"
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "statusCode": 200,
+          "body": {
+            "id": "item-1",
+            "name": "Item One",
+            "priceCents": 1250,
+            "available": true
+          },
+          "target": {
+            "path": "/internal/v1/items/item-1",
+            "requestId": "a2919ad81e7e469cb69dbf7fdcd56133",
+            "freshConnection": true,
+            "identity": {
+              "name": "backend-5c89d6dcb7-xff95",
+              "namespaceProperty": "incident-lab",
+              "uid": "b54fd6e1-7dbe-482a-afdb-87acbdeb6cfe",
+              "app": "backend"
+            }
+          }
+        }
+      ],
+      "viewId": "v4"
+    },
+    {
+      "source": {
+        "tool": "get_pod",
+        "name": "api-bdfd5b594-6s2lz",
+        "section": "containers"
+      },
+      "status": "Success",
+      "targetIdentity": {
+        "name": "api-bdfd5b594-6s2lz",
+        "namespaceProperty": "incident-lab",
+        "uid": "0413775f-1236-4a9a-b09b-a380fd9cd2bc",
+        "app": "api"
+      },
+      "rows": [
+        {
+          "name": "api",
+          "environment": [
+            {
+              "name": "BACKEND_BASE_URL",
+              "source": "literal",
+              "value": "http://catalog-upstream-unavailable.incident-lab.svc.cluster.local.:8080",
+              "reference": null,
+              "valueStatus": "included"
+            },
+            {
+              "name": "UPSTREAM_TIMEOUT_MS",
+              "source": "reference",
+              "value": null,
+              "reference": {
+                "name": "api-config",
+                "key": "UPSTREAM_TIMEOUT_MS"
+              },
+              "valueStatus": "reference"
+            }
+          ]
+        }
+      ],
+      "viewId": "v5"
+    },
+    {
+      "source": {
+        "tool": "get_container_logs",
+        "name": "api-bdfd5b594-6s2lz",
+        "uid": "0413775f-1236-4a9a-b09b-a380fd9cd2bc",
+        "container": "api",
+        "previous": false,
+        "lines": 100,
+        "seconds": 600,
+        "requestId": "32ffadfd529a4c6cafd25008e7136d28"
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "container": "api",
+          "previous": false,
+          "attribution": "verified",
+          "identity": {
+            "name": "api-bdfd5b594-6s2lz",
+            "namespaceProperty": "incident-lab",
+            "uid": "0413775f-1236-4a9a-b09b-a380fd9cd2bc",
+            "app": "api"
+          }
+        },
+        {
+          "fields": {
+            "timestamp": "2026-11-29T23:50:50.8159643+00:00",
+            "service": "api",
+            "requestId": "32ffadfd529a4c6cafd25008e7136d28",
+            "operation": "backend_lookup",
+            "upstreamHost": "catalog-upstream-unavailable.incident-lab.svc.cluster.local.",
+            "errorCategory": "dns"
+          }
+        }
+      ],
+      "viewId": "v6"
+    }
+  ]
+}

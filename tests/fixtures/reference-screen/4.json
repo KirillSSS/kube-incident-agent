@@ -1,0 +1,27 @@
+{
+  "namespace": "incident-lab",
+  "symptom": "Item lookup request failed",
+  "views": [
+    {
+      "source": {
+        "tool": "get_service",
+        "name": "api"
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "appSelector": "api",
+          "selectorKeyCount": 1,
+          "excludedSelectorCount": 0,
+          "identity": {
+            "name": "api",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v1"
+    }
+  ]
+}

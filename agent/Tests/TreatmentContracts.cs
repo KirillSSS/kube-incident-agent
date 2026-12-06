@@ -33,11 +33,11 @@ internal static class TreatmentContracts
         }
     }
 
-    internal static async Task Run(string directory, bool export)
+    internal static async Task Run(string directory, bool export, bool development = false)
     {
         foreach (var model in new[] { Groq.Primary, Groq.Alternative })
         foreach (var treatment in new[] { "B1", "C1" })
-        foreach (var mode in new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
+        foreach (var mode in development ? new[] { "development" } : new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
             "packed-unavailable", "packed-equivalent", "control-last", "control-correction",
             "finalization-only", "finalization-control", "finalization-envelope", "binding", "truncated" })
         {
@@ -65,6 +65,18 @@ internal static class TreatmentContracts
                 var hypothesis = new Hypothesis(1, "Requested replicas may be failing to become ready", "Plausible", refs, []);
                 var control = new Control([hypothesis], 1, "Has the available capacity changed?", null);
                 Decision decision = new(1, "Investigate", [new("Check capacity after reconciliation", new Workloads())], null, []);
+                if (mode == "development")
+                {
+                    if (reads == 1)
+                        decision = decision with { ToolRequests = [new("Inspect routing", new Service("api")),
+                            new("Inspect endpoints", new Endpoints("api")), new("Inspect workload", new Deployment("api"))] };
+                    else
+                    {
+                        if (views.Count != 3) throw new Exception("Development batch withheld");
+                        decision = new(1, "Abstain", [], null, ["Missing request evidence"]);
+                        control = new([], null, null, null);
+                    }
+                }
                 if (mode == "replan" && reads == 3)
                     decision = decision with { ToolRequests = [new("Inspect the named workload", new Deployment("api"))] };
                 if (mode == "invalid")
@@ -160,8 +172,9 @@ internal static class TreatmentContracts
                         (sizing.EstimateInput(wire) + sizing.CompletionLimit + 128).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 return reply;
             };
-            var result = await InvestigationCli.Investigate(model, session, http, 12000, incident, default,
-                mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12, treatment: treatment);
+            var result = await InvestigationCli.Investigate(model, session, http,
+                InvestigationLimits.InputForProfile(development ? "development-16k" : null), incident, default,
+                development ? 5 : mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12, treatment: treatment);
             string expected = mode switch
             {
                 "revise" => "ModelFinalized",
