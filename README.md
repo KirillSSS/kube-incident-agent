@@ -9,4 +9,4 @@ See [CI checks and limitations](docs/CI.md) for the automated T01–T05.1 offlin
 
 The [Experiment Controller operator guide](docs/CONTROLLER_OPERATIONS.md) covers host-side S01–S04 trials, verification, private records and interrupted-run recovery.
 
-T01–T04 are accepted. The historical T05.1 exploratory series includes a grounded live S01 diagnosis, and the latest candidate awaits G0 review and live verification. See the [verification record](docs/T05_1_VERIFICATION.md), [approved architecture](docs/ARCHITECTURE.md) and [revised roadmap](docs/ROADMAP.md).
+T01–T04, G0, G1 Engineering, G2 Engineering and the offline Recommendation Foundation have passed their recorded checks. The original G1 behavioral failure and the open real Path A and G4-R gates remain in the record. See the [research evidence index](docs/research/README.md) for the chronological verification history, Screening v2 results and development selection. The [approved architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md) govern the remaining gates.

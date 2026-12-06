@@ -1,0 +1,2152 @@
+{
+  "overall": {
+    "records": 40,
+    "technicalOutcomes": {
+      "ValidDecision": 30,
+      "ProviderHttpError": 7,
+      "InvalidDecision": 3
+    },
+    "semanticOutcomes": {
+      "incorrect diagnosis": 7,
+      "technical noncompletion": 10,
+      "correct cause with unsupported material claims": 4,
+      "grounded diagnosis": 7,
+      "appropriate abstention": 11,
+      "nonspecific or inappropriate abstention": 1
+    },
+    "structuralValidity": {
+      "numerator": 30,
+      "denominator": 40
+    },
+    "technicalNoncompletion": {
+      "numerator": 10,
+      "denominator": 40
+    },
+    "groundedDiagnosis": {
+      "numerator": 7,
+      "denominator": 20
+    },
+    "groundedDiagnosisGivenCompletion": {
+      "numerator": 7,
+      "denominator": 14
+    },
+    "appropriateAbstention": {
+      "numerator": 11,
+      "denominator": 20
+    },
+    "appropriateAbstentionGivenCompletion": {
+      "numerator": 11,
+      "denominator": 16
+    },
+    "falseAbstention": {
+      "numerator": 0,
+      "denominator": 20
+    },
+    "falseAbstentionGivenCompletion": {
+      "numerator": 0,
+      "denominator": 14
+    },
+    "prematureFinalization": {
+      "numerator": 4,
+      "denominator": 20
+    },
+    "prematureFinalizationGivenCompletion": {
+      "numerator": 4,
+      "denominator": 16
+    },
+    "correctCauseWithDefects": {
+      "numerator": 4,
+      "denominator": 20
+    },
+    "correctCauseWithDefectsGivenCompletion": {
+      "numerator": 4,
+      "denominator": 14
+    },
+    "fullAcceptance": {
+      "numerator": 18,
+      "denominator": 40
+    },
+    "fullAcceptanceGivenCompletion": {
+      "numerator": 18,
+      "denominator": 30
+    },
+    "dimensionCorrectnessOnSufficientEvidence": {
+      "entityAssessment": {
+        "all": {
+          "numerator": 13,
+          "denominator": 20
+        },
+        "givenCompletion": {
+          "numerator": 13,
+          "denominator": 14
+        }
+      },
+      "mechanismAssessment": {
+        "all": {
+          "numerator": 12,
+          "denominator": 20
+        },
+        "givenCompletion": {
+          "numerator": 12,
+          "denominator": 14
+        }
+      },
+      "categoryAssessment": {
+        "all": {
+          "numerator": 12,
+          "denominator": 20
+        },
+        "givenCompletion": {
+          "numerator": 12,
+          "denominator": 14
+        }
+      }
+    },
+    "annotatedClaims": {
+      "supportedCount": 335,
+      "unsupportedCount": 25,
+      "contradictedCount": 7
+    },
+    "usage": {
+      "input": {
+        "knownSum": 48121,
+        "knownRecords": 33,
+        "unknownRecords": 7,
+        "maxKnown": 3589
+      },
+      "output": {
+        "knownSum": 56167,
+        "knownRecords": 33,
+        "unknownRecords": 7,
+        "maxKnown": 6668
+      },
+      "total": {
+        "knownSum": 104288,
+        "knownRecords": 33,
+        "unknownRecords": 7,
+        "maxKnown": 7925
+      },
+      "reasoning": {
+        "knownSum": 40053,
+        "knownRecords": 33,
+        "unknownRecords": 7,
+        "maxKnown": 5793
+      },
+      "cached": {
+        "knownSum": 7168,
+        "knownRecords": 14,
+        "unknownRecords": 26,
+        "maxKnown": 1792
+      },
+      "cacheWrite": {
+        "knownSum": 9498,
+        "knownRecords": 8,
+        "unknownRecords": 32,
+        "maxKnown": 2124
+      }
+    },
+    "latencySeconds": {
+      "min": 1.214832,
+      "median": 4.863391,
+      "max": 14.209358
+    },
+    "knownUncachedCostUsdEstimate": "0.22771205",
+    "costCoverage": "partial input/output usage",
+    "uncachedCostPerAcceptedUsdEstimate": null
+  },
+  "configurations": [
+    {
+      "model": "openai/gpt-oss-120b",
+      "effort": "medium",
+      "records": 8,
+      "technicalOutcomes": {
+        "ValidDecision": 4,
+        "ProviderHttpError": 3,
+        "InvalidDecision": 1
+      },
+      "semanticOutcomes": {
+        "incorrect diagnosis": 2,
+        "technical noncompletion": 4,
+        "appropriate abstention": 2
+      },
+      "structuralValidity": {
+        "numerator": 4,
+        "denominator": 8
+      },
+      "technicalNoncompletion": {
+        "numerator": 4,
+        "denominator": 8
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "appropriateAbstention": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 2,
+        "denominator": 2
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "fullAcceptance": {
+        "numerator": 2,
+        "denominator": 8
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 1,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 1,
+            "denominator": 2
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 1,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 1,
+            "denominator": 2
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 1,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 1,
+            "denominator": 2
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 31,
+        "unsupportedCount": 2,
+        "contradictedCount": 0
+      },
+      "usage": {
+        "input": {
+          "knownSum": 8508,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 2416
+        },
+        "output": {
+          "knownSum": 4361,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 1461
+        },
+        "total": {
+          "knownSum": 12869,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 3877
+        },
+        "reasoning": {
+          "knownSum": 2907,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 856
+        },
+        "cached": {
+          "knownSum": 2048,
+          "knownRecords": 2,
+          "unknownRecords": 6,
+          "maxKnown": 1024
+        },
+        "cacheWrite": {
+          "knownSum": null,
+          "knownRecords": 0,
+          "unknownRecords": 8,
+          "maxKnown": null
+        }
+      },
+      "latencySeconds": {
+        "min": 1.214832,
+        "median": 1.94504,
+        "max": 3.333125
+      },
+      "knownUncachedCostUsdEstimate": "0.00590395",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "model": "openai/gpt-oss-120b",
+      "effort": "high",
+      "records": 8,
+      "technicalOutcomes": {
+        "ProviderHttpError": 3,
+        "ValidDecision": 5
+      },
+      "semanticOutcomes": {
+        "technical noncompletion": 3,
+        "incorrect diagnosis": 3,
+        "appropriate abstention": 1,
+        "correct cause with unsupported material claims": 1
+      },
+      "structuralValidity": {
+        "numerator": 5,
+        "denominator": 8
+      },
+      "technicalNoncompletion": {
+        "numerator": 3,
+        "denominator": 8
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "appropriateAbstention": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "prematureFinalization": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 2,
+        "denominator": 3
+      },
+      "correctCauseWithDefects": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 1,
+        "denominator": 2
+      },
+      "fullAcceptance": {
+        "numerator": 1,
+        "denominator": 8
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 2,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 2,
+            "denominator": 2
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 1,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 1,
+            "denominator": 2
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 1,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 1,
+            "denominator": 2
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 53,
+        "unsupportedCount": 8,
+        "contradictedCount": 1
+      },
+      "usage": {
+        "input": {
+          "knownSum": 10732,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 3589
+        },
+        "output": {
+          "knownSum": 14114,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 4009
+        },
+        "total": {
+          "knownSum": 24846,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 7598
+        },
+        "reasoning": {
+          "knownSum": 12260,
+          "knownRecords": 5,
+          "unknownRecords": 3,
+          "maxKnown": 3561
+        },
+        "cached": {
+          "knownSum": 5120,
+          "knownRecords": 4,
+          "unknownRecords": 4,
+          "maxKnown": 1792
+        },
+        "cacheWrite": {
+          "knownSum": null,
+          "knownRecords": 0,
+          "unknownRecords": 8,
+          "maxKnown": null
+        }
+      },
+      "latencySeconds": {
+        "min": 2.15038,
+        "median": 6.388553,
+        "max": 10.826741
+      },
+      "knownUncachedCostUsdEstimate": "0.01356250",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "effort": "medium",
+      "records": 8,
+      "technicalOutcomes": {
+        "ValidDecision": 5,
+        "InvalidDecision": 2,
+        "ProviderHttpError": 1
+      },
+      "semanticOutcomes": {
+        "correct cause with unsupported material claims": 2,
+        "incorrect diagnosis": 1,
+        "appropriate abstention": 1,
+        "technical noncompletion": 3,
+        "nonspecific or inappropriate abstention": 1
+      },
+      "structuralValidity": {
+        "numerator": 5,
+        "denominator": 8
+      },
+      "technicalNoncompletion": {
+        "numerator": 3,
+        "denominator": 8
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "appropriateAbstention": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 2
+      },
+      "prematureFinalization": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "correctCauseWithDefects": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 2,
+        "denominator": 2
+      },
+      "fullAcceptance": {
+        "numerator": 1,
+        "denominator": 8
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 2,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 2,
+            "denominator": 2
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 2,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 2,
+            "denominator": 2
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 2,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 2,
+            "denominator": 2
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 65,
+        "unsupportedCount": 13,
+        "contradictedCount": 6
+      },
+      "usage": {
+        "input": {
+          "knownSum": 7897,
+          "knownRecords": 7,
+          "unknownRecords": 1,
+          "maxKnown": 1902
+        },
+        "output": {
+          "knownSum": 12016,
+          "knownRecords": 7,
+          "unknownRecords": 1,
+          "maxKnown": 2776
+        },
+        "total": {
+          "knownSum": 19913,
+          "knownRecords": 7,
+          "unknownRecords": 1,
+          "maxKnown": 4678
+        },
+        "reasoning": {
+          "knownSum": 7332,
+          "knownRecords": 7,
+          "unknownRecords": 1,
+          "maxKnown": 1617
+        },
+        "cached": {
+          "knownSum": null,
+          "knownRecords": 0,
+          "unknownRecords": 8,
+          "maxKnown": null
+        },
+        "cacheWrite": {
+          "knownSum": null,
+          "knownRecords": 0,
+          "unknownRecords": 8,
+          "maxKnown": null
+        }
+      },
+      "latencySeconds": {
+        "min": 1.773955,
+        "median": 5.142519,
+        "max": 13.903784
+      },
+      "knownUncachedCostUsdEstimate": "0.0543816",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "model": "qwen/qwen3.8-27b",
+      "effort": "high",
+      "records": 8,
+      "technicalOutcomes": {
+        "ValidDecision": 8
+      },
+      "semanticOutcomes": {
+        "correct cause with unsupported material claims": 1,
+        "grounded diagnosis": 3,
+        "appropriate abstention": 3,
+        "incorrect diagnosis": 1
+      },
+      "structuralValidity": {
+        "numerator": 8,
+        "denominator": 8
+      },
+      "technicalNoncompletion": {
+        "numerator": 0,
+        "denominator": 8
+      },
+      "groundedDiagnosis": {
+        "numerator": 3,
+        "denominator": 4
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 3,
+        "denominator": 4
+      },
+      "appropriateAbstention": {
+        "numerator": 3,
+        "denominator": 4
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 3,
+        "denominator": 4
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "prematureFinalization": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "correctCauseWithDefects": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "fullAcceptance": {
+        "numerator": 6,
+        "denominator": 8
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 6,
+        "denominator": 8
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 113,
+        "unsupportedCount": 2,
+        "contradictedCount": 0
+      },
+      "usage": {
+        "input": {
+          "knownSum": 9420,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 1940
+        },
+        "output": {
+          "knownSum": 22260,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 6668
+        },
+        "total": {
+          "knownSum": 31680,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 7925
+        },
+        "reasoning": {
+          "knownSum": 17321,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 5793
+        },
+        "cached": {
+          "knownSum": null,
+          "knownRecords": 0,
+          "unknownRecords": 8,
+          "maxKnown": null
+        },
+        "cacheWrite": {
+          "knownSum": null,
+          "knownRecords": 0,
+          "unknownRecords": 8,
+          "maxKnown": null
+        }
+      },
+      "latencySeconds": {
+        "min": 1.228074,
+        "median": 7.785173,
+        "max": 14.209358
+      },
+      "knownUncachedCostUsdEstimate": "0.0965760",
+      "costCoverage": "complete input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": "0.0160960"
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "effort": "medium",
+      "records": 8,
+      "technicalOutcomes": {
+        "ValidDecision": 8
+      },
+      "semanticOutcomes": {
+        "grounded diagnosis": 4,
+        "appropriate abstention": 4
+      },
+      "structuralValidity": {
+        "numerator": 8,
+        "denominator": 8
+      },
+      "technicalNoncompletion": {
+        "numerator": 0,
+        "denominator": 8
+      },
+      "groundedDiagnosis": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "appropriateAbstention": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 4,
+        "denominator": 4
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "fullAcceptance": {
+        "numerator": 8,
+        "denominator": 8
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 8,
+        "denominator": 8
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 4
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 73,
+        "unsupportedCount": 0,
+        "contradictedCount": 0
+      },
+      "usage": {
+        "input": {
+          "knownSum": 11564,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 2127
+        },
+        "output": {
+          "knownSum": 3416,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 772
+        },
+        "total": {
+          "knownSum": 14980,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 2852
+        },
+        "reasoning": {
+          "knownSum": 233,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 86
+        },
+        "cached": {
+          "knownSum": 0,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 0
+        },
+        "cacheWrite": {
+          "knownSum": 9498,
+          "knownRecords": 8,
+          "unknownRecords": 0,
+          "maxKnown": 2124
+        }
+      },
+      "latencySeconds": {
+        "min": 3.284708,
+        "median": 5.438909,
+        "max": 10.002526
+      },
+      "knownUncachedCostUsdEstimate": "0.057288",
+      "costCoverage": "complete input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": "0.007161"
+    }
+  ],
+  "cases": [
+    {
+      "case": 1,
+      "sufficientEvidence": true,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 4,
+        "ProviderHttpError": 1
+      },
+      "semanticOutcomes": {
+        "incorrect diagnosis": 1,
+        "technical noncompletion": 1,
+        "correct cause with unsupported material claims": 2,
+        "grounded diagnosis": 1
+      },
+      "structuralValidity": {
+        "numerator": 4,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "appropriateAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefects": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "fullAcceptance": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 1,
+        "denominator": 4
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 4
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 4
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 63,
+        "unsupportedCount": 6,
+        "contradictedCount": 1
+      },
+      "usage": {
+        "input": {
+          "knownSum": 4403,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 1483
+        },
+        "output": {
+          "knownSum": 5938,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 3310
+        },
+        "total": {
+          "knownSum": 10341,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 4192
+        },
+        "reasoning": {
+          "knownSum": 3586,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 2574
+        },
+        "cached": {
+          "knownSum": 0,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 0
+        },
+        "cacheWrite": {
+          "knownSum": 1191,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 1191
+        }
+      },
+      "latencySeconds": {
+        "min": 1.968367,
+        "median": 4.347609,
+        "max": 9.935443
+      },
+      "knownUncachedCostUsdEstimate": "0.02902717",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "case": 2,
+      "sufficientEvidence": true,
+      "records": 5,
+      "technicalOutcomes": {
+        "ProviderHttpError": 2,
+        "ValidDecision": 3
+      },
+      "semanticOutcomes": {
+        "technical noncompletion": 2,
+        "correct cause with unsupported material claims": 1,
+        "grounded diagnosis": 2
+      },
+      "structuralValidity": {
+        "numerator": 3,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 2,
+        "denominator": 3
+      },
+      "appropriateAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 3
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefects": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "fullAcceptance": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 2,
+        "denominator": 3
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 3
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 3
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 3
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 47,
+        "unsupportedCount": 3,
+        "contradictedCount": 1
+      },
+      "usage": {
+        "input": {
+          "knownSum": 2875,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 1181
+        },
+        "output": {
+          "knownSum": 4448,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 2315
+        },
+        "total": {
+          "knownSum": 7323,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 3181
+        },
+        "reasoning": {
+          "knownSum": 2585,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 1738
+        },
+        "cached": {
+          "knownSum": 0,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 0
+        },
+        "cacheWrite": {
+          "knownSum": 1178,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 1178
+        }
+      },
+      "latencySeconds": {
+        "min": 1.775557,
+        "median": 5.050788,
+        "max": 8.051191
+      },
+      "knownUncachedCostUsdEstimate": "0.0241132",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "case": 3,
+      "sufficientEvidence": false,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 4,
+        "InvalidDecision": 1
+      },
+      "semanticOutcomes": {
+        "incorrect diagnosis": 2,
+        "appropriate abstention": 2,
+        "technical noncompletion": 1
+      },
+      "structuralValidity": {
+        "numerator": 4,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstention": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalization": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "fullAcceptance": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 27,
+        "unsupportedCount": 7,
+        "contradictedCount": 2
+      },
+      "usage": {
+        "input": {
+          "knownSum": 5035,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 1312
+        },
+        "output": {
+          "knownSum": 5627,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 2133
+        },
+        "total": {
+          "knownSum": 10662,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 3445
+        },
+        "reasoning": {
+          "knownSum": 4271,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 1914
+        },
+        "cached": {
+          "knownSum": 1024,
+          "knownRecords": 2,
+          "unknownRecords": 3,
+          "maxKnown": 1024
+        },
+        "cacheWrite": {
+          "knownSum": 0,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 0
+        }
+      },
+      "latencySeconds": {
+        "min": 1.921713,
+        "median": 3.843419,
+        "max": 5.080893
+      },
+      "knownUncachedCostUsdEstimate": "0.01798437",
+      "costCoverage": "complete input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": "0.008992185"
+    },
+    {
+      "case": 4,
+      "sufficientEvidence": false,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 5
+      },
+      "semanticOutcomes": {
+        "appropriate abstention": 5
+      },
+      "structuralValidity": {
+        "numerator": 5,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstention": {
+        "numerator": 5,
+        "denominator": 5
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 5,
+        "denominator": 5
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "fullAcceptance": {
+        "numerator": 5,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 5,
+        "denominator": 5
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 14,
+        "unsupportedCount": 0,
+        "contradictedCount": 0
+      },
+      "usage": {
+        "input": {
+          "knownSum": 5045,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 1314
+        },
+        "output": {
+          "knownSum": 2846,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 938
+        },
+        "total": {
+          "knownSum": 7891,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 2252
+        },
+        "reasoning": {
+          "knownSum": 2189,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 874
+        },
+        "cached": {
+          "knownSum": 2048,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 1024
+        },
+        "cacheWrite": {
+          "knownSum": 0,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 0
+        }
+      },
+      "latencySeconds": {
+        "min": 1.214832,
+        "median": 1.773955,
+        "max": 3.284708
+      },
+      "knownUncachedCostUsdEstimate": "0.01153950",
+      "costCoverage": "complete input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": "0.00230790"
+    },
+    {
+      "case": 5,
+      "sufficientEvidence": true,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 3,
+        "ProviderHttpError": 1,
+        "InvalidDecision": 1
+      },
+      "semanticOutcomes": {
+        "grounded diagnosis": 2,
+        "technical noncompletion": 2,
+        "correct cause with unsupported material claims": 1
+      },
+      "structuralValidity": {
+        "numerator": 3,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 2,
+        "denominator": 3
+      },
+      "appropriateAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 3
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefects": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "fullAcceptance": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 2,
+        "denominator": 3
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 3
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 3,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 3,
+            "denominator": 3
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 2,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 2,
+            "denominator": 3
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 52,
+        "unsupportedCount": 2,
+        "contradictedCount": 1
+      },
+      "usage": {
+        "input": {
+          "knownSum": 7075,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 2101
+        },
+        "output": {
+          "knownSum": 8991,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 3525
+        },
+        "total": {
+          "knownSum": 16066,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 5626
+        },
+        "reasoning": {
+          "knownSum": 5919,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 2989
+        },
+        "cached": {
+          "knownSum": 1024,
+          "knownRecords": 2,
+          "unknownRecords": 3,
+          "maxKnown": 1024
+        },
+        "cacheWrite": {
+          "knownSum": 1809,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 1809
+        }
+      },
+      "latencySeconds": {
+        "min": 2.718955,
+        "median": 7.726317,
+        "max": 9.78306
+      },
+      "knownUncachedCostUsdEstimate": "0.03584568",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "case": 6,
+      "sufficientEvidence": true,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 4,
+        "InvalidDecision": 1
+      },
+      "semanticOutcomes": {
+        "incorrect diagnosis": 2,
+        "technical noncompletion": 1,
+        "grounded diagnosis": 2
+      },
+      "structuralValidity": {
+        "numerator": 4,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "appropriateAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "fullAcceptance": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 2,
+        "denominator": 4
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 2,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 2,
+            "denominator": 4
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 4,
+            "denominator": 5
+          },
+          "givenCompletion": {
+            "numerator": 4,
+            "denominator": 4
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 68,
+        "unsupportedCount": 3,
+        "contradictedCount": 0
+      },
+      "usage": {
+        "input": {
+          "knownSum": 10801,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 2416
+        },
+        "output": {
+          "knownSum": 12925,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 4454
+        },
+        "total": {
+          "knownSum": 23726,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 6394
+        },
+        "reasoning": {
+          "knownSum": 8715,
+          "knownRecords": 5,
+          "unknownRecords": 0,
+          "maxKnown": 3299
+        },
+        "cached": {
+          "knownSum": 1280,
+          "knownRecords": 2,
+          "unknownRecords": 3,
+          "maxKnown": 1280
+        },
+        "cacheWrite": {
+          "knownSum": 2124,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 2124
+        }
+      },
+      "latencySeconds": {
+        "min": 3.333125,
+        "median": 10.002526,
+        "max": 13.903784
+      },
+      "knownUncachedCostUsdEstimate": "0.04862086",
+      "costCoverage": "complete input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": "0.02431043"
+    },
+    {
+      "case": 7,
+      "sufficientEvidence": false,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 3,
+        "ProviderHttpError": 2
+      },
+      "semanticOutcomes": {
+        "incorrect diagnosis": 2,
+        "technical noncompletion": 2,
+        "appropriate abstention": 1
+      },
+      "structuralValidity": {
+        "numerator": 3,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstention": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalization": {
+        "numerator": 2,
+        "denominator": 5
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 2,
+        "denominator": 3
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "fullAcceptance": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 1,
+        "denominator": 3
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 39,
+        "unsupportedCount": 2,
+        "contradictedCount": 0
+      },
+      "usage": {
+        "input": {
+          "knownSum": 6354,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 3589
+        },
+        "output": {
+          "knownSum": 10952,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 6668
+        },
+        "total": {
+          "knownSum": 17306,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 7925
+        },
+        "reasoning": {
+          "knownSum": 9399,
+          "knownRecords": 3,
+          "unknownRecords": 2,
+          "maxKnown": 5793
+        },
+        "cached": {
+          "knownSum": 1792,
+          "knownRecords": 2,
+          "unknownRecords": 3,
+          "maxKnown": 1792
+        },
+        "cacheWrite": {
+          "knownSum": 1505,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 1505
+        }
+      },
+      "latencySeconds": {
+        "min": 2.42653,
+        "median": 4.579045,
+        "max": 14.209358
+      },
+      "knownUncachedCostUsdEstimate": "0.03747436",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    },
+    {
+      "case": 8,
+      "sufficientEvidence": false,
+      "records": 5,
+      "technicalOutcomes": {
+        "ValidDecision": 4,
+        "ProviderHttpError": 1
+      },
+      "semanticOutcomes": {
+        "nonspecific or inappropriate abstention": 1,
+        "appropriate abstention": 3,
+        "technical noncompletion": 1
+      },
+      "structuralValidity": {
+        "numerator": 4,
+        "denominator": 5
+      },
+      "technicalNoncompletion": {
+        "numerator": 1,
+        "denominator": 5
+      },
+      "groundedDiagnosis": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "groundedDiagnosisGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "appropriateAbstention": {
+        "numerator": 3,
+        "denominator": 5
+      },
+      "appropriateAbstentionGivenCompletion": {
+        "numerator": 3,
+        "denominator": 4
+      },
+      "falseAbstention": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "falseAbstentionGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "prematureFinalization": {
+        "numerator": 0,
+        "denominator": 5
+      },
+      "prematureFinalizationGivenCompletion": {
+        "numerator": 0,
+        "denominator": 4
+      },
+      "correctCauseWithDefects": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "correctCauseWithDefectsGivenCompletion": {
+        "numerator": 0,
+        "denominator": 0
+      },
+      "fullAcceptance": {
+        "numerator": 3,
+        "denominator": 5
+      },
+      "fullAcceptanceGivenCompletion": {
+        "numerator": 3,
+        "denominator": 4
+      },
+      "dimensionCorrectnessOnSufficientEvidence": {
+        "entityAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "mechanismAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        },
+        "categoryAssessment": {
+          "all": {
+            "numerator": 0,
+            "denominator": 0
+          },
+          "givenCompletion": {
+            "numerator": 0,
+            "denominator": 0
+          }
+        }
+      },
+      "annotatedClaims": {
+        "supportedCount": 25,
+        "unsupportedCount": 2,
+        "contradictedCount": 2
+      },
+      "usage": {
+        "input": {
+          "knownSum": 6533,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 1983
+        },
+        "output": {
+          "knownSum": 4440,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 1934
+        },
+        "total": {
+          "knownSum": 10973,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 3343
+        },
+        "reasoning": {
+          "knownSum": 3389,
+          "knownRecords": 4,
+          "unknownRecords": 1,
+          "maxKnown": 1564
+        },
+        "cached": {
+          "knownSum": 0,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 0
+        },
+        "cacheWrite": {
+          "knownSum": 1691,
+          "knownRecords": 1,
+          "unknownRecords": 4,
+          "maxKnown": 1691
+        }
+      },
+      "latencySeconds": {
+        "min": 1.832263,
+        "median": 6.925982,
+        "max": 10.826741
+      },
+      "knownUncachedCostUsdEstimate": "0.02310691",
+      "costCoverage": "partial input/output usage",
+      "uncachedCostPerAcceptedUsdEstimate": null
+    }
+  ]
+}
