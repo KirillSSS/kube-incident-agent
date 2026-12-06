@@ -150,6 +150,7 @@ ALTERNATIVE = 'qwen/qwen3.8-27b'
 SOL = 'gpt-6.2-sol'
 SOL_PROVIDER = dict(provider='openai', providerProfile='development-sol-medium',
                     providerEndpoint='https://api.openai.com/v1/chat/completions')
+SOL_20K_PROVIDER = dict(SOL_PROVIDER, providerProfile='development-sol-medium-20k')
 SOL_PREFIXES = {
     'B1': ('2884aa6ea49a96faba2b45aa515a293c808f4831ce390448831cc2886f98926f', 13491),
     'C1': ('37005fa3de3edd2f1352a7e7deedb6884e8cb27c35978ab94dae182fa75bb156', 14563),
@@ -202,13 +203,15 @@ def profile(start, incident, result):
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
     treated = any(k in start for k in ('treatment', 'treatmentVersion')) or start.get('promptVersion') == 11
     high = integer(start.get('budgetVersion'), 4, 4)
-    sol = integer(start.get('budgetVersion'), 5, 5)
+    sol20k = integer(start.get('budgetVersion'), 6, 6)
+    sol = integer(start.get('budgetVersion'), 5, 6)
+    input_limit = 20000 if sol20k else 16000
     development = (treated and (high or sol or integer(start.get('budgetVersion'), 3, 3)) and
-                   integer(start.get('inputLimit'), 16000, 16000) and start.get('treatmentVersion') == 3
-                   and integer(start.get('dispatchLimit'), 0, 16))
+                   integer(start.get('inputLimit'), input_limit, input_limit) and start.get('treatmentVersion') == 3
+                   and integer(start.get('dispatchLimit'), 0, 5 if sol20k else 16))
     require(not high or development and start['model'] == ALTERNATIVE, 'invalid Qwen High profile')
     provider = {k: start[k] for k in ('provider', 'providerProfile', 'providerEndpoint') if k in start}
-    require(provider == (SOL_PROVIDER if sol else {}) and (not sol or development and start['model'] == SOL),
+    require(provider == (SOL_20K_PROVIDER if sol20k else SOL_PROVIDER if sol else {}) and (not sol or development and start['model'] == SOL),
             'invalid provider profile')
     if treated:
         require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
@@ -247,7 +250,7 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
     identity = start['promptVersion'], start['model'], handle_pilot
     pinned_hash = (PILOT_REQUEST_CONTRACTS.get(start['model']) if 'budgetVersion' in start
                    else REQUEST_CONTRACTS.get(identity))
-    if start.get('budgetVersion') == 5:
+    if start.get('budgetVersion') in (5, 6):
         pinned_hash = SOL_PREFIXES[start['treatment']][0]
     elif start.get('budgetVersion') == 4:
         pinned_hash = QWEN_HIGH_PREFIXES[start['treatment']][0]
@@ -765,7 +768,7 @@ def next_estimate(start, context, feedback):
     # Empty-user wire sizes from the pinned request configurations.
     primary = start['model'] == PRIMARY
     prefix = (9830 if primary else 4424) + (160 if start.get('podHandlePilot') else 0)
-    if start.get('budgetVersion') == 5:
+    if start.get('budgetVersion') in (5, 6):
         prefix = SOL_PREFIXES[start['treatment']][1]
     elif start.get('budgetVersion') == 4:
         prefix = QWEN_HIGH_PREFIXES[start['treatment']][1]

@@ -139,7 +139,7 @@ def _trace(raw, incident, result, foundation):
     lines = raw.splitlines(keepends=True)
     records = list(map(parse_json, lines))
     start, *events, end = records
-    sol = foundation and start.get('budgetVersion') == 5
+    sol = foundation and start.get('budgetVersion') in (5, 6)
     sid = result['sessionId']
     if foundation:
         import foundation_trace as g1

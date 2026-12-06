@@ -8,9 +8,10 @@ internal static class InvestigationLimits
     internal const int Input = 60000, Output = 16000, Corrections = 2;
     internal const int HistoricalCompletion = 2000, PilotCompletion = 3000, PilotBudgetVersion = 2;
     internal const string QwenHighProfile = "development-qwen-high";
-    internal const string SolProfile = "development-sol-medium";
+    internal const string SolProfile = "development-sol-medium", Sol20kProfile = "development-sol-medium-20k";
+    internal const int Sol20kInput = 20000, Sol20kDispatchLimit = 5;
     internal const int DevelopmentCompletion = 6900, DevelopmentOutput = 34500;
-    internal const int QwenHighBudgetVersion = 4, SolBudgetVersion = 5;
+    internal const int QwenHighBudgetVersion = 4, SolBudgetVersion = 5, Sol20kBudgetVersion = 6;
     internal const int WallSeconds = 180, AttemptSeconds = 45;
 
     internal static bool OrdinaryFits(int iteration, int attempts, int dispatchLimit, int estimate, int inputLimit,

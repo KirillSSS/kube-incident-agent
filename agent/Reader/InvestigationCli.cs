@@ -81,7 +81,12 @@ internal static class InvestigationCli
     internal static async Task<int> Run(string model, EvidenceSession session)
     {
         var (openAi, profile) = ProviderConfiguration();
-        int limit = openAi ? InvestigationLimits.DevelopmentInput : InvestigationLimits.InputForProfile(profile);
+        int limit = openAi ? profile switch
+        {
+            InvestigationLimits.SolProfile => InvestigationLimits.DevelopmentInput,
+            InvestigationLimits.Sol20kProfile => InvestigationLimits.Sol20kInput,
+            _ => throw new InvalidDataException()
+        } : InvestigationLimits.InputForProfile(profile);
         bool qwenHigh = !openAi && profile == InvestigationLimits.QwenHighProfile;
         var dispatchSetting = Environment.GetEnvironmentVariable("INVESTIGATION_DISPATCH_LIMIT");
         if (qwenHigh && (dispatchSetting == null || model != ChatCompletions.Alternative))
@@ -92,7 +97,9 @@ internal static class InvestigationCli
             throw new InvalidDataException("Unsupported Groq model");
         int dispatchLimit = dispatchSetting == null ? InvestigationLimits.Attempts : int.Parse(dispatchSetting,
             System.Globalization.CultureInfo.InvariantCulture);
-        if (dispatchLimit is < 0 or > InvestigationLimits.Attempts) throw new InvalidDataException();
+        if (dispatchLimit is < 0 or > InvestigationLimits.Attempts ||
+            limit == InvestigationLimits.Sol20kInput && dispatchLimit > InvestigationLimits.Sol20kDispatchLimit)
+            throw new InvalidDataException();
         var buffer = new char[1025];
         var count = await Console.In.ReadBlockAsync(buffer.AsMemory());
         if (count == buffer.Length) throw new InvalidDataException();
@@ -128,7 +135,7 @@ internal static class InvestigationCli
         provider switch
         {
             null or "groq" when openAiProfile == null => (false, groqProfile),
-            "openai" when openAiProfile == InvestigationLimits.SolProfile && groqProfile == null => (true, openAiProfile),
+            "openai" when openAiProfile is InvestigationLimits.SolProfile or InvestigationLimits.Sol20kProfile && groqProfile == null => (true, openAiProfile),
             _ => throw new InvalidDataException("Incompatible investigation provider and profile")
         };
 

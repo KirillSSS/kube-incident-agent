@@ -35,6 +35,11 @@ try
         await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true);
         return 0;
     }
+    if (args is ["--sol-20k-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, sol: true, sol20k: true);
+        return 0;
+    }
     if (args is ["--sol-fixture"])
     {
         await TreatmentContracts.Run(temp.FullName, true, sol: true);
@@ -89,7 +94,8 @@ static async Task ProviderSelection()
 {
     Check(InvestigationCli.SelectProvider(null, "development-qwen-high", null) == (false, "development-qwen-high") &&
         InvestigationCli.SelectProvider("groq", null, null) == (false, null) &&
-        InvestigationCli.SelectProvider("openai", null, "development-sol-medium") == (true, "development-sol-medium"),
+        InvestigationCli.SelectProvider("openai", null, "development-sol-medium") == (true, "development-sol-medium") &&
+        InvestigationCli.SelectProvider("openai", null, "development-sol-medium-20k") == (true, "development-sol-medium-20k"),
         "Unexpected provider selection");
     foreach (var selection in new (string?, string?, string?)[] {
         (null, null, "development-sol-medium"), ("openai", null, null),

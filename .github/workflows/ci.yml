@@ -79,6 +79,8 @@ jobs:
             python3 tests/test_treatment_trace.py --qwen-high-fixtures
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --sol-fixture |
             python3 tests/test_treatment_trace.py --sol-fixtures
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --sol-20k-fixture |
+            python3 tests/test_treatment_trace.py --sol-20k-fixtures
           docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m kube-incident-investigator-tests:t05-1 --tool-binding-fixture |
             python3 tests/test_tool_binding.py
           docker build -f agent/Dockerfile -t kube-incident-investigator:t05-1 agent

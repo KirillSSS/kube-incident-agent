@@ -33,12 +33,12 @@ internal static class TreatmentContracts
         }
     }
 
-    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false)
+    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false, bool sol20k = false)
     {
         foreach (var model in sol ? new[] { ChatCompletions.Sol } :
             qwenHigh ? new[] { ChatCompletions.Alternative } : new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
         foreach (var treatment in new[] { "B1", "C1" })
-        foreach (var mode in sol ? new[] { "revise", "sol-repair", "sol-refused", "sol-filtered", "sol-rate", "sol-malformed",
+        foreach (var mode in sol20k ? new[] { "revise", "sol-repair" } : sol ? new[] { "revise", "sol-repair", "sol-refused", "sol-filtered", "sol-rate", "sol-malformed",
             "sol-model", "sol-ambiguous", "sol-cancelled", "sol-timeout", "sol-quota", "sol-stale-quota",
             "sol-inconsistent-usage", "high-overrun" } :
             qwenHigh ? new[] { "revise", "high-correction", "high-input", "high-input-cutoff",
@@ -297,7 +297,7 @@ internal static class TreatmentContracts
             var result = mode == "sol-timeout"
                 ? await new Investigation(session, sizing, InvestigationLimits.DevelopmentInput, 5, clock).Run(incident, cancel.Token)
                 : await InvestigationCli.Investigate(model, session, http,
-                sol ? InvestigationLimits.DevelopmentInput :
+                sol20k ? InvestigationLimits.Sol20kInput : sol ? InvestigationLimits.DevelopmentInput :
                     InvestigationLimits.InputForProfile(qwenHigh ? InvestigationLimits.QwenHighProfile : development ? "development-16k" : null),
                 incident, cancel.Token, development || qwenHigh || sol ? 5 :
                     mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12,

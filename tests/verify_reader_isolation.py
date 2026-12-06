@@ -12,7 +12,7 @@ def require(ok, reason):
         raise SystemExit(reason)
 
 
-def verify_spec(spec, investigator, provider='groq'):
+def verify_spec(spec, investigator, provider='groq', openai_profile='development-sol-medium'):
     require(spec['serviceAccountName'] == 'incident-agent-reader' and not spec.get('hostPID')
             and not spec.get('hostIPC') and not spec.get('hostNetwork'), 'Unexpected identity or host access')
     require(not spec.get('initContainers') and not spec.get('ephemeralContainers'), 'Unexpected additional container')
@@ -23,8 +23,11 @@ def verify_spec(spec, investigator, provider='groq'):
             and effective.get('runAsGroup') == 1654 and effective.get('runAsNonRoot') is True
             and effective.get('seccompProfile') == {'type': 'RuntimeDefault'}, 'Unexpected effective process identity or seccomp')
     expected_env = [{'name': 'INVESTIGATION_PROVIDER', 'value': 'openai'},
-                    {'name': 'OPENAI_PROFILE', 'value': 'development-sol-medium'}] if investigator and provider == 'openai' else []
-    require(not reader.get('envFrom') and (reader.get('env') or []) == expected_env, 'Unexpected injected environment')
+                    {'name': 'OPENAI_PROFILE', 'value': openai_profile}] if investigator and provider == 'openai' else []
+    env = reader.get('env') or []
+    require(not reader.get('envFrom') and
+            sorted(env, key=lambda item: item['name']) == sorted(expected_env, key=lambda item: item['name']),
+            'Unexpected injected environment')
     volumes = {v['name']: v for v in spec['volumes']}
     mount_specs = {m['mountPath']: m for m in reader['volumeMounts']}
     require(len(mount_specs) == len(reader['volumeMounts']), 'Duplicate mount paths')
@@ -62,6 +65,8 @@ def main():
     parser.add_argument('--expected-image-id', required=True, help='Reviewed Docker image config ID')
     parser.add_argument('--investigator', action='store_true', help='Verify the T05.1 image and provider key projection')
     parser.add_argument('--provider', choices=('groq', 'openai'), default='groq')
+    parser.add_argument('--openai-profile', choices=('development-sol-medium', 'development-sol-medium-20k'),
+                        default='development-sol-medium')
     parser.add_argument('--image-ref', help='Explicitly pinned image reference for a development candidate')
     args = parser.parse_args()
     state = json.loads(subprocess.check_output(['scripts/experiment', 'status', '--json']))
@@ -72,7 +77,7 @@ def main():
     deployment = json.loads(subprocess.check_output(kubectl + ['get', 'deployment/incident-agent', '-o', 'json']))
     default_ref = 'kube-incident-investigator:t05-1' if args.investigator else 'kube-incident-reader:t04'
     verify_image('reader', deployment, pod, (args.image_ref or default_ref, args.expected_image_id))
-    verify_spec(pod['spec'], args.investigator, args.provider)
+    verify_spec(pod['spec'], args.investigator, args.provider, args.openai_profile)
     status = subprocess.check_output(kubectl + ['exec', pod['metadata']['name'], '--', 'cat', '/proc/1/status'], text=True)
     verify_process(status)
     if args.investigator:

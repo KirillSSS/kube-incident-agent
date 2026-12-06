@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from recommendation.inputs import digest, load_export
 from recommendation.live import save, save_json, sync_directory
-from foundation_trace import ALTERNATIVE, QWEN_HIGH_PREFIXES, SOL, SOL_PREFIXES, SOL_PROVIDER
+from foundation_trace import ALTERNATIVE, QWEN_HIGH_PREFIXES, SOL, SOL_PREFIXES, SOL_PROVIDER, SOL_20K_PROVIDER
 from verify_first_investigation import parse_json, require, timestamp, trace
 from verify_s01 import verify_core_recovery, verify_core_sample
 
@@ -31,6 +31,9 @@ SETTINGS = dict(model=ALTERNATIVE, modelEffort='high', budgetVersion=4, inputLim
 SOL_PROFILE = SOL_PROVIDER['providerProfile']
 SOL_SETTINGS = dict(SETTINGS, **SOL_PROVIDER, model=SOL, modelEffort='medium', budgetVersion=5)
 SOL_TAG = 'kube-incident-investigator:day110-sol'
+SOL_20K_PROFILE = SOL_20K_PROVIDER['providerProfile']
+SOL_20K_SETTINGS = dict(SOL_SETTINGS, **SOL_20K_PROVIDER, budgetVersion=6, inputLimit=20000)
+SOL_20K_TAG = 'kube-incident-investigator:day112-sol'
 
 REMOTE = r'''
 set -eu
@@ -44,9 +47,9 @@ case "${4:-development-qwen-high}" in
     test "${INVESTIGATION_PROVIDER:-groq}" = groq
     export GROQ_PROFILE=development-qwen-high
     model=qwen/qwen3.8-27b ;;
-  development-sol-medium)
+  development-sol-medium|development-sol-medium-20k)
     test "${INVESTIGATION_PROVIDER:-}" = openai
-    test "${OPENAI_PROFILE:-}" = development-sol-medium
+    test "${OPENAI_PROFILE:-}" = "$4"
     model=gpt-6.2-sol ;;
   *) exit 2 ;;
 esac
@@ -189,8 +192,9 @@ def verify_artifacts(root, incoming, incident, journal, result, settings=SETTING
 
 def diagnose(args, root):
     profile = args.profile
-    sol = profile == SOL_PROFILE
-    settings, tag = (SOL_SETTINGS, SOL_TAG) if sol else (SETTINGS, TAG)
+    sol = profile in (SOL_PROFILE, SOL_20K_PROFILE)
+    settings, tag = {PROFILE: (SETTINGS, TAG), SOL_PROFILE: (SOL_SETTINGS, SOL_TAG),
+                     SOL_20K_PROFILE: (SOL_20K_SETTINGS, SOL_20K_TAG)}[profile]
     prefixes = SOL_PREFIXES if sol else QWEN_HIGH_PREFIXES
     allowance = settings['dispatchLimit']
     require(exp('status')['state'] == 'IDLE', 'expected an idle dedicated lab')
@@ -204,6 +208,7 @@ def diagnose(args, root):
               requestConfigurationSha256=prefixes['B1'][0], profile=profile))
     isolation = command(['python3', '-B', 'tests/verify_reader_isolation.py', '--investigator',
                          '--provider', 'openai' if sol else 'groq',
+                         *(['--openai-profile', profile] if sol else []),
                          '--image-ref', tag, '--expected-image-id', args.image_id], 120)
     save(root / 'isolation.txt', isolation)
     save(root / 'rbac.txt', command(['bash', 'scripts/verify-reader.sh', str(args.reader_kubeconfig)], 120))
@@ -306,7 +311,7 @@ def main():
     parser.add_argument('--image-id')
     parser.add_argument('--reader-sha256')
     parser.add_argument('--reader-kubeconfig', type=Path)
-    parser.add_argument('--profile', choices=(PROFILE, SOL_PROFILE), default=PROFILE)
+    parser.add_argument('--profile', choices=(PROFILE, SOL_PROFILE, SOL_20K_PROFILE), default=PROFILE)
     args = parser.parse_args()
     if args.action == 'diagnose' and not all((args.source_manifest, args.image_id, args.reader_sha256, args.reader_kubeconfig)):
         parser.error('diagnose requires the approved source manifest, image and assembly identities and temporary scoped kubeconfig')

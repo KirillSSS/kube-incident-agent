@@ -23,6 +23,8 @@ G1 Engineering, Provider Capability, Normalized Contract Admission and semantic 
 
 The Day 1.10 dual-provider candidate passed targeted independent acceptance in Day 1.11. The supervised Sol Medium B1 S03 slot verified live provider compatibility for Investigate and Abstain, a trusted NoAction report and guarded recovery. The shared per-request reserve withheld the decisive read batch. The next engineering check is a narrow offline reproduction of a smaller batch within the existing finalization reserve. The practical live Path A demonstration and the formal prospective freeze remain open. [Day 1.11 verification](T05_2_VERIFICATION.md#day-111-independent-acceptance-and-supervised-sol-s03-6-december-2026)
 
+Day 1.12 verified the opt-in Sol 20k profile through a grounded live S03 diagnosis and genuine Path A handoff. The live Planner proposed the relevant selector change and Policy Gate v3 denied its malformed action. The next engineering check is focused offline Planner contract verification on the preserved trusted packet. A policy-accepted live report, a second validated scenario demonstration and the prospective freeze remain open. [Day 1.12 verification](T05_2_VERIFICATION.md#day-112-sol-diagnostic-capacity-recovery)
+
 ## Evaluation planning targets
 
 - Protect the four validated core scenarios S01–S04. An independently validated additional mechanism is conditional.

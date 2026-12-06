@@ -280,7 +280,7 @@ def qwen_high_fixtures(lines):
     print(f'Accepted {verified} Qwen High journals and rejected {rejected} resealed mutations.')
 
 
-def sol_fixtures(lines):
+def sol_fixtures(lines, expanded=False):
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
     from recommendation.inputs import FIXTURES, load_export
@@ -297,6 +297,9 @@ def sol_fixtures(lines):
         'sol-quota': (1, 'ProviderQuotaInsufficient'), 'sol-stale-quota': (2, 'ProviderQuotaInsufficient'),
         'sol-inconsistent-usage': (1, 'InconsistentProviderUsage'), 'high-overrun': (1, 'ReportedCompletionOverrun'),
     }
+    if expanded:
+        outcomes = {mode: outcomes[mode] for mode in ('revise', 'sol-repair')}
+    settings = supervisor['SOL_20K_SETTINGS' if expanded else 'SOL_SETTINGS']
     remaining = set(itertools.product(('B1', 'C1'), outcomes))
     verified = rejected = handoffs = 0
     for line in lines:
@@ -308,7 +311,8 @@ def sol_fixtures(lines):
         start = records[0]
         mode, treatment = fixture['mode'], start['treatment']
         remaining.remove((treatment, mode))
-        require(start['model'] == SOL, 'wrong diagnostic provider')
+        require(start['model'] == SOL and start['budgetVersion'] == settings['budgetVersion'],
+                'wrong Sol configuration')
         attempts = [e for e in records if e.get('type') == 'request']
         responses = [e for e in records if e.get('type') == 'response']
         require((len(attempts), result['terminationReason']) == outcomes[mode], 'wrong Sol outcome or physical allowance')
@@ -343,7 +347,7 @@ def sol_fixtures(lines):
         if treatment == 'B1' and mode in ('revise', 'sol-repair', 'sol-refused', 'sol-malformed'):
             with tempfile.TemporaryDirectory() as work, patch.dict(export.__globals__, verify_active=lambda *_: None):
                 directory = Path(work)
-                details = export(directory, {}, incident, raw, result, supervisor['SOL_SETTINGS'])
+                details = export(directory, {}, incident, raw, result, settings)
                 packet, checked = load_export(directory / 'export.json', details['exportSha256'])
                 require(details == checked, 'different admission at the Planner boundary')
                 if mode == 'revise':
@@ -376,6 +380,11 @@ def sol_fixtures(lines):
         changes = [lambda rec, d=d: rec[0].update(d) for d in (
             dict(budgetVersion=4), dict(provider='groq'), dict(providerEndpoint='https://api.groq.com/'),
             dict(providerProfile='free'), dict(modelEffort='high'), dict(maxCompletion=3000))]
+        if expanded:
+            changes += [lambda rec, d=d: rec[0].update(d) for d in (
+                dict(budgetVersion=5), dict(inputLimit=16000), dict(dispatchLimit=6),
+                dict(providerProfile='development-sol-medium'))]
+
         def add_sampling(body, _ctx, _record):
             body['temperature'] = 0
             return True
@@ -404,5 +413,7 @@ if __name__ == '__main__':
         qwen_high_fixtures(sys.stdin)
     elif sys.argv[1:] == ['--sol-fixtures']:
         sol_fixtures(sys.stdin)
+    elif sys.argv[1:] == ['--sol-20k-fixtures']:
+        sol_fixtures(sys.stdin, expanded=True)
     else:
         writer_fixtures(sys.stdin)
