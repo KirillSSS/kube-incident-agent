@@ -27,8 +27,8 @@ def writer_fixtures(lines):
         trace(raw, fixture['incident'], fixture['result'], foundation=True)
         records = list(map(parse_json, raw.splitlines()))
         start = records[0]
-        require(start['treatmentVersion'] == 3, 'expected corrected treatment journal')
         mode, controlled = fixture['mode'], start['treatment'] == 'C1'
+        require(start['treatmentVersion'] == (4 if controlled else 3), 'unexpected writer treatment contract')
         expected.remove((start['model'], start['treatment'], mode))
         verified += 1
 
@@ -406,6 +406,43 @@ def sol_fixtures(lines, expanded=False):
     print(f'Accepted {verified} Sol journals and {handoffs} mock Path A exports. Rejected {rejected} resealed mutations.')
 
 
+def transport_fixtures(lines):
+    remaining = {
+        'narrow': 'ModelFinalized', 'corrected': 'ModelFinalized', 'abstain': 'ModelAbstained',
+        'repeat': 'CorrectionLimit', 'missing': 'ModelAbstained', 'unbound': 'ModelAbstained',
+        'false-status': 'ModelAbstained', 'absence': 'ModelAbstained', 'cause': 'ModelAbstained',
+        'wrong-reference': 'ModelAbstained', 'wrong-endpoint': 'ModelAbstained', 'wrong-observation': 'ModelAbstained',
+        'mechanism': 'ModelAbstained', 'actual-status': 'ModelFinalized',
+        'baseline': 'ModelAbstained',
+    }
+    count = len(remaining)
+    rejected = 0
+    for line in lines:
+        fixture = parse_json(line)
+        raw = base64.b64decode(fixture['journal'], validate=True)
+        mode = fixture['mode']
+        require(fixture['result']['terminationReason'] == remaining.pop(mode), 'unexpected mock outcome')
+        trace(raw, fixture['incident'], fixture['result'], foundation=True)
+        records = list(map(parse_json, raw.splitlines()))
+        if mode in ('narrow', 'corrected'):
+            altered = copy.deepcopy(records)
+            observation = next(e for e in altered if e.get('source', {}).get('tool') == 'probe_http')
+            observation['rows'][0]['target']['requestId'] = 'unbound'
+            sealed, result = repack(altered)
+            with unittest.TestCase().assertRaises(ValueError):
+                trace(sealed, fixture['incident'], result, foundation=True)
+            rejected += 1
+        if mode == 'repeat':
+            changed = next(e for e in records if e.get('type') == 'rejected')
+            changed['rule'] = 'Ground Supported or Contradicted status with observed evidence.'
+            sealed, result = repack(records)
+            with unittest.TestCase().assertRaises(ValueError):
+                trace(sealed, fixture['incident'], result, foundation=True)
+            rejected += 1
+    require(not remaining, 'missing mock transport fixtures')
+    print(f'Accepted {count} mock transport trajectories. Rejected {rejected} resealed mutations.')
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--development-fixtures']:
         development_fixtures(sys.stdin)
@@ -415,5 +452,7 @@ if __name__ == '__main__':
         sol_fixtures(sys.stdin)
     elif sys.argv[1:] == ['--sol-20k-fixtures']:
         sol_fixtures(sys.stdin, expanded=True)
+    elif sys.argv[1:] == ['--transport-observation-fixtures']:
+        transport_fixtures(sys.stdin)
     else:
         writer_fixtures(sys.stdin)

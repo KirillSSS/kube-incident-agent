@@ -91,13 +91,14 @@ def initial_projection_offset(observation):
 
 
 class Projection(dict):
-    """The visible JSON, plus its lossless numeric values for projection equivalence."""
+    """Visible JSON with out-of-band numeric fidelity and verified acquisition provenance."""
 
 
 def precise_project(observation, lengths, offset, exact, wire):
     view = Projection(project(observation, lengths, offset, wire))
     source = project(exact, lengths, offset, wire)
     view.exact = (source['rows'], source['targetIdentity'])
+    view.origin = observation
     return view
 
 

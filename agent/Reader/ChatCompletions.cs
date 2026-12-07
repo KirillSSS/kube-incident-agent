@@ -268,7 +268,7 @@ internal sealed class ChatCompletions(HttpClient client, string model, DecisionP
             instructions += " Include retainViews inside decision: [] or up to five previously exposed viewIds to keep in context.";
         if (Treatment == "B1")
             instructions += " Optional structured hypothesis notes may be supplied in control. Use null when unused.";
-        if (Treatment == "C1") instructions += "\n" + ControlledInvestigation.Instructions;
+        if (Treatment == "C1") instructions += "\n" + ControlledInvestigation.Instructions + "\n" + ControlledInvestigation.TransportInstructions;
         if (Handles)
             instructions += " For get_pod, get_container_logs and backend-pod probes you may copy a podHandles handle into name. " +
                 "Use uid=\"\" with that handle when the tool has a uid field.";

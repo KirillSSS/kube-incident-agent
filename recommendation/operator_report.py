@@ -3,6 +3,7 @@ import html
 import re
 
 from .policy import CHECKS, evaluate
+from . import preparation
 
 
 def plain(value):
@@ -39,6 +40,11 @@ def describe(view):
         for key in ('ready', 'desired', 'appSelector', 'endpointCount', 'statusCode', 'failurePhase', 'failureKind'):
             if row.get(key) is not None:
                 parts.append(f'{key}={row[key]}')
+    if source['tool'] == 'get_service_endpoints':
+        endpoints = [row for row in rows if 'sliceUid' in row and row.get('addresses')]
+        if endpoints:
+            ready = sum((row.get('conditions') or {}).get('ready') is True for row in endpoints)
+            parts.append(f'{ready}/{len(endpoints)} projected endpoints reported Ready')
     return plain(' · '.join(parts))
 
 
@@ -49,8 +55,10 @@ def markdown(packet, details, result, *, planner_metrics=None):
     aliases = {view['viewId']: f'E{i:02d}' for i, view in enumerate(packet['views'], 1)}
     status, reason = result['status'], result['reason']
     proposal = result['proposal']
+    prepared = result['policyVersion'] == preparation.POLICY_VERSION
     if status == 'PolicyAccepted':
-        status, reason = evaluate(packet, proposal)
+        validate = preparation.evaluate if prepared else evaluate
+        status, reason = validate(packet, proposal)
     root = diagnosis['rootCauseEntity'] if diagnosis else None
     resource = f"{root['kind']}/{root['name']}" if root else 'Unresolved'
     lines = ['# Incident operator report', '',
@@ -58,9 +66,10 @@ def markdown(packet, details, result, *, planner_metrics=None):
              '## Incident overview', '', '| Field | Value |', '| --- | --- |']
     window = (f"{metrics['started']} → {metrics['ended']}"
               if metrics.get('started') and metrics.get('ended') else 'Unknown')
-    overview = dict(Symptom=incident['symptom'], Window=window, Namespace=incident['namespace'],
-                    Resource=resource, Investigation=details['outcome'],
-                    Admission=details.get('status', details['source']), Policy=f"v{result['policyVersion']} {status}")
+    overview = dict(Investigation=details['outcome'], Admission=details.get('status', details['source']),
+                    Policy=f"v{result['policyVersion']} {status}", Symptom=incident['symptom'],
+                    Window=window, Namespace=incident['namespace'],
+                    Resource=resource)
     overview['Action application'] = 'Advisory only. No action applied by the agent.'
     lines.extend(f'| {key} | {plain(value)} |' for key, value in overview.items())
     statuses = sorted({row['statusCode'] for v in packet['views']
@@ -92,34 +101,38 @@ def markdown(packet, details, result, *, planner_metrics=None):
         lines += ['', 'Model claims and cited views', '']
         lines.extend(f"- {plain(c['statement'])} ({', '.join(aliases.get(ref, code(ref)) for ref in c['evidenceViews'])})"
                      for c in claims)
+    lines += ['', '## Remaining uncertainty', '']
+    lines.extend(f'- {plain(item)}' for item in uncertainty)
+    if not uncertainty:
+        lines.append('No additional uncertainty recorded in the supplied diagnosis.')
     lines += ['', '## Recommended remediation', '', f"**{plain(status)}** — {plain(reason)}"]
     if status == 'PolicyAccepted':
         target, pre = proposal['target'], proposal['precondition']
         changes = [f"{key}={pre['current'][key]} → {value}" for key, value in proposal['parameters'].items()
                    if key in pre['current'] and isinstance(value, (str, int))]
-        lines += ['', '**Operator review required.** Policy acceptance records the advisory check.',
+        lines += ['', '**Operator review required.** Policy acceptance covers the recorded evidence and proposed checks.',
+                  'A change requires separate operator authorization.',
                   f"**Action.** {code(proposal['action'])} on {code(target['kind'] + '/' + target['name'])}.",
                   '', '| State | Parameters |', '| --- | --- |',
                   '| Observed in the cited view | ' + ', '.join(map(code, fields(pre['current']))) + ' |',
                   '| Proposed | ' + ', '.join(map(code, fields(proposal['parameters']))) + ' |']
         if changes:
             lines += ['', ', '.join(map(code, changes))]
-        lines += ['', f"**Rationale.** {plain(proposal['rationale'])}",
-                  '', f"**Operational risk.** {plain(proposal['risk'])}",
+        lines += ['', f"**Planner rationale and expected effect.** {plain(proposal['rationale'])}",
                   '', f"**Historical precondition.** {aliases.get(pre['viewId'], code(pre['viewId']))}, "
                   f"UID {code(target['uid'])}, resource version {code(pre['resourceVersion'])}.",
                   '', '**Operator revalidation.** Read the live target and confirm its identity, version, '
                   'current state and supporting observations before considering the change.',
-                  '', '### Proposed recovery verification', '',
-                  '- [ ] Operator check: read the target and confirm the proposed parameters are in effect.']
-        lines.extend(f'- [ ] {CHECKS[c]}' for c in proposal['verification'])
+                  '', f"**Planner risk assessment.** {plain(proposal['risk'])}",
+                  '', '### Proposed recovery verification', '']
+        if prepared:
+            lines.extend(f'- [ ] {preparation.RECOVERY_CHECKS[c]}' for c in proposal['verification'])
+        else:
+            lines.append('- [ ] Read the target and confirm the proposed parameters are in effect.')
+            lines.extend(f'- [ ] {CHECKS[c]}' for c in proposal['verification'])
     else:
         lines += ['', 'No recovery procedure cleared for operator review.']
-    lines += ['', 'Recovery verification status is unexecuted by the agent.',
-              '', '## Remaining uncertainty', '']
-    lines.extend(f'- {plain(item)}' for item in uncertainty)
-    if not uncertainty:
-        lines.append('No additional uncertainty recorded in the supplied diagnosis.')
+    lines += ['', 'Recovery verification status is unexecuted by the agent.']
     diagnostic_ms = metrics.get('elapsedMs')
     planner_seconds = planner_metrics.get('elapsedSeconds')
     def seconds(value):
@@ -131,12 +144,16 @@ def markdown(packet, details, result, *, planner_metrics=None):
               'Planner duration': seconds(planner_seconds),
               'Diagnostic plus Planner processing': seconds(diagnostic_ms / 1000 + planner_seconds)
               if diagnostic_ms is not None and planner_seconds is not None else 'Unknown',
-              'Full workflow wall time': 'Unknown',
               'Diagnostic POST reservations / responses': f"{metrics['requests']} / {metrics['responses']}" if metrics else 'Unknown',
               'Planner physical POSTs': result.get('physicalDispatches'),
               'Tool executions': metrics.get('executedTools'), 'Kubernetes API operations': counts.get('kubernetesRequests'),
               'HTTP probes': counts.get('httpProbes'), 'Evidence retrievals': counts.get('evidenceRetrievals'),
               'Estimated expenditure': planner_metrics.get('estimatedExpenditure')}
+    if result.get('provider'):
+        values['Planner provider and model'] = f"{result['provider']} / {result['model']}"
+    if result.get('providerOutcome'):
+        values['Planner provider outcome'] = result['providerOutcome']
+        values['Planner usage status'] = result.get('usageStatus')
     for key in ('input', 'output'):
         entry = metrics.get('tokens', {}).get(key)
         values[f'Diagnostic reported {key} tokens'] = (

@@ -25,6 +25,11 @@ try
         await ToolBindingContracts.Export(temp.FullName);
         return 0;
     }
+    if (args is ["--transport-observation-fixture"])
+    {
+        await TransportObservationContracts.Run(temp.FullName, true);
+        return 0;
+    }
     if (args is ["--development-fixture"])
     {
         await TreatmentContracts.Run(temp.FullName, true, development: true);
@@ -83,6 +88,7 @@ try
     await SharedReliabilityContracts.Run(temp.FullName, false);
     await TreatmentContracts.Run(temp.FullName, false);
     await TreatmentContracts.Run(temp.FullName, false, sol: true);
+    await TransportObservationContracts.Run(temp.FullName, false);
     await ReplayTransportContracts.Run();
     Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");

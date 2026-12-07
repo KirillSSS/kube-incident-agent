@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT))
 from experiment_controller.scenarios import REGISTRY
 from recommendation.inputs import digest, load_export
 from recommendation.live import save, save_json, sync_directory
-from foundation_trace import ALTERNATIVE, QWEN_HIGH_PREFIXES, QWEN_FINAL_PROVIDER, SOL, SOL_PREFIXES, SOL_PROVIDER, SOL_20K_PROVIDER
+from foundation_trace import (ALTERNATIVE, C1_TRANSPORT_SUFFIX, QWEN_HIGH_PREFIXES, QWEN_FINAL_PROVIDER,
+                              SOL, SOL_PREFIXES, SOL_PROVIDER, SOL_20K_PROVIDER)
 from verify_first_investigation import parse_json, require, timestamp, trace
 from verify_s01 import verify_record
 
@@ -220,6 +221,12 @@ def diagnose(args, root):
                      SOL_20K_PROFILE: (SOL_20K_SETTINGS, SOL_20K_TAG)}[profile]
     settings = dict(settings, treatment=args.treatment)
     prefixes = SOL_PREFIXES if sol else QWEN_HIGH_PREFIXES
+    request_pin = dict(requestConfigurationSha256=prefixes[args.treatment][0])
+    if args.post_evaluation_c1:
+        settings['treatmentVersion'] = 4
+        # The independent verifier binds the original wire hash and the exact v4 suffix.
+        request_pin = dict(requestConfiguration=dict(baseSha256=prefixes[args.treatment][0],
+                                                     systemSuffixSha256=digest(C1_TRANSPORT_SUFFIX.encode())))
     allowance = settings['dispatchLimit']
     tag = args.image_ref or tag
     scenario = args.scenario
@@ -234,8 +241,7 @@ def diagnose(args, root):
     commit = command(['git', 'rev-parse', 'HEAD']).decode().strip()
     save_json(root / 'candidate.json', dict(base=commit, sourceSha256=digest(source), releaseImageId=args.image_id,
               readerSha256=args.reader_sha256, imageRef=tag, settings=settings,
-              requestConfigurationSha256=prefixes[args.treatment][0], profile=profile,
-              scenario=scenario, scenarioRevision=SCENARIOS[scenario]))
+              profile=profile, scenario=scenario, scenarioRevision=SCENARIOS[scenario], **request_pin))
     isolation = command(['python3', '-B', 'tests/verify_reader_isolation.py', '--investigator',
                          '--provider', 'openai' if sol else 'groq',
                          *(['--openai-profile', profile] if sol else []),
@@ -351,8 +357,11 @@ def main():
     parser.add_argument('--profile', choices=(PROFILE, QWEN_FINAL_PROFILE, SOL_PROFILE, SOL_20K_PROFILE), default=PROFILE)
     parser.add_argument('--scenario', choices=SCENARIOS, default='S03')
     parser.add_argument('--treatment', choices=('B1', 'C1'), default='B1')
+    parser.add_argument('--post-evaluation-c1', action='store_true', help='Require the C1 v4 evidence contract')
     parser.add_argument('--progress', action='store_true', help='Write live Reader progress to receipt directory stderr')
     args = parser.parse_args()
+    if args.post_evaluation_c1 and (args.action != 'diagnose' or args.treatment != 'C1'):
+        parser.error('--post-evaluation-c1 requires diagnose and --treatment C1')
     if args.action == 'diagnose' and not all((args.source_manifest, args.image_id, args.reader_sha256, args.reader_kubeconfig)):
         parser.error('diagnose requires the approved source manifest, image and assembly identities and temporary scoped kubeconfig')
     root = args.receipt_dir.resolve()

@@ -1,6 +1,10 @@
-"""Reconstruct version-one treatment state using only the verified journal prefix."""
-from foundation_trace import (canonical, integer, text, tool_binding_failure, validate_tool_arguments,
-                              validate_tool_identity)
+"""Reconstruct treatment state using only the verified journal prefix."""
+from ipaddress import IPv4Address
+import re
+from uuid import UUID
+
+from foundation_trace import (canonical, integer, path_for_probe, text, tool_binding_failure,
+                              validate_tool_arguments, validate_tool_identity)
 from shared_capacity import projection_key
 from verify_first_investigation import require
 
@@ -12,6 +16,42 @@ def references(ids, visible):
 def observed(v):
     return (v['status'] == 'Success' or v['status'] == 'Partial' and bool(v['rows'])
             or v['status'] == 'NotFound' and v['source']['tool'] in ('get_deployment', 'get_service', 'get_config_map', 'get_pod'))
+
+
+def transport_statement(view):
+    origin = view.origin
+    source, execution = view['source'], origin['execution']
+    if not (view['status'] == 'Unavailable' and source['tool'] == 'probe_http'
+            and origin['namespace'] == 'incident-lab' and len(view['rows']) == view['totalStoredRows'] == 1
+            and view['viewId'] == view['evidenceId'] + '/0' and view['nextOffset'] is None):
+        return None
+    # Recovery is verified by the journal consumer against this same acquisition.
+    if not (execution['tool'] == source and origin['callId'] == execution['callId']
+            and origin['operations']['httpProbes'] == 1):
+        return None
+    row = view['rows'][0]
+    target = row.get('target') or {}
+    identity = target.get('identity') or {}
+    pod = source['target'] == 'backend-pod'
+    kind, name = ('Pod', source['name']) if pod else ('Service', source['target'])
+    path = path_for_probe(source)
+    if not (row.get('failurePhase') == 'beforeResponse' and row.get('failureKind') == 'transportError'
+            and 'statusCode' in row and row['statusCode'] is None and target.get('freshConnection') is True
+            and target.get('kind') == kind and target.get('path') == path and identity.get('name') == name
+            and identity.get('namespaceProperty') == origin['namespace'] and view['targetIdentity'] == identity
+            and view['resourceVersion'] and view['resourceVersion'] == identity.get('resourceVersion')
+            and (not pod or source['uid'] == identity.get('uid'))
+            and re.fullmatch(r'[0-9a-fA-F]{32}', target.get('requestId') or '')):
+        return None
+    try:
+        uid = identity.get('uid') or ''
+        address = IPv4Address(target.get('address') or '').packed
+        if str(UUID(uid)) != uid.lower() or address[0] != 10 or (
+                address[1] != 244 if pod else not 96 <= address[1] <= 111):
+            return None
+    except ValueError:
+        return None
+    return f'HTTP probe to {kind}/{name} {path} reported a transport error before receiving an HTTP response.'
 
 
 def validate_notes(control, visible):
@@ -38,7 +78,9 @@ def validate_notes(control, visible):
                 'invalid assessment fields')
 
 
-def control_result(prior, intent, control, claims, visible):
+def control_result(prior, intent, control, claims, visible, version=3):
+    if version == 4:
+        return scoped_control_result(prior, intent, control, claims, visible)
     if control is None:
         return 'ControlContract', 'Include control in the decision.'
 
@@ -74,12 +116,90 @@ def control_result(prior, intent, control, claims, visible):
     return None, None
 
 
-def update(prior, control, decision, visible, gate_failure=False):
+def scoped_control_result(prior, intent, control, claims, visible):
+    def visibility(field, ids):
+        for i, ref in enumerate(ids):
+            if ref not in visible:
+                return ('ControlContract', f'{intent} {field}[{i}] is not an exposed viewId. '
+                        'Copy a supporting viewId with its offset, investigate or abstain.')
+        return None
+
+    def check(code, field, ids, statement=None, symptom=False):
+        if not ids:
+            return code, f'{intent} {field} needs an exposed observation. Add supporting evidence, revise, investigate or abstain.'
+        attempt_claim = (statement is not None and statement.startswith('HTTP probe to ')
+                         and statement.endswith(' reported a transport error before receiving an HTTP response.'))
+        for ref in ids:
+            view = visible[ref]
+            if not attempt_claim and observed(view):
+                continue
+            transport = transport_statement(view)
+            if transport and (symptom or len(ids) == 1 and statement == transport):
+                continue
+            limitation = ('This probe only recorded a transport error before an HTTP response. '
+                          'It establishes no status, resource absence or cause.' if transport else
+                          'This reference does not establish the specified transport attempt.' if observed(view) else
+                          'This reference provides no admissible observation.')
+            alternative = (f' For a separate observation, cite this view alone with: {transport}'
+                           if transport and statement is not None else '')
+            return (code, f'{intent} {field} rejects {ref}. {limitation}{alternative}'
+                          ' Use supporting evidence, revise, investigate or abstain.')
+        return None
+
+    if control is None:
+        return 'ControlContract', 'Include control in the decision.'
+    slots = {h['slot']: h for h in prior['hypotheses']}
+    for i, h in enumerate(control['updates']):
+        field = f'control.updates[{i}]'
+        for key in ('support', 'refute'):
+            failure = visibility(f'{field}.{key}', h[key])
+            if failure:
+                return failure
+        if h['status'] in ('Supported', 'Contradicted'):
+            key = 'support' if h['status'] == 'Supported' else 'refute'
+            failure = check('ControlContract', f'{field}.{key}', h[key], h['statement'] if key == 'support' else None)
+            if failure:
+                return failure
+        slots[h['slot']] = h
+    a = control['assessment']
+    if a:
+        for key in ('symptomViews', 'mechanismViews'):
+            failure = visibility(f'control.assessment.{key}', a[key])
+            if failure:
+                return failure
+    leading = control['leading']
+    if leading is not None and leading not in slots:
+        return 'ControlContract', 'Select a registered leading slot or null.'
+    if intent == 'Investigate' and not control['hasQuestion']:
+        return 'ControlContract', 'Supply a concise discriminating question for Investigate.'
+    if intent != 'Finalize':
+        return ('ControlContract', 'Supply assessment only on Finalize.') if a else (None, None)
+    if leading not in slots or slots[leading]['status'] != 'Supported' or not a or not a['sufficient']:
+        return (
+            'InsufficientEvidence', 'Finalize needs a supported leading cause, observed symptom and mechanism references linked to its support, '
+            'grounded claims and an explicit assessment of alternatives, contradictions, uncertainty and sufficiency. Revise, investigate or abstain.')
+    for key in ('symptomViews', 'mechanismViews'):
+        failure = check('InsufficientEvidence', f'control.assessment.{key}', a[key], symptom=key == 'symptomViews')
+        if failure:
+            return failure
+    if not claims or not set(slots[leading]['support']).intersection(a['mechanismViews']):
+        return ('InsufficientEvidence', 'Finalize needs mechanism evidence supporting the leading cause and at least one factual claim. '
+                'Revise, investigate or abstain.')
+    for i, claim in enumerate(claims):
+        failure = check('InsufficientEvidence', f'factualClaims[{i}].evidenceViews', claim['evidenceViews'], claim['statement'])
+        if failure:
+            return failure
+    return None, None
+
+
+def update(prior, control, decision, visible, gate_failure=False, version=3):
     validate_notes(control, visible)
     diagnosis = decision['diagnosis']
-    claims = [c['evidenceViews'] for c in diagnosis['factualClaims']] if diagnosis else None
+    claims = diagnosis['factualClaims'] if diagnosis else None
+    if version < 4 and claims is not None:
+        claims = [c['evidenceViews'] for c in claims]
     reason, _ = control_result(prior, decision['intent'], dict(control, hasQuestion=control['question'] is not None),
-                               claims, visible)
+                               claims, visible, version)
     require(reason == ('InsufficientEvidence' if gate_failure else None), 'controlled gate mismatch')
     slots = {h['slot']: h for h in prior['hypotheses']}
     slots.update((h['slot'], h) for h in control['updates'])
@@ -93,17 +213,27 @@ def valid_shape(shape):
             and integer(shape['limitationCount'], 1 if intent == 'Abstain' else 0, 12))
 
 
-def control_inputs(data, intent, visible):
+def control_inputs(data, intent, visible, version=3):
     require(set(data) == {'claimViews', 'control'}, 'invalid controlled rejection input')
     claims = data['claimViews']
     if intent == 'Finalize':
-        require(isinstance(claims, list) and len(claims) <= 16 and all(
+        require(isinstance(claims, list) and len(claims) <= 16, 'invalid candidate claims')
+        if version == 4:
+            require(all(isinstance(c, dict) and set(c) == {'statement', 'evidenceViews'} and text(c['statement'])
+                        for c in claims), 'invalid candidate claim statements')
+        refs_to_check = [c['evidenceViews'] for c in claims] if version == 4 else claims
+        require(all(
             isinstance(refs, list) and len(refs) <= 16 and all(isinstance(ref, str) and ref in visible for ref in refs)
-            for refs in claims), 'invalid candidate references')
+            for refs in refs_to_check), 'invalid candidate references')
     else:
         require(claims is None, 'unexpected candidate references')
 
     control = data['control']
+    def note_refs(ids):
+        if version < 4:
+            return references(ids, visible)
+        return (isinstance(ids, list) and len(ids) <= 5 and all(text(ref, 80) for ref in ids)
+                and len(ids) == len(set(ids)))
     if control is not None:
         require(set(control) == {'updates', 'leading', 'hasQuestion', 'assessment'}
                 and type(control['hasQuestion']) is bool, 'invalid control input')
@@ -113,16 +243,17 @@ def control_inputs(data, intent, visible):
         require(isinstance(updates, list) and len(updates) <= 5, 'invalid rejected updates')
         seen = set()
         for h in updates:
-            require(set(h) == {'slot', 'status', 'support', 'refute'} and integer(h['slot'], 1, 5)
+            require(set(h) == {'slot', 'status', 'support', 'refute'} | ({'statement'} if version == 4 else set())
+                    and (version < 4 or text(h['statement'], 240)) and integer(h['slot'], 1, 5)
                     and h['slot'] not in seen and h['status'] in ('Plausible', 'Supported', 'Contradicted', 'Unresolved')
-                    and references(h['support'], visible) and references(h['refute'], visible), 'invalid rejected hypothesis')
+                    and note_refs(h['support']) and note_refs(h['refute']), 'invalid rejected hypothesis')
             seen.add(h['slot'])
         assessment = control['assessment']
         if assessment is not None:
             require(set(assessment) == {'symptomViews', 'mechanismViews', 'sufficient'}
                     and type(assessment['sufficient']) is bool
-                    and references(assessment['symptomViews'], visible)
-                    and references(assessment['mechanismViews'], visible), 'invalid rejected assessment')
+                    and note_refs(assessment['symptomViews'])
+                    and note_refs(assessment['mechanismViews']), 'invalid rejected assessment')
     return control, claims
 
 
@@ -225,10 +356,10 @@ def verify_rejection(event, treatment, phase, final_only, response, cursors, obs
     elif stage == 'notes':
         require(code in NOTE_RULES and rule == NOTE_RULES[code], 'unexpected note shape rejection')
     elif reached_policy:
-        control, claims = control_inputs(data, intent, treatment.exposed)
+        control, claims = control_inputs(data, intent, treatment.exposed, treatment.version)
         expected = (None, None)
         if treatment.controlled:
-            expected = control_result(treatment.state, intent, control, claims, treatment.exposed)
+            expected = control_result(treatment.state, intent, control, claims, treatment.exposed, treatment.version)
         if expected[0] is None and final_only and intent == 'Investigate':
             expected = ('FinalizationOnly', FINAL_ONLY_RULE)
         if stage == 'binding':
@@ -277,7 +408,7 @@ class Treatment:
         require(references(retention, self.exposed), 'invalid retained reference')
         fields = dict(retainViews=retention)
         if self.controlled:
-            fields.update(state=update(self.state, event['control'], decision, self.exposed), replan=False)
+            fields.update(state=update(self.state, event['control'], decision, self.exposed, version=self.version), replan=False)
         elif event['control'] is not None:
             validate_notes(event['control'], self.exposed)
         return fields
@@ -312,7 +443,8 @@ class Treatment:
         for tool, v in zip(tools, views):
             key = canonical(tool)
             fingerprint = material(v)
-            useful = v['status'] in ('Success', 'NotFound') or v['status'] == 'Partial' and v['rows']
+            useful = (v['status'] in ('Success', 'NotFound') or v['status'] == 'Partial' and v['rows']
+                      or self.version == 4 and transport_statement(v) is not None)
             if tool['tool'] == 'get_evidence':
                 if self.version == 1:
                     vid = v['viewId']

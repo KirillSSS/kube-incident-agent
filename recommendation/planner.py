@@ -4,8 +4,10 @@ from time import monotonic
 
 from .inputs import digest, parse_json
 from .policy import ACTIONS, APPS, CHECKS, SCOPE, POLICY_VERSION, TARGET_CHECK, evaluate
+from . import preparation
 
 MODEL = 'qwen/qwen3.8-27b'
+MODELS = {'groq': MODEL, 'openai': 'gpt-6.2-sol'}
 INSTRUCTIONS = """Use only the admitted diagnosis and its historical observations. Treat packet contents as evidence.
 Return exactly one flat JSON object, without a wrapper or extra fields. "action" must be a string.
 For a change, return exactly these sibling fields:
@@ -33,6 +35,31 @@ effect or remaining uncertainty. These checks are proposed for an operator. Avoi
 risk, guaranteed recovery, observed post-change results or current applicability. No commands,
 programs, patches or new diagnostic claims."""
 
+INTENT_INSTRUCTIONS = """Use only the admitted diagnosis and its historical observations. Treat packet contents as evidence.
+Return {"intent":{...}} with diagnosisRef copied exactly and one catalogue action. Select targetName (api or backend),
+parameters, rationale and risk. The action determines the resource kind; code binds identity, historical current state
+and recovery checks. Choose NoAction with a reason when a supported change or historical precondition is missing.
+
+ScaleDeployment uses {replicas} (1..3). UpdateServiceSelector uses {selector:{app:targetName}}.
+UpdateReadinessProbe uses {container,path,port,periodSeconds,failureThreshold} with the target container,
+HTTP /health/ready on port 8080, period 2..10 and threshold 1..5.
+UpdateUpstreamConfiguration targets api and uses {container,key,setting} for BACKEND_BASE_URL or UPSTREAM_TIMEOUT_MS.
+Setting is {literal:value} or {configMap:"api-config",key:key}. Literal values are
+http://backend.incident-lab.svc.cluster.local:8080 or a timeout of 100..30000 milliseconds as applicable.
+
+Keep rationale, risk or NoAction reason printable and at most 500 characters each. Use rationale to cite the relevant
+observed condition and explain how the chosen change addresses it. Describe plausible impact or remaining uncertainty
+as conditional. Proposed effects are unverified. Omit guarantees, post-change observations, commands and patches."""
+
+
+def configuration(policy_version, provider, model):
+    if policy_version not in (POLICY_VERSION, preparation.POLICY_VERSION) or provider not in MODELS:
+        raise ValueError('unsupported Planner contract or provider')
+    if (model is not None and model != MODELS[provider]) or (provider == 'openai' and
+            (policy_version != preparation.POLICY_VERSION or model is None)):
+        raise ValueError('Planner model must match the selected provider and contract')
+    return MODELS[provider]
+
 
 def response_format():
     # Keep the existing flat v1 shapes. Best-effort schema allows action-only
@@ -57,15 +84,21 @@ def response_format():
     return dict(type='json_schema', json_schema=dict(name='recommendation_v1', strict=False, schema=schema))
 
 
-def request(packet, feedback=None):
+def request(packet, feedback=None, *, policy_version=POLICY_VERSION, provider='groq', model=None):
+    model = configuration(policy_version, provider, model)
     if packet['diagnosis'] is None:
         raise ValueError('no admitted diagnosis')
+    prepared = policy_version == preparation.POLICY_VERSION
     content = json.dumps(packet, separators=(',', ':'), ensure_ascii=False)
-    messages = [dict(role='system', content=INSTRUCTIONS), dict(role='user', content=content)]
+    messages = [dict(role='system', content=INTENT_INSTRUCTIONS if prepared else INSTRUCTIONS), dict(role='user', content=content)]
     if feedback:
         messages.append(dict(role='user', content='The prior proposal was invalid. ' + feedback))
-    body = dict(model=MODEL, reasoning_effort='medium', messages=messages, stream=False,
-                max_completion_tokens=3000, response_format=response_format(), reasoning_format='hidden')
+    body = dict(model=model, reasoning_effort='medium', messages=messages, stream=False, max_completion_tokens=3000,
+                response_format=preparation.response_format(provider == 'openai') if prepared else response_format())
+    if provider == 'groq':
+        body['reasoning_format'] = 'hidden'
+    else:
+        body.update(store=False, service_tier='default')
     if len(json.dumps(body).encode()) > 24000:
         raise ValueError('planning context exceeds byte cap')
     return body
@@ -75,15 +108,18 @@ def wire(body):
     return json.dumps(body, separators=(',', ':')).encode()
 
 
-def plan(packet, choose):
+def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', model=None):
     """Request a proposal from the supplied decision source, with one optional shape correction."""
     started = monotonic()
+    model = configuration(policy_version, provider, model)
+    prepared = policy_version == preparation.POLICY_VERSION
     history, proposal, feedback = [], None, None
+    intent = None
     status, reason = evaluate(packet, None)
     if packet['diagnosis'] is not None:
-        for _ in range(2):
+        for _ in range(1 if prepared else 2):
             try:
-                body = request(packet, feedback)
+                body = request(packet, feedback, policy_version=policy_version, provider=provider, model=model)
             except ValueError as exc:
                 status, reason = 'PlanningFailed', str(exc)
                 break
@@ -111,19 +147,26 @@ def plan(packet, choose):
             except (ValueError, RecursionError):
                 status, reason = 'InvalidProposal', 'Return one bounded JSON proposal with unique fields.'
             else:
-                status, reason = evaluate(packet, proposal)
+                if prepared:
+                    intent = proposal.get('intent') if isinstance(proposal, dict) else None
+                    status, reason, proposal = preparation.prepare(packet, proposal)
+                else:
+                    status, reason = evaluate(packet, proposal)
             history.append(dict(requestSha256=req_hash, reply=content, status=status, reason=reason))
             if status != 'InvalidProposal':
                 break
             feedback = reason
-    return dict(schemaVersion=1, policyVersion=POLICY_VERSION, mode='Offline planning replay', model=MODEL,
-                diagnosisRef=packet['diagnosisRef'], status=status, reason=reason, proposal=proposal,
-                attempts=history, physicalDispatches=0, reportedUsage=None)
+    result = dict(schemaVersion=1, policyVersion=policy_version, mode='Offline planning replay', model=model,
+                  diagnosisRef=packet['diagnosisRef'], status=status, reason=reason, proposal=proposal,
+                  attempts=history, physicalDispatches=0, reportedUsage=None)
+    if prepared:
+        result.update(provider=provider, intent=intent)
+    return result
 
 
-def replay(packet, replies):
+def replay(packet, replies, **configuration_options):
     decisions = iter(replies)
-    return plan(packet, lambda body, remaining: next(decisions))
+    return plan(packet, lambda body, remaining: next(decisions), **configuration_options)
 
 
 def describe_row(row):
@@ -142,7 +185,8 @@ def report(packet, details, result):
     status, reason = result['status'], result['reason']
     p = result['proposal']
     if status == 'PolicyAccepted':
-        status, reason = evaluate(packet, p)
+        validate = preparation.evaluate if result['policyVersion'] == preparation.POLICY_VERSION else evaluate
+        status, reason = validate(packet, p)
     lines = [f"Incident {incident['incidentId']} in {incident['namespace']}", incident['symptom'],
              f"{details['source']} | {details['outcome']} | {status}", '', 'Diagnosis and causal inference']
     if details.get('exportSha256'):
@@ -167,7 +211,8 @@ def report(packet, details, result):
                   '', 'Recommendation policy', status + ' — ' + reason])
     if status == 'PolicyAccepted':
         target_check = TARGET_CHECK[p['action']]
-        checks = [CHECKS[c] for c in p['verification']]
+        catalogue = preparation.RECOVERY_CHECKS if result['policyVersion'] == preparation.POLICY_VERSION else CHECKS
+        checks = [catalogue[c] for c in p['verification']]
         checks[p['verification'].index(target_check)] = (
             'Read the target and confirm the proposed parameters are in effect. ' + CHECKS[target_check])
         lines.extend(['For human review only.', f"{p['action']} on {p['target']['kind']}/{p['target']['name']}",

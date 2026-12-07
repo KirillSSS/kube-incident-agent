@@ -153,6 +153,12 @@ SOL_PROVIDER = dict(provider='openai', providerProfile='development-sol-medium',
 QWEN_FINAL_PROVIDER = dict(provider='groq', providerProfile='development-qwen-high-20k-final16k',
                            providerEndpoint='https://api.groq.com/openai/v1/chat/completions')
 SOL_20K_PROVIDER = dict(SOL_PROVIDER, providerProfile='development-sol-medium-20k')
+C1_TRANSPORT_SUFFIX = (
+    '\nA bound probe_http transportError beforeResponse with null statusCode supports only the attempt observation. '
+    'For sole support of a Supported observation or a factual claim, use exactly: HTTP probe to KIND/NAME PATH reported '
+    'a transport error before receiving an HTTP response. Copy KIND, NAME and PATH from that view. It may also be a '
+    'symptomView. Use independent evidence for mechanism, refutation, resource absence and HTTP status.'
+)
 SOL_PREFIXES = {
     'B1': ('2884aa6ea49a96faba2b45aa515a293c808f4831ce390448831cc2886f98926f', 13491),
     'C1': ('37005fa3de3edd2f1352a7e7deedb6884e8cb27c35978ab94dae182fa75bb156', 14563),
@@ -212,14 +218,15 @@ def profile(start, incident, result):
     sol = integer(start.get('budgetVersion'), 5, 6)
     input_limit = 20000 if sol20k or expanded else 16000
     development = (treated and (high or sol or integer(start.get('budgetVersion'), 3, 3)) and
-                   integer(start.get('inputLimit'), input_limit, input_limit) and start.get('treatmentVersion') == 3
+                   integer(start.get('inputLimit'), input_limit, input_limit) and integer(start.get('treatmentVersion'), 3, 4)
                    and integer(start.get('dispatchLimit'), 0, 5 if sol20k or expanded else 16))
     require(not high or development and start['model'] == ALTERNATIVE, 'invalid Qwen High profile')
     provider = {k: start[k] for k in ('provider', 'providerProfile', 'providerEndpoint') if k in start}
     require(provider == (QWEN_FINAL_PROVIDER if expanded else SOL_20K_PROVIDER if sol20k else SOL_PROVIDER if sol else {}) and (not sol or development and start['model'] == SOL),
             'invalid provider profile')
     if treated:
-        require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
+        require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 4)
+                and (start['treatmentVersion'] < 4 or start.get('treatment') == 'C1')
                 and start.get('treatment') in ('B1', 'C1') and integer(start.get('reliabilityVersion'), 2, 2)
                 and (development or integer(start.get('budgetVersion'), 2, 2)) and integer(start.get('protocolVersion'), 1, 1)
                 and integer(start.get('foundationVersion'), 1, 1) and start.get('podHandlePilot') is False,
@@ -264,6 +271,10 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
     if start.get('budgetVersion') == 7:
         # The independent reserve verifier binds the cap to the exact admitted phase.
         configuration['max_completion_tokens'] = start['maxCompletion']
+    if start.get('treatmentVersion') == 4:
+        system, user = configuration['messages']
+        require(system['content'].endswith(C1_TRANSPORT_SUFFIX), 'missing C1 transport contract')
+        configuration['messages'] = [dict(system, content=system['content'][:-len(C1_TRANSPORT_SUFFIX)]), user]
     require(hashlib.sha256(canonical(configuration).encode()).hexdigest() == pinned_hash,
             'unexpected Foundation request configuration')
     require(set(ctx) == {'incident', 'views', 'feedback', 'iteration', 'remainingToolRequests', 'remainingOperations'}
@@ -277,6 +288,8 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
             and (text(ctx['feedback'], 8000) if correction else ctx['feedback'] is None),
             f'invalid investigation context at attempt {attempt}')
     if start['promptVersion'] in (10, 11):
+        if start.get('treatmentVersion') == 4:
+            configuration['messages'][0] = body['messages'][0]
         prefix = (len(canonical(configuration).encode()) if start['model'] == PRIMARY else 0)
         expected = 64 + (prefix + 2) // 3 + (len(raw_body.encode()) - prefix + 1) // 2
         require(estimate == expected, 'request estimate inconsistent with wire body')
@@ -784,6 +797,8 @@ def next_estimate(start, context, feedback):
             prefix += len(str(start['maxFinalCompletion'])) - len(str(start['maxCompletion']))
     elif 'treatment' in start:
         prefix = TREATMENT_PREFIXES[start['treatment'], start['model']][1]
+    if start.get('treatmentVersion') == 4:
+        prefix += len(json.dumps(C1_TRANSPORT_SUFFIX).encode()) - 2
     if start['promptVersion'] == 9:
         prefix = 7852 if primary else 3601
     return 64 + ((prefix + 2) // 3 + (size + 1) // 2 if primary else (prefix + size + 1) // 2)

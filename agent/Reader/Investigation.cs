@@ -48,7 +48,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
         bool controlled = provider.Treatment == "C1";
         if (provider.Treatment != null && dispatchLimit == null) throw new InvalidDataException();
         var state = InvestigationState.Empty;
-        var progress = new InvestigationProgress();
+        var progress = new InvestigationProgress(controlled);
         var exposed = new HashSet<string>();
         string[] retained = [];
         var operations = new OperationBudget();
@@ -103,7 +103,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
             if (provider.Treatment != null)
             {
                 start["treatment"] = provider.Treatment;
-                start["treatmentVersion"] = 3;
+                start["treatmentVersion"] = controlled ? ControlledInvestigation.Version : 3;
             }
             evidence.Append(start);
             for (int iteration = 1; iteration <= Iterations; iteration++)
@@ -227,7 +227,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                         validationStage = "retention";
                         if (retention.Distinct().Count() != retention.Length || !retention.All(exposed.Contains)) throw new DecisionFailure("RetentionContract", rule: "Copy only previously exposed viewIds.");
                         validationStage = "notes";
-                        if (control != null) ControlledInvestigation.ValidateNotes(control, visible);
+                        if (control != null) ControlledInvestigation.ValidateNotes(control, visible, controlled);
                         validationStage = "policy";
                         var nextState = controlled ? ControlledInvestigation.Validate(resolved, control, state, visible) : null;
                         if (finalOnly && tools.Length > 0) throw new DecisionFailure("FinalizationOnly", rule: "Choose Finalize or Abstain.");
@@ -315,7 +315,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                             evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                                 shape = decision?.Shape(), rule, argumentErrors, validationStage,
                                 controlInput = validationStage is "policy" or "binding"
-                                    ? ControlledInvestigation.RejectionInput(decision!, control) : null,
+                                    ? ControlledInvestigation.RejectionInput(decision!, control, controlled) : null,
                                 bindingTools = validationStage == "binding" ? validatedTools : null }, timestamp: true);
                         else evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                             shape = decision?.Shape(), rule, argumentErrors }, timestamp: provider.Foundation);

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from .inputs import PINS, load, load_export, reference_packet
-from .planner import replay, report, request
+from .planner import MODELS, configuration, replay, report, request
 
 
 def main():
@@ -20,7 +20,13 @@ def main():
     parser.add_argument('--format', choices=('text', 'markdown', 'json', 'request'), default='text')
     parser.add_argument('--report-file', type=Path, help='Write a new private Markdown operator report')
     parser.add_argument('--progress', action='store_true', help='Print admission, planning and policy status to stderr')
-    parser.add_argument('--planner-key-file', type=Path, help='Use the existing host Groq credential for live planning')
+    parser.add_argument('--planner-contract', type=int, choices=(3, 4), default=3,
+                        help='Select v3 historical compatibility or v4 deterministic preparation')
+    parser.add_argument('--planner-provider', choices=MODELS, default='groq')
+    parser.add_argument('--planner-model', choices=MODELS.values())
+    keys = parser.add_mutually_exclusive_group()
+    keys.add_argument('--planner-key-file', type=Path, help='Use the host Groq credential')
+    keys.add_argument('--planner-openai-key-file', type=Path, help='Use the separate host OpenAI credential')
     parser.add_argument('--planner-dispatch-limit', type=int, choices=(1, 2),
                         help='Separately authorized Planner POSTs, including a possible shape correction')
     args = parser.parse_args()
@@ -28,13 +34,23 @@ def main():
     if args.report_file and (args.format == 'request' or args.report_file.exists() or args.report_file.is_symlink() or
                              not args.report_file.parent.is_dir()):
         parser.error('report file must be a new path in an existing directory and requires a reportable result')
-    if len(args.reply) > 2:
-        parser.error('at most one proposal and one correction')
+    maximum = 1 if args.planner_contract == 4 else 2
+    if len(args.reply) > maximum or args.planner_dispatch_limit is not None and args.planner_dispatch_limit > maximum:
+        parser.error('dispatch or reply allowance exceeds the selected Planner contract')
+    options = dict(policy_version=args.planner_contract, provider=args.planner_provider, model=args.planner_model)
+    try:
+        configuration(**options)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if (args.planner_key_file and args.planner_provider != 'groq'
+            or args.planner_openai_key_file and args.planner_provider != 'openai'):
+        parser.error('Planner credential option must match the selected provider')
     exported = args.source == 'export'
     if exported != (args.export is not None and args.export_sha256 is not None) or (
             not exported and (args.export is not None or args.export_sha256 is not None)):
         parser.error('export requires both --export and --export-sha256')
-    live = args.planner_key_file is not None
+    key_path = args.planner_key_file or args.planner_openai_key_file
+    live = key_path is not None
     if live != (args.planner_dispatch_limit is not None) or live and (
             not exported or args.reply or args.format == 'request'):
         parser.error('live planning requires an export and both Planner options, without replay replies or request mode')
@@ -62,7 +78,7 @@ def main():
     if args.format == 'request':
         if packet['diagnosis'] is None:
             parser.error('no admitted diagnosis for planning')
-        print(json.dumps(request(packet), ensure_ascii=True))
+        print(json.dumps(request(packet, **options), ensure_ascii=True))
         return
     replies = []
     for path in args.reply:
@@ -75,19 +91,22 @@ def main():
         admission = details.get('status', details['outcome'])
         print(f"[ADMISSION] {admission}", file=sys.stderr, flush=True)
         if live and packet['diagnosis'] is not None:
-            print(f"[PLANNER] Starting Groq planning | maximum {args.planner_dispatch_limit} POST(s)",
+            provider = 'OpenAI' if args.planner_provider == 'openai' else 'Groq'
+            print(f"[PLANNER] Starting {provider} planning | maximum {args.planner_dispatch_limit} POST(s)",
                   file=sys.stderr, flush=True)
     planner_metrics = {}
     if live:
         from .live import run
-        result = run(packet, details, args.export, args.planner_key_file, args.planner_dispatch_limit, metrics=planner_metrics,
-                     receipt_root=reference_root)
+        result = run(packet, details, args.export, key_path, args.planner_dispatch_limit, metrics=planner_metrics,
+                     receipt_root=reference_root, **options)
     else:
-        result = replay(packet, replies)
+        result = replay(packet, replies, **options)
     if args.progress:
         posts = result.get('physicalDispatches')
         print(f"[PLANNER] {result['mode']} | POSTs {posts if posts is not None else 'unknown'}",
               file=sys.stderr)
+        if result.get('providerOutcome'):
+            print(f"[PLANNER] {result['providerOutcome']} | usage {result.get('usageStatus', 'Unknown')}", file=sys.stderr)
         accepted = result['status'] == 'PolicyAccepted'
         if accepted:
             proposal = result['proposal']

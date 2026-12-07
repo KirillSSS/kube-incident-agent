@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Net;
 
 namespace IncidentAgent;
 
@@ -21,6 +22,12 @@ internal sealed record InvestigationState(Hypothesis[] Hypotheses, int? Leading,
 
 internal static class ControlledInvestigation
 {
+    internal const int Version = 4;
+    private const string AttemptPrefix = "HTTP probe to ";
+    private const string AttemptSuffix = " reported a transport error before receiving an HTTP response.";
+    internal const string TransportInstructions = """
+        A bound probe_http transportError beforeResponse with null statusCode supports only the attempt observation. For sole support of a Supported observation or a factual claim, use exactly: HTTP probe to KIND/NAME PATH reported a transport error before receiving an HTTP response. Copy KIND, NAME and PATH from that view. It may also be a symptomView. Use independent evidence for mechanism, refutation, resource absence and HTTP status.
+        """;
     internal const string Instructions = """
         Include control inside decision: {updates:[{slot,statement,status,support,refute}],leading,question,assessment}.
         Update only changed hypotheses. Use slots 1-5, status Plausible/Supported/Contradicted/Unresolved,
@@ -35,10 +42,10 @@ internal static class ControlledInvestigation
         """;
 
     // Common shape and visibility checks also apply when the baseline volunteers notes.
-    internal static void ValidateNotes(Control notes, IReadOnlyList<EvidenceView> exposed)
+    internal static void ValidateNotes(Control notes, IReadOnlyList<EvidenceView> exposed, bool controlled = false)
     {
         bool References(string[] ids) => ids.Length <= 5 && ids.Distinct().Count() == ids.Length &&
-            ids.All(id => exposed.Any(v => v.ViewId == id));
+            ids.All(id => controlled ? Decision.Text(id, 80) : exposed.Any(v => v.ViewId == id));
         if (notes.Updates.Length > 5 || notes.Updates.Any(h => h == null || h.Slot is < 1 or > 5 ||
             !Decision.Text(h.Statement, 240) || h.Status is not ("Plausible" or "Supported" or "Contradicted" or "Unresolved") ||
             !References(h.Support) || !References(h.Refute)) || notes.Updates.DistinctBy(h => h.Slot).Count() != notes.Updates.Length ||
@@ -50,17 +57,52 @@ internal static class ControlledInvestigation
     }
 
     // Capture only the inputs used by the controlled checks, after shared validation.
-    internal static object RejectionInput(Decision decision, Control? control) => new
+    internal static object RejectionInput(Decision decision, Control? control, bool controlled) => new
     {
-        claimViews = decision.Diagnosis?.FactualClaims.Select(c => c.EvidenceViews),
+        claimViews = controlled ? (object?)decision.Diagnosis?.FactualClaims : decision.Diagnosis?.FactualClaims.Select(c => c.EvidenceViews),
         control = control == null ? null : new
         {
-            updates = control.Updates.Select(h => new { h.Slot, h.Status, h.Support, h.Refute }),
+            updates = control.Updates.Select(h => controlled ? (object)h : new { h.Slot, h.Status, h.Support, h.Refute }),
             control.Leading,
             hasQuestion = control.Question != null,
             assessment = control.Assessment is not { } a ? null : new { a.SymptomViews, a.MechanismViews, a.Sufficient }
         }
     };
+
+    // This scope is derived from the recorded row and cannot be widened by proposal prose.
+    internal static string? TransportStatement(EvidenceView view)
+    {
+        static JsonElement Get(JsonElement obj, string key) =>
+            obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var value) ? value : default;
+        static string? Read(JsonElement obj, string key) =>
+            Get(obj, key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+        if (view is not { Status: "Unavailable", Source: Probe probe, Namespace: "incident-lab",
+                Rows.Count: 1, TotalStoredRows: 1, NextOffset: null } || !Catalogue.Valid(probe) ||
+            view.EvidenceId == Guid.Empty || view.CallId == Guid.Empty ||
+            view.ViewId != $"{view.EvidenceId}/0" ||
+            !(view.Execution.Tool == probe && view.Execution.CallId == view.CallId && view.Operations.HttpProbes == 1 ||
+              view.Execution.Tool is History history && history.EvidenceId == view.EvidenceId && history.Offset == 0 &&
+              view.Operations.EvidenceRetrievals == 1))
+            return null;
+        var row = view.Rows[0];
+        var target = Get(row, "target");
+        var identity = Get(target, "identity");
+        bool pod = probe.Target == "backend-pod";
+        string kind = pod ? "Pod" : "Service", path = Catalogue.ProbePath(probe);
+        string? name = pod ? probe.Name : probe.Target;
+        var uid = Read(identity, "uid");
+        if (Read(row, "failurePhase") != "beforeResponse" || Read(row, "failureKind") != "transportError" ||
+            Get(row, "statusCode").ValueKind != JsonValueKind.Null || Get(target, "freshConnection").ValueKind != JsonValueKind.True ||
+            Read(target, "kind") != kind || Read(target, "path") != path || Read(identity, "name") != name ||
+            Read(identity, "namespaceProperty") != view.Namespace || !Catalogue.Id(uid) ||
+            pod && probe.Uid != uid || !Guid.TryParseExact(Read(target, "requestId"), "N", out _) ||
+            !IPAddress.TryParse(Read(target, "address"), out var address) ||
+            address.GetAddressBytes() is not [10, var subnet, _, _] || (pod ? subnet != 244 : subnet is < 96 or > 111) ||
+            view.TargetIdentity is not { } expected || !JsonElement.DeepEquals(expected, identity) ||
+            string.IsNullOrEmpty(view.ResourceVersion) || Read(identity, "resourceVersion") != view.ResourceVersion)
+            return null;
+        return $"{AttemptPrefix}{kind}/{name} {path}{AttemptSuffix}";
+    }
 
     internal static InvestigationState Validate(Decision decision, Control? control, InvestigationState prior,
         IReadOnlyList<EvidenceView> exposed)
@@ -69,12 +111,50 @@ internal static class ControlledInvestigation
         {
             if (!ok) throw new DecisionFailure("ControlContract", rule: rule);
         }
-        bool Observed(string id) => exposed.Any(v => v.ViewId == id && (v.Status == "Success" ||
-            v.Status == "Partial" && v.Rows.Count > 0 || v.Status == "NotFound" && v.Source is Deployment or Service or Config or Pod));
-        bool Grounded(string[] ids) => ids.Length > 0 && ids.All(Observed);
+        EvidenceView? Find(string id) => exposed.LastOrDefault(v => v.ViewId == id);
+        void CheckVisible(string[] ids, string field)
+        {
+            for (int i = 0; i < ids.Length; i++)
+                Check(Find(ids[i]) != null,
+                    $"{decision.Intent} {field}[{i}] is not an exposed viewId. Copy a supporting viewId with its offset, investigate or abstain.");
+        }
+        bool Observed(string id) => Find(id) is { } v && (v.Status == "Success" ||
+            v.Status == "Partial" && v.Rows.Count > 0 || v.Status == "NotFound" && v.Source is Deployment or Service or Config or Pod);
+        string? Transport(string id) => Find(id) is { } v ? TransportStatement(v) : null;
+        void RequireReferences(string code, string field, string[] ids, string? statement = null, bool symptom = false)
+        {
+            if (ids.Length == 0)
+                throw new DecisionFailure(code, rule: $"{decision.Intent} {field} needs an exposed observation. Add supporting evidence, revise, investigate or abstain.");
+            bool attemptClaim = statement != null && statement.StartsWith(AttemptPrefix, StringComparison.Ordinal) &&
+                statement.EndsWith(AttemptSuffix, StringComparison.Ordinal);
+            foreach (var id in ids)
+            {
+                if (!attemptClaim && Observed(id)) continue;
+                var transport = Transport(id);
+                if (transport != null && (symptom || ids.Length == 1 && statement == transport)) continue;
+                var limitation = transport == null ? (Observed(id) ?
+                    "This reference does not establish the specified transport attempt." : "This reference provides no admissible observation.") :
+                    "This probe only recorded a transport error before an HTTP response. It establishes no status, resource absence or cause.";
+                var alternative = transport != null && statement != null ?
+                    $" For a separate observation, cite this view alone with: {transport}" : "";
+                throw new DecisionFailure(code, rule:
+                    $"{decision.Intent} {field} rejects {id}. {limitation}{alternative} Use supporting evidence, revise, investigate or abstain.");
+            }
+        }
         if (control == null) throw new DecisionFailure("ControlContract", rule: "Include control in the decision.");
-        Check(control.Updates.All(h => (h.Status != "Supported" || Grounded(h.Support)) &&
-            (h.Status != "Contradicted" || Grounded(h.Refute))), "Ground Supported or Contradicted status with observed evidence.");
+        for (int i = 0; i < control.Updates.Length; i++)
+        {
+            var h = control.Updates[i];
+            CheckVisible(h.Support, $"control.updates[{i}].support");
+            CheckVisible(h.Refute, $"control.updates[{i}].refute");
+            if (h.Status == "Supported") RequireReferences("ControlContract", $"control.updates[{i}].support", h.Support, h.Statement);
+            if (h.Status == "Contradicted") RequireReferences("ControlContract", $"control.updates[{i}].refute", h.Refute);
+        }
+        if (control.Assessment is { } assessment)
+        {
+            CheckVisible(assessment.SymptomViews, "control.assessment.symptomViews");
+            CheckVisible(assessment.MechanismViews, "control.assessment.mechanismViews");
+        }
         var next = prior.Apply(control);
         var lead = next.Hypotheses.FirstOrDefault(h => h.Slot == next.Leading);
         Check(next.Leading == null || lead != null, "Select a registered leading slot or null.");
@@ -86,16 +166,20 @@ internal static class ControlledInvestigation
             return next;
         }
         var a = control.Assessment;
-        if (lead?.Status != "Supported" || a == null || !a.Sufficient ||
-            !Grounded(a.SymptomViews) ||
-            !Grounded(a.MechanismViews) || !lead.Support.Intersect(a.MechanismViews).Any() ||
-            diagnosis.FactualClaims.Length == 0 || diagnosis.FactualClaims.Any(c => !Grounded(c.EvidenceViews)))
+        if (lead?.Status != "Supported" || a == null || !a.Sufficient)
             throw new DecisionFailure("InsufficientEvidence", rule: "Finalize needs a supported leading cause, observed symptom and mechanism references linked to its support, grounded claims and an explicit assessment of alternatives, contradictions, uncertainty and sufficiency. Revise, investigate or abstain.");
+        RequireReferences("InsufficientEvidence", "control.assessment.symptomViews", a.SymptomViews, symptom: true);
+        RequireReferences("InsufficientEvidence", "control.assessment.mechanismViews", a.MechanismViews);
+        if (!lead.Support.Intersect(a.MechanismViews).Any() || diagnosis.FactualClaims.Length == 0)
+            throw new DecisionFailure("InsufficientEvidence", rule: "Finalize needs mechanism evidence supporting the leading cause and at least one factual claim. Revise, investigate or abstain.");
+        for (int i = 0; i < diagnosis.FactualClaims.Length; i++)
+            RequireReferences("InsufficientEvidence", $"factualClaims[{i}].evidenceViews",
+                diagnosis.FactualClaims[i].EvidenceViews, diagnosis.FactualClaims[i].Statement);
         return next;
     }
 }
 
-internal sealed class InvestigationProgress
+internal sealed class InvestigationProgress(bool controlled = false)
 {
     private readonly Dictionary<Tool, JsonElement> latest = [];
     private readonly List<JsonElement> recovered = [];
@@ -110,7 +194,8 @@ internal sealed class InvestigationProgress
         foreach (var view in batch)
         {
             var projection = Material(view);
-            bool useful = view.Status is "Success" or "NotFound" || view.Status == "Partial" && view.Rows.Count > 0;
+            bool useful = view.Status is "Success" or "NotFound" || view.Status == "Partial" && view.Rows.Count > 0 ||
+                controlled && ControlledInvestigation.TransportStatement(view) != null;
             if (view.Execution.Tool is History)
             {
                 if (useful && !represented.Any(p => JsonElement.DeepEquals(p, projection)) &&

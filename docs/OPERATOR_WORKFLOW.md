@@ -1,5 +1,7 @@
 # Operator workflow and deployment decision
 
+Use the [defense runbook](DEFENSE_RUNBOOK.md) for the accepted S01 sequence and historical offline replay. The post-evaluation Planner is explicitly selected with `--planner-contract 4`. Its provider choices are `--planner-provider groq --planner-model qwen/qwen3.8-27b` with `--planner-key-file`, or `--planner-provider openai --planner-model gpt-6.2-sol` with `--planner-openai-key-file`. Both require one authorized dispatch at most and the same trusted export or reference admission. V3 remains the default. [Offline verification and prospective protocol](research/POST_EVALUATION_ENGINEERING.md)
+
 ## Diagnose and review
 
 Run the read-only CLI with an explicitly configured provider, model, profile and dispatch allowance. The incident document contains a UUID, namespace `incident-lab`, `schemaVersion: 1` and a neutral `symptom`. In an operational session the operator supplies the observed symptom. Research faults and controller ground truth belong to the separate supervised procedure.
