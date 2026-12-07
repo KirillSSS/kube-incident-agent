@@ -150,6 +150,8 @@ ALTERNATIVE = 'qwen/qwen3.8-27b'
 SOL = 'gpt-6.2-sol'
 SOL_PROVIDER = dict(provider='openai', providerProfile='development-sol-medium',
                     providerEndpoint='https://api.openai.com/v1/chat/completions')
+QWEN_FINAL_PROVIDER = dict(provider='groq', providerProfile='development-qwen-high-20k-final16k',
+                           providerEndpoint='https://api.groq.com/openai/v1/chat/completions')
 SOL_20K_PROVIDER = dict(SOL_PROVIDER, providerProfile='development-sol-medium-20k')
 SOL_PREFIXES = {
     'B1': ('2884aa6ea49a96faba2b45aa515a293c808f4831ce390448831cc2886f98926f', 13491),
@@ -202,16 +204,19 @@ def profile(start, incident, result):
     current = (integer(start.get('protocolVersion'), 1, 1) and integer(start.get('foundationVersion'), 1, 1)
                and integer(start.get('promptVersion'), 10, 10) and type(start.get('podHandlePilot')) is bool)
     treated = any(k in start for k in ('treatment', 'treatmentVersion')) or start.get('promptVersion') == 11
-    high = integer(start.get('budgetVersion'), 4, 4)
+    expanded = integer(start.get('budgetVersion'), 7, 7)
+    high = expanded or integer(start.get('budgetVersion'), 4, 4)
+    require(('maxFinalCompletion' in start) == expanded and
+            (not expanded or integer(start['maxFinalCompletion'], 16000, 16000)), 'invalid protected completion cap')
     sol20k = integer(start.get('budgetVersion'), 6, 6)
     sol = integer(start.get('budgetVersion'), 5, 6)
-    input_limit = 20000 if sol20k else 16000
+    input_limit = 20000 if sol20k or expanded else 16000
     development = (treated and (high or sol or integer(start.get('budgetVersion'), 3, 3)) and
                    integer(start.get('inputLimit'), input_limit, input_limit) and start.get('treatmentVersion') == 3
-                   and integer(start.get('dispatchLimit'), 0, 5 if sol20k else 16))
+                   and integer(start.get('dispatchLimit'), 0, 5 if sol20k or expanded else 16))
     require(not high or development and start['model'] == ALTERNATIVE, 'invalid Qwen High profile')
     provider = {k: start[k] for k in ('provider', 'providerProfile', 'providerEndpoint') if k in start}
-    require(provider == (SOL_20K_PROVIDER if sol20k else SOL_PROVIDER if sol else {}) and (not sol or development and start['model'] == SOL),
+    require(provider == (QWEN_FINAL_PROVIDER if expanded else SOL_20K_PROVIDER if sol20k else SOL_PROVIDER if sol else {}) and (not sol or development and start['model'] == SOL),
             'invalid provider profile')
     if treated:
         require(integer(start.get('promptVersion'), 11, 11) and integer(start.get('treatmentVersion'), 1, 3)
@@ -229,7 +234,7 @@ def profile(start, incident, result):
                 and integer(start.get('dispatchLimit'), 0, 16), 'unsupported shared reliability configuration')
     completion = 6900 if high or sol else 3000 if pilot_budget else 2000
     require(integer(start['maxCompletion'], completion, completion), 'unexpected Foundation completion limit')
-    limits = dict(LIMITS, maxOutput=34500) if high or sol else LIMITS
+    limits = dict(LIMITS, maxOutput=43600) if expanded else dict(LIMITS, maxOutput=34500) if high or sol else LIMITS
     require((legacy and 'foundationVersion' not in start and 'podHandlePilot' not in start or current)
             and start['model'] in ((SOL,) if sol else (PRIMARY, ALTERNATIVE)) and start['modelEffort'] == ('high' if high else 'medium')
             and integer(start['inputLimit']) and (development or start['inputLimit'] in (4500, 12000))
@@ -252,10 +257,13 @@ def request_context(start, body, raw_body, ctx, incident, iteration, attempt, ad
                    else REQUEST_CONTRACTS.get(identity))
     if start.get('budgetVersion') in (5, 6):
         pinned_hash = SOL_PREFIXES[start['treatment']][0]
-    elif start.get('budgetVersion') == 4:
+    elif start.get('budgetVersion') in (4, 7):
         pinned_hash = QWEN_HIGH_PREFIXES[start['treatment']][0]
     elif 'treatment' in start:
         pinned_hash = TREATMENT_PREFIXES[start['treatment'], start['model']][0]
+    if start.get('budgetVersion') == 7:
+        # The independent reserve verifier binds the cap to the exact admitted phase.
+        configuration['max_completion_tokens'] = start['maxCompletion']
     require(hashlib.sha256(canonical(configuration).encode()).hexdigest() == pinned_hash,
             'unexpected Foundation request configuration')
     require(set(ctx) == {'incident', 'views', 'feedback', 'iteration', 'remainingToolRequests', 'remainingOperations'}
@@ -770,8 +778,10 @@ def next_estimate(start, context, feedback):
     prefix = (9830 if primary else 4424) + (160 if start.get('podHandlePilot') else 0)
     if start.get('budgetVersion') in (5, 6):
         prefix = SOL_PREFIXES[start['treatment']][1]
-    elif start.get('budgetVersion') == 4:
+    elif start.get('budgetVersion') in (4, 7):
         prefix = QWEN_HIGH_PREFIXES[start['treatment']][1]
+        if start.get('budgetVersion') == 7 and context.get('allowedIntents') == 'Finalize or Abstain':
+            prefix += len(str(start['maxFinalCompletion'])) - len(str(start['maxCompletion']))
     elif 'treatment' in start:
         prefix = TREATMENT_PREFIXES[start['treatment'], start['model']][1]
     if start['promptVersion'] == 9:

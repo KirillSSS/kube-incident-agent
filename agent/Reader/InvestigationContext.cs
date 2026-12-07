@@ -42,7 +42,7 @@ internal static class InvestigationContext
                     }
                     context = fields.ToJsonString(Catalogue.Json);
                 }
-                var candidate = provider.Request(context);
+                var candidate = provider.Request(context, final ? provider.FinalCompletionLimit : null);
                 int size = provider.EstimateInput(candidate);
                 if (size < estimate) (body, estimate) = (candidate, size);
                 if (size <= inputLimit && input + size <= Input) return (body, estimate);

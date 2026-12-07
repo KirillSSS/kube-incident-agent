@@ -33,7 +33,7 @@ internal static class TreatmentContracts
         }
     }
 
-    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false, bool sol20k = false, bool showProgress = false)
+    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false, bool sol20k = false, bool showProgress = false, bool qwenFinal = false)
     {
         foreach (var model in sol ? new[] { ChatCompletions.Sol } :
             qwenHigh ? new[] { ChatCompletions.Alternative } : new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
@@ -41,6 +41,7 @@ internal static class TreatmentContracts
         foreach (var mode in sol20k ? new[] { "revise", "sol-repair" } : sol ? new[] { "revise", "sol-repair", "sol-refused", "sol-filtered", "sol-rate", "sol-malformed",
             "sol-model", "sol-ambiguous", "sol-cancelled", "sol-timeout", "sol-quota", "sol-stale-quota",
             "sol-inconsistent-usage", "high-overrun" } :
+            qwenFinal ? new[] { "revise", "high-correction", "high-input-cutoff", "expanded-early", "expanded-invalid" } :
             qwenHigh ? new[] { "revise", "high-correction", "high-input", "high-input-cutoff",
             "high-overrun", "high-quota" } :
             development ? new[] { "development" } : new[] { "revise", "premature", "last", "stall", "recover", "packed", "invalid", "replan", "withheld",
@@ -67,6 +68,7 @@ internal static class TreatmentContracts
                 var last = views.LastOrDefault();
                 string[] refs = last == null ? [] : [(string)last["viewId"]!];
                 var reads = handler.Calls;
+                bool protectedRequest = (string?)ctx["allowedIntents"] == "Finalize or Abstain";
                 bool highTruncation = mode == "high-correction" && reads == 3;
                 if (sol)
                 {
@@ -112,12 +114,13 @@ internal static class TreatmentContracts
                 }
                 if (qwenHigh)
                 {
-                    if ((string?)body["model"] != ChatCompletions.Alternative || (int?)body["max_completion_tokens"] != 6900 ||
+                    if ((string?)body["model"] != ChatCompletions.Alternative || (int?)body["max_completion_tokens"] != (qwenFinal && protectedRequest ? 16000 : 6900) ||
                         (string?)body["reasoning_effort"] != "high" || (string?)body["reasoning_format"] != "hidden" ||
                         (string?)body["response_format"]?["type"] != "json_object" || (bool?)body["stream"] != false)
                         throw new Exception("Invalid Qwen High wire configuration");
-                    bool final = (string?)ctx["allowedIntents"] == "Finalize or Abstain";
-                    if (final != (reads == 5 || mode == "high-input" && reads == 2))
+                    bool expectedProtected = reads == 5 || mode == "high-input" && reads == 2 ||
+                        (mode is "expanded-early" or "expanded-invalid") && reads == 2;
+                    if (protectedRequest != expectedProtected)
                         throw new Exception("Incorrect Qwen High final reserve");
                 }
                 if (ctx.AsObject().ContainsKey("state") != c1 || ctx.AsObject().ContainsKey("replan") != c1)
@@ -135,6 +138,11 @@ internal static class TreatmentContracts
                 if (mode == "sol-inconsistent-usage")
                 {
                     decision = new(1, "Abstain", [], null, ["Incomplete evidence"]);
+                    control = new([], null, null, null);
+                }
+                if (mode == "expanded-early" && protectedRequest)
+                {
+                    decision = new(1, "Abstain", [], null, ["Current observations cannot distinguish causes"]);
                     control = new([], null, null, null);
                 }
                 if (mode == "development")
@@ -243,9 +251,9 @@ internal static class TreatmentContracts
                 bool solTruncation = mode == "sol-repair" && reads == 1;
                 var reply = FoundationContracts.Reply(model, decision, assertions,
                     finish: mode == "sol-filtered" ? "content_filter" :
-                        highTruncation || solTruncation || mode == "sol-stale-quota" ||
+                        highTruncation || solTruncation || mode == "expanded-invalid" && protectedRequest || mode == "sol-stale-quota" ||
                         (mode is "truncated" or "high-quota" or "sol-quota" && reads == 1) ? "length" : "stop",
-                    completion: mode == "high-overrun" ? 6901 : qwenHigh || mode == "revise" && sol ? 6900 : 400,
+                    completion: mode == "high-overrun" ? 6901 : qwenFinal && protectedRequest ? 16000 : qwenHigh || mode == "revise" && sol ? 6900 : 400,
                     retention: mode == "revise" ? refs : [],
                     control: submittedControl);
                 if (sol)
@@ -288,6 +296,8 @@ internal static class TreatmentContracts
                     }
                     reply.Content = new StringContent(envelope.ToJsonString());
                 }
+                if (mode is "expanded-early" or "expanded-invalid" && reads == 1)
+                    reply.Headers.Add("x-ratelimit-remaining-tokens", "24000");
                 if (mode == "high-quota" && reads == 1)
                     reply.Headers.Add("x-ratelimit-remaining-tokens", "6900");
                 if (mode == "withheld" && reads == 1)
@@ -298,14 +308,15 @@ internal static class TreatmentContracts
             var result = mode == "sol-timeout"
                 ? await new Investigation(session, sizing, InvestigationLimits.DevelopmentInput, 5, clock).Run(incident, cancel.Token)
                 : await InvestigationCli.Investigate(model, session, http,
-                sol20k ? InvestigationLimits.Sol20kInput : sol ? InvestigationLimits.DevelopmentInput :
+                sol20k || qwenFinal ? InvestigationLimits.Sol20kInput : sol ? InvestigationLimits.DevelopmentInput :
                     InvestigationLimits.InputForProfile(qwenHigh ? InvestigationLimits.QwenHighProfile : development ? "development-16k" : null),
                 incident, cancel.Token, development || qwenHigh || sol ? 5 :
                     mode is "last" or "control-last" or "finalization-only" or "finalization-control" or "finalization-envelope" ? 1 : 12,
-                treatment: treatment, qwenHigh: qwenHigh, openAi: sol);
+                treatment: treatment, qwenHigh: qwenHigh, openAi: sol, qwenFinal: qwenFinal);
             string expected = mode switch
             {
                 "revise" => "ModelFinalized",
+                "expanded-invalid" => "InvalidFinalDecision",
                 "high-input" => "ReportedTokenOverrun",
                 "high-input-cutoff" => "TokenBudgetExhausted",
                 "high-overrun" => "ReportedCompletionOverrun",

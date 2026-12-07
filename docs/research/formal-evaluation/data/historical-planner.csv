@@ -1,0 +1,4 @@
+phase,scenario,path,policy,mode,confirmed,durationSeconds,input,completion,reasoning,cached
+Day 1.12,S03,A,DeniedByPolicy,historical live development,1,,5986,1280,767,
+Day 1.13,S03,A,PolicyAccepted,historical live development,1,5.88535606500227,6096,1417,1024,
+Day 1.14,S01,A,PolicyAccepted,historical live development,1,2.1743802170385607,3323,753,376,

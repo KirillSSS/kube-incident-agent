@@ -49,6 +49,30 @@ def load_export(path, expected_sha256, *, with_metrics=False):
     return admit(parse_json(data), 'Verified Path A export', expected_sha256, with_metrics=with_metrics)
 
 
+def reference_packet(packet, details, path, expected_sha256):
+    """Use a custodian-pinned normalized oracle on the already admitted context."""
+    with path.open('rb') as stream:
+        data = stream.read(4097)
+    require(len(data) <= 4096 and digest(data) == expected_sha256, 'reference custody fingerprint mismatch')
+    ref = parse_json(data)
+    require(exact(ref, 'exportSha256', 'incidentId', 'diagnosis')
+            and ref['incidentId'] == packet['incident']['incidentId']
+            and ref['exportSha256'] == details['exportSha256'], 'reference does not bind to this incident and export')
+    diagnosis = ref['diagnosis']
+    matched = packet_for(packet['incident'], diagnosis, packet['views'])
+    require(diagnosis is not None, 'reference has no diagnosis')
+    root = diagnosis['rootCauseEntity']
+    require(identifier(root['uid']) and any(
+        row.get('kind') == root['kind'] and (identity := row.get('identity') or {}).get('uid') == root['uid']
+        and identity.get('name') == root['name'] and identity.get('namespaceProperty') == root['namespace']
+        for view in packet['views'] for row in view['rows']), 'reference identity is absent from the exposed historical views')
+    require(all(json.dumps(matched[key]) == json.dumps(packet[key]) for key in ('incident', 'views')),
+            'matched operational context changed')
+    return matched, dict(details, source='Verified Path B reference', status='Reference admitted',
+                         outcome='Reference diagnosis', normalized=None, claims=[], limitations=[], alternatives=[],
+                         referenceSha256=expected_sha256)
+
+
 def admit(receipt, source, export_sha256=None, *, with_metrics=False):
     require(exact(receipt, 'incident', 'result', 'journal'), 'invalid Path A export')
     incident, result = receipt['incident'], receipt['result']
@@ -89,7 +113,14 @@ def investigation_metrics(raw):
     for key in ('input', 'output', 'reasoning', 'cached', 'cacheWrite'):
         values = [u[key] for u in usage if type(u.get(key)) is int]
         tokens[key] = dict(total=sum(values), reported=len(values)) if values else None
-    return dict(model=start['model'], provider=start.get('provider', 'groq'), effort=start.get('modelEffort'),
+    operations = [r['operations'] for r in records if 'operations' in r]
+    return dict(started=start.get('started'), ended=end.get('ended'),
+                executedTools=end.get('executedTools'),
+                operations={key: sum(op[key] for op in operations)
+                            for key in ('kubernetesRequests', 'httpProbes', 'evidenceRetrievals')
+                            if all(type(op.get(key)) is int for op in operations) and
+                            len(operations) == end['result']['recordedTools']},
+                model=start['model'], provider=start.get('provider', 'groq'), effort=start.get('modelEffort'),
                 treatment=start.get('treatment'), profile=start.get('providerProfile'), elapsedMs=end.get('elapsedMs'),
                 requests=len(requests), responses=len(responses), tools=end['result']['recordedTools'],
                 inputEstimate=sum(r['estimate'] for r in requests) if all('estimate' in r for r in requests) else None,

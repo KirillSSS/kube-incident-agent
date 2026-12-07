@@ -26,6 +26,10 @@ The following stages distinguish operational diagnosis, contract reliability, mo
 
 ## Archive checks during consolidation
 
+Day 1.15 extended the formal design prospectively, separated the optional Qwen 16k protected-final profile and added a historically bound Path B entry point. The matched Sol S02 development pair verified both treatments, and its unsuccessful C1 finalization remains visible next to the B1 admission. Use the formal evidence directory for ongoing slot dispositions and complete references to the historical materials. [Day 1.15 protocol and evidence](formal-evaluation/README.md)
+
 On checkpoint `5aa1f9544677501cac11fe6706ecad4676691136`, the retained G0 journal matched its recorded pre-terminal digest. The four original G1 provider receipts passed integrity-only verification against the frozen inputs, rubric and reader pin. Their terminal outcomes remained one diagnosis, one resource exhaustion, one provider failure and one invalid model response. The historical semantic acceptance results remain those in the original records.
 
 The retained G2 treatment checker accepted 72 journals and rejected 198 resealed mutations. The four Day 1.5 live and four replay journals plus the focused Day 1.6 live journal passed independent trace verification on their original version paths. The four withheld-batch forecasts reproduced. The V1 primary ledger still showed 20 unstarted slots, and the V2 Astra ledger still showed eight unstarted slots. This offline reuse consulted the existing private archives without changing their history or contacting a provider or cluster.
+
+The Day 1.15 continuation recovered a successfully completed Sol extension after interruption and executed the remaining eligible RQ3 slots. Four repetitions preserved the same scenario-level B1/C1 technical coverage pattern. The new missing Path B reference on S02 links the conservative context reserve to recommendation eligibility. This evidence and the Qwen hold are recorded separately from all semantic judgments. [Final technical record](formal-evaluation/TECHNICAL_RESULTS.md)

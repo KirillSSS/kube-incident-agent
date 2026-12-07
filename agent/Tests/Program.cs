@@ -30,6 +30,11 @@ try
         await TreatmentContracts.Run(temp.FullName, true, development: true);
         return 0;
     }
+    if (args is ["--qwen-final-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true, qwenFinal: true);
+        return 0;
+    }
     if (args is ["--qwen-high-fixture"])
     {
         await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true);

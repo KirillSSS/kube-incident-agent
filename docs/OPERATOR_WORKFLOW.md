@@ -27,6 +27,10 @@ python3 -B -m recommendation export \
   --report-file "$PRIVATE_RUN/operator-report.md" > "$PRIVATE_RUN/recommendation.json"
 ```
 
+In the matched research procedure, Path B uses the same pinned export plus a host-custodian reference at `path-b/reference.json` beside it. Add `--reference "$PRIVATE_RUN/path-b/reference.json" --reference-sha256 "$TRUSTED_REFERENCE_SHA256"`. The consumer verifies the reference file's digest, incident and export binding, and the subject's historical UID in the exact shared views. The live reference invocation requires a one-POST allowance and reserves it under `path-b/planner/`. Keep case metadata, expected actions and post-recovery observations outside the reference request. [Formal protocol](research/FORMAL_EVALUATION_PROTOCOL.md)
+
+The Markdown renderer presents a short incident overview, evidence aliases with full historical references, policy status, an advisory parameter comparison and an unchecked recovery checklist. The operator revalidation note is renderer guidance. Evidence and Planner prose remain historical. Runtime progress on stderr distinguishes HTTP status from tool success and distinguishes Service from direct Pod probes. Partial outputs report the available projection. Structured results remain on stdout.
+
 Use the command without the key and dispatch options for an abstained or incomplete investigation. The CLI emits `NoAction` with no inference. Use `--reply "$RECORDED_REPLY"` without live options for an offline reproduction. `--format markdown` prints a standalone Markdown report. `--format text` preserves historical plain-text rendering. Policy decisions in the report are advisory. Review the present resource identity, version, current state and supporting observations before considering any change.
 
 ## Supervised Day 1.14 example

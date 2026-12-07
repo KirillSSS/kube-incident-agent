@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 
-from .inputs import PINS, load, load_export
+from .inputs import PINS, load, load_export, reference_packet
 from .planner import replay, report, request
 
 
@@ -13,6 +13,8 @@ def main():
     parser.add_argument('source', choices=(*PINS, 'export'))
     parser.add_argument('--export', type=Path, help='Trusted supervisor export of incident, result and journal')
     parser.add_argument('--export-sha256', help='SHA-256 recorded by the trusted supervisor')
+    parser.add_argument('--reference', type=Path, help='Private independently pinned normalized reference diagnosis')
+    parser.add_argument('--reference-sha256', help='SHA-256 recorded by the reference custodian')
     parser.add_argument('--reply', type=Path, action='append', default=[],
                         help='One offline model-reply fixture, optionally followed by one correction')
     parser.add_argument('--format', choices=('text', 'markdown', 'json', 'request'), default='text')
@@ -36,9 +38,17 @@ def main():
     if live != (args.planner_dispatch_limit is not None) or live and (
             not exported or args.reply or args.format == 'request'):
         parser.error('live planning requires an export and both Planner options, without replay replies or request mode')
+    reference = args.reference is not None
+    if reference != (args.reference_sha256 is not None) or reference and not exported:
+        parser.error('reference requires a verified export and both reference custody arguments')
+    reference_root = args.export.parent / 'path-b' if reference else None
+    if reference and live and (args.planner_dispatch_limit != 1 or args.reference != reference_root / 'reference.json'):
+        parser.error('live Path B requires one POST and the canonical path-b/reference.json beside the export')
     if exported:
         try:
             packet, details = load_export(args.export, args.export_sha256, with_metrics=with_metrics)
+            if reference:
+                packet, details = reference_packet(packet, details, args.reference, args.reference_sha256)
         except (OSError, ValueError, TypeError, KeyError, RecursionError) as exc:
             message = 'Trusted export failed custody or independent diagnosis verification.'
             if args.format == 'json':
@@ -67,20 +77,30 @@ def main():
         if live and packet['diagnosis'] is not None:
             print(f"[PLANNER] Starting Groq planning | maximum {args.planner_dispatch_limit} POST(s)",
                   file=sys.stderr, flush=True)
+    planner_metrics = {}
     if live:
         from .live import run
-        result = run(packet, details, args.export, args.planner_key_file, args.planner_dispatch_limit)
+        result = run(packet, details, args.export, args.planner_key_file, args.planner_dispatch_limit, metrics=planner_metrics,
+                     receipt_root=reference_root)
     else:
         result = replay(packet, replies)
     if args.progress:
         posts = result.get('physicalDispatches')
         print(f"[PLANNER] {result['mode']} | POSTs {posts if posts is not None else 'unknown'}",
               file=sys.stderr)
-        print(f"[POLICY] v{result['policyVersion']} | {result['status']}", file=sys.stderr)
+        accepted = result['status'] == 'PolicyAccepted'
+        if accepted:
+            proposal = result['proposal']
+            change = ''
+            if proposal['action'] == 'ScaleDeployment':
+                change = f" | replicas {proposal['precondition']['current']['replicas']} → {proposal['parameters']['replicas']}"
+            print(f"[PLANNER] {proposal['action']}{change}", file=sys.stderr)
+        review = ' | Operator review required' if accepted else ''
+        print(f"[POLICY] v{result['policyVersion']} | {result['status']}{review}", file=sys.stderr)
     rendered = None
     if with_metrics:
         from .operator_report import markdown
-        rendered = markdown(packet, details, result)
+        rendered = markdown(packet, details, result, planner_metrics=planner_metrics)
     if args.report_file:
         from .live import save
         save(args.report_file, (rendered + '\n').encode())

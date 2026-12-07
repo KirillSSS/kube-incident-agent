@@ -26,11 +26,13 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
     internal async Task<Result> Run(Incident incident, CancellationToken cancellation)
     {
         bool sol20k = provider.OpenAi && inputLimit == Sol20kInput && dispatchLimit is >= 0 and <= Sol20kDispatchLimit;
+        bool qwenFinal = provider.QwenFinal && inputLimit == Sol20kInput && dispatchLimit is >= 0 and <= Sol20kDispatchLimit;
+        if (provider.QwenFinal != qwenFinal) throw new InvalidDataException();
         if (incident.SchemaVersion != 1 || incident.IncidentId == Guid.Empty || incident.Namespace != "incident-lab" ||
             !Decision.Text(incident.Symptom, 256) || (inputLimit is not (ReducedInput or PilotInput) &&
-            !(inputLimit == DevelopmentInput && provider.Treatment != null && dispatchLimit.HasValue) && !sol20k)) throw new InvalidDataException();
+            !(inputLimit == DevelopmentInput && provider.Treatment != null && dispatchLimit.HasValue) && !sol20k && !qwenFinal)) throw new InvalidDataException();
         if (dispatchLimit is < 0 or > Attempts || dispatchLimit.HasValue && !provider.PilotBudget) throw new InvalidDataException();
-        if ((provider.QwenHigh || provider.OpenAi) && inputLimit != DevelopmentInput && !sol20k) throw new InvalidDataException();
+        if ((provider.QwenHigh || provider.OpenAi) && inputLimit != DevelopmentInput && !sol20k && !qwenFinal) throw new InvalidDataException();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromSeconds(WallSeconds));
         var token = deadline.Token;
@@ -41,6 +43,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
         int attempts = 0, corrections = 0, older = 0;
         long input = 0, output = 0;
         int completionLimit = provider.CompletionLimit;
+        int finalCompletion = provider.FinalCompletionLimit;
         int outputLimit = provider.AggregateCompletionLimit;
         bool controlled = provider.Treatment == "C1";
         if (provider.Treatment != null && dispatchLimit == null) throw new InvalidDataException();
@@ -73,7 +76,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                 start["foundationVersion"] = 1;
                 start["podHandlePilot"] = provider.Handles;
                 start["evidenceJournalVersion"] = 2;
-                if (provider.PilotBudget) start["budgetVersion"] = provider.OpenAi ? (sol20k ? Sol20kBudgetVersion : SolBudgetVersion) : provider.QwenHigh ? QwenHighBudgetVersion :
+                if (provider.PilotBudget) start["budgetVersion"] = provider.OpenAi ? (sol20k ? Sol20kBudgetVersion : SolBudgetVersion) : qwenFinal ? QwenFinalBudgetVersion : provider.QwenHigh ? QwenHighBudgetVersion :
                     inputLimit == DevelopmentInput ? 3 : PilotBudgetVersion;
             }
             if (provider.OpenAi)
@@ -81,6 +84,13 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                 start["provider"] = "openai";
                 start["providerProfile"] = sol20k ? Sol20kProfile : SolProfile;
                 start["providerEndpoint"] = ChatCompletions.OpenAiEndpoint;
+            }
+            if (qwenFinal)
+            {
+                start["provider"] = "groq";
+                start["providerProfile"] = QwenFinalProfile;
+                start["providerEndpoint"] = ChatCompletions.GroqEndpoint;
+                start["maxFinalCompletion"] = finalCompletion;
             }
             Quota? quota = null;
             bool shared = dispatchLimit.HasValue, finalOnly = false;
@@ -111,7 +121,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                     long admissionMs = (long)ElapsedMs();
                     if (shared) evidence.Append(new { type = "admission", iteration, admissionMs }, timestamp: true);
                     if (shared && !finalOnly && !InvestigationLimits.OrdinaryFits(iteration, attempts, dispatchLimit!.Value,
-                            estimate, inputLimit, input, output, completionLimit, outputLimit, admissionMs, quota))
+                            estimate, inputLimit, input, output, completionLimit, outputLimit, admissionMs, quota, finalCompletion))
                     {
                         finalOnly = true;
                         if (correctionsToTry != null)
@@ -121,17 +131,18 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                         }
                         (body, estimate) = Build(true);
                     }
+                    int requestCompletion = finalOnly ? finalCompletion : completionLimit;
                     if (shared)
                     {
                         if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
                         if (attempts >= dispatchLimit) throw new InvestigationLimit("DispatchLimit");
-                        if (quota?.Insufficient(1, estimate + completionLimit) == true)
+                        if (quota?.Insufficient(1, estimate + requestCompletion) == true)
                             throw new InvestigationLimit("ProviderQuotaInsufficient");
                         if (admissionMs > (WallSeconds - AttemptSeconds) * 1000)
                             throw new InvestigationLimit("FinalizationTimeInsufficient");
                     }
                     if (estimate > inputLimit) throw new InvestigationLimit("ContextBudgetExceeded");
-                    if (input + estimate > Input || output + completionLimit > outputLimit) throw new InvestigationLimit("TokenBudgetExhausted");
+                    if (input + estimate > Input || output + requestCompletion > outputLimit) throw new InvestigationLimit("TokenBudgetExhausted");
                     if (attempts >= Attempts) throw new InvestigationLimit("AttemptLimit");
                     token.ThrowIfCancellationRequested();
                     if (correctionsToTry != null) corrections++;
@@ -145,35 +156,35 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                         exposed.UnionWith(currentViews);
                     }
                     input += estimate;
-                    output += completionLimit;
+                    output += requestCompletion;
                     using var attemptDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(AttemptSeconds), time);
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token, attemptDeadline.Token);
                     Reply reply;
                     var timer = Stopwatch.StartNew();
-                    try { reply = await provider.Send(body, timeout.Token); }
+                    try { reply = await provider.Send(body, timeout.Token, requestCompletion); }
                     catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException or JsonException)
                     {
                         string reason = ex is OperationCanceledException && attemptDeadline.IsCancellationRequested && !token.IsCancellationRequested
                             ? "ProviderTimeout" : "ProviderTransportOrEnvelope";
                         if (shared)
                             evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts, reason,
-                                durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = completionLimit },
+                                durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = requestCompletion },
                                 timestamp: true);
                         else
                             evidence.Append(new { type = "attemptFailure", iteration, attempt = attempts,
-                                durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = completionLimit },
+                                durationMs = timer.Elapsed.TotalMilliseconds, reservedInput = estimate, reservedOutput = requestCompletion },
                                 timestamp: provider.Foundation);
                         token.ThrowIfCancellationRequested();
                         return End("ProviderFailed", shared ? reason :
                             ex is OperationCanceledException ? "ProviderTimeout" : "ProviderTransportOrEnvelope");
                     }
                     var billedInput = reply.Usage.Input ?? estimate;
-                    var billedOutput = reply.Usage.Output ?? completionLimit;
+                    var billedOutput = reply.Usage.Output ?? requestCompletion;
                     long chargedInput = reply.Usage.Inconsistent ? Math.Max(estimate, billedInput) : billedInput;
-                    long chargedOutput = reply.Usage.Inconsistent ? Math.Max(completionLimit, billedOutput) : billedOutput;
+                    long chargedOutput = reply.Usage.Inconsistent ? Math.Max(requestCompletion, billedOutput) : billedOutput;
                     input += chargedInput - estimate;
-                    output += chargedOutput - completionLimit;
-                    if (shared) quota = reply.Quota.AfterRequest(quota, chargedInput + chargedOutput, estimate + completionLimit);
+                    output += chargedOutput - requestCompletion;
+                    if (shared) quota = reply.Quota.AfterRequest(quota, chargedInput + chargedOutput, estimate + requestCompletion);
                     var response = JsonSerializer.SerializeToNode(new { type = "response", iteration, attempt = attempts, reply.Status, reply.Finish,
                         reply.Usage, reply.Quota, reply.RequestId, reply.CompletionId, reply.ErrorCode, reply.ErrorType,
                         reply.ErrorMessage, reply.Rejection, durationMs = timer.Elapsed.TotalMilliseconds,
@@ -235,8 +246,8 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                             batchMs = (long)ElapsedMs();
                             if (evidence.AdmittedTools + tools.Length > Tools || operations.Remaining == 0 && tools.Any(t => t is not History)
                                 || batchMs + 8000 * tools.Length + AttemptSeconds * 1000 > WallSeconds * 1000
-                                || final.Estimate > cap || input + final.Estimate + pageAllowance > Input || output + completionLimit > outputLimit
-                                || quota?.Insufficient(1, final.Estimate + pageAllowance + completionLimit) == true)
+                                || final.Estimate > cap || input + final.Estimate + pageAllowance > Input || output + finalCompletion > outputLimit
+                                || quota?.Insufficient(1, final.Estimate + pageAllowance + finalCompletion) == true)
                             {
                                 finalOnly = true;
                                 if (provider.Treatment != null)
@@ -308,7 +319,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                                 bindingTools = validationStage == "binding" ? validatedTools : null }, timestamp: true);
                         else evidence.Append(new { type = "rejected", iteration, attempt = attempts, reason = rejection,
                             shape = decision?.Shape(), rule, argumentErrors }, timestamp: provider.Foundation);
-                        if (finalOnly && (attempts >= dispatchLimit || attempts >= Attempts || correctionsToTry != null ||
+                        if (finalOnly && (qwenFinal || attempts >= dispatchLimit || attempts >= Attempts || correctionsToTry != null ||
                             corrections >= Corrections || ElapsedMs() / 1000 + AttemptSeconds > WallSeconds ||
                             output + completionLimit > outputLimit))
                             return End("InvalidModelResponse", "InvalidFinalDecision");

@@ -87,7 +87,8 @@ internal static class InvestigationCli
             InvestigationLimits.Sol20kProfile => InvestigationLimits.Sol20kInput,
             _ => throw new InvalidDataException()
         } : InvestigationLimits.InputForProfile(profile);
-        bool qwenHigh = !openAi && profile == InvestigationLimits.QwenHighProfile;
+        bool qwenFinal = !openAi && profile == InvestigationLimits.QwenFinalProfile;
+        bool qwenHigh = qwenFinal || !openAi && profile == InvestigationLimits.QwenHighProfile;
         var dispatchSetting = Environment.GetEnvironmentVariable("INVESTIGATION_DISPATCH_LIMIT");
         if (qwenHigh && (dispatchSetting == null || model != ChatCompletions.Alternative))
             throw new InvalidDataException("Qwen High requires Qwen and an explicit dispatch limit");
@@ -113,7 +114,7 @@ internal static class InvestigationCli
         {
             var result = await Investigate(model, session, http, limit, incident, stop.Token, dispatchLimit,
                 treatment: Environment.GetEnvironmentVariable("INVESTIGATION_TREATMENT") ?? "B1", qwenHigh: qwenHigh,
-                openAi: openAi);
+                openAi: openAi, qwenFinal: qwenFinal);
             Console.WriteLine(JsonSerializer.Serialize(result, Catalogue.Json));
             return result.Outcome is "Diagnosed" or "Inconclusive" ? 0 : 1;
         }
@@ -122,9 +123,9 @@ internal static class InvestigationCli
 
     internal static Task<Result> Investigate(string model, EvidenceSession session, HttpClient http, int inputLimit,
         Incident incident, CancellationToken token, int dispatchLimit = InvestigationLimits.Attempts, string? replayMode = null,
-        string? treatment = null, bool qwenHigh = false, bool openAi = false) =>
+        string? treatment = null, bool qwenHigh = false, bool openAi = false, bool qwenFinal = false) =>
         new Investigation(session, new ChatCompletions(http, model, DecisionProtocol.Foundation, treatment: treatment,
-            qwenHigh: qwenHigh, openAi: openAi),
+            qwenHigh: qwenHigh, openAi: openAi, qwenFinal: qwenFinal),
             inputLimit, dispatchLimit, replayMode: replayMode).Run(incident, token);
 
     internal static (bool OpenAi, string? Profile) ProviderConfiguration() =>

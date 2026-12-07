@@ -127,13 +127,16 @@ def quota_insufficient(quota, requests, tokens):
 def admission(start, base, feedbacks, already_final, attempts, spent_input, spent_output, ms, older, quota):
     estimated, ctx = select(start, base, feedbacks, already_final, attempts, spent_input, older)
     cap, completion = start['inputLimit'], start['maxCompletion']
+    protected = start.get('maxFinalCompletion', completion)
     ordinary = (base['iteration'] < 12 and attempts + 2 <= min(16, start['dispatchLimit']) and
-                not quota_insufficient(quota, 2, estimated + cap + 2 * completion) and
+                not quota_insufficient(quota, 2, estimated + cap + completion + protected) and
                 estimated <= cap and spent_input + estimated + cap <= start['maxInput'] and
-                spent_output + 2 * completion <= start['maxOutput'] and ms <= 66000)
+                spent_output + completion + protected <= start['maxOutput'] and ms <= 66000)
     final = already_final or not ordinary
     if final and not already_final:
         estimated, ctx = select(start, base, feedbacks, True, attempts, spent_input, older)
+    if final:
+        completion = protected
     reason = None
     if attempts >= 16:
         reason = 'AttemptLimit'
@@ -179,7 +182,7 @@ def withhold(start, base, tools, attempts, spent_input, spent_output, ms, quota,
                      remainingToolRequests=base['remainingToolRequests'] - len(tools))
     estimated, _ = select(dict(start, inputLimit=cap), projected, [None], True, attempts,
                           spent_input + allowance, len(base['views']), tools if current else ())
-    completion = start['maxCompletion']
+    completion = start.get('maxFinalCompletion', start['maxCompletion'])
     return (len(tools) > base['remainingToolRequests']
             or base['remainingOperations'] == 0 and any(t['tool'] != 'get_evidence' for t in tools)
             or ms + 8000 * len(tools) + 45000 > 180000 or estimated > cap

@@ -1,0 +1,4 @@
+slot,sourceAttempt,forecast,reservedNewViewTokens,spentInput,estimatedInputCap,aggregateInputCap,protectedCompletion,requestedTools,binding
+sol-DEV-S02-B1,4,20529,5281,18475,20000,60000,6900,get_deployment;get_evidence;probe_http,per_request_input
+sol-R1-S02-B1,4,20532,5281,18530,20000,60000,6900,get_evidence;get_deployment;probe_http,per_request_input
+sol-R3-S02-B1,4,20376,5281,18323,20000,60000,6900,get_evidence;get_deployment;probe_http,per_request_input

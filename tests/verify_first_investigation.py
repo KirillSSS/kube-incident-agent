@@ -277,6 +277,8 @@ def _trace(raw, incident, result, foundation):
             attempts += 1
             require((event['attempt'], event['iteration']) == (attempts, iteration), 'attempt sequence')
             estimate = event['estimate']
+            if start.get('budgetVersion') == 7:
+                completion_limit = start['maxFinalCompletion'] if final_only else start['maxCompletion']
             require(type(estimate) is int and 0 < estimate <= start['inputLimit'] and iteration <= 12 and attempts <= 16
                     and spent_input + estimate <= 60000 and spent_output + completion_limit <= output_limit, 'request over budget')
             body = parse_json(event['body'])
@@ -645,7 +647,7 @@ def _trace(raw, incident, result, foundation):
             if shared:
                 reason = result['terminationReason']
                 if phase == 'correction' and final_only and planned is None and (
-                        attempts == start['dispatchLimit'] or iteration in corrected_iterations or
+                        start.get('budgetVersion') == 7 or attempts == start['dispatchLimit'] or iteration in corrected_iterations or
                         len(corrected_iterations) >= 2 or end['elapsedMs'] > 135000 or spent_output + completion_limit > output_limit):
                     termination = ('InvalidModelResponse', 'InvalidFinalDecision')
                 if result['outcome'] == 'BudgetExceeded' and reason not in (

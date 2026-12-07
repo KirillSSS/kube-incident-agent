@@ -86,13 +86,13 @@ def decode(raw, status, body, key, estimate):
     return dict(receipt, outcome='Received', finish='stop', reportedModel=body['model'], content=content)
 
 
-def run(packet, details, export, key_path, limit):
+def run(packet, details, export, key_path, limit, *, metrics=None, receipt_root=None):
     # A missing diagnosis has zero provider activity, including credential loading.
     if packet['diagnosis'] is None:
         return plan(packet, None)
     if type(limit) is not int or limit not in (1, 2):
         raise ValueError('Planner requires a separate explicit dispatch allowance of one or two')
-    directory = export.parent / 'planner'
+    directory = (receipt_root or export.parent) / 'planner'
     directory.mkdir(mode=0o700)
     sync_directory(directory.parent)
     save_json(directory / 'authorization.json', dict(maximumDispatches=limit, exportSha256=details['exportSha256'],
@@ -164,7 +164,10 @@ def run(packet, details, export, key_path, limit):
             raise OSError(receipt['outcome'])
         return receipt['content']
 
+    begin = monotonic()
     result = plan(packet, choose)
+    if metrics is not None:
+        metrics['elapsedSeconds'] = monotonic() - begin
     confirmed = sum('http' in receipt for receipt in receipts)
     uncertain = any(receipt['outcome'] == 'DeliveryUncertain' for receipt in receipts) or len(receipts) != started
     result.update(mode='Supervised Groq planning', dispatchReservations=started, confirmedResponses=confirmed,

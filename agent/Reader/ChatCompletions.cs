@@ -53,7 +53,7 @@ internal sealed record Reply(int Status, string Finish, string? Content, Usage U
 internal enum DecisionProtocol { V4, Compact, Foundation }
 
 internal sealed class ChatCompletions(HttpClient client, string model, DecisionProtocol protocol = DecisionProtocol.V4,
-    bool podHandlePilot = false, string? treatment = null, bool qwenHigh = false, bool openAi = false)
+    bool podHandlePilot = false, string? treatment = null, bool qwenHigh = false, bool openAi = false, bool qwenFinal = false)
 {
     internal const string Primary = "openai/gpt-oss-120b", Alternative = "qwen/qwen3.8-27b";
     internal const string Sol = "gpt-6.2-sol";
@@ -80,8 +80,11 @@ internal sealed class ChatCompletions(HttpClient client, string model, DecisionP
     internal bool QwenHigh { get; } = !qwenHigh ? false :
         model == Alternative && protocol == DecisionProtocol.Foundation && !podHandlePilot && treatment is "B1" or "C1"
             ? true : throw new InvalidDataException("Qwen High requires a treated Qwen investigation");
+    internal bool QwenFinal { get; } = !qwenFinal ? false :
+        qwenHigh && !openAi ? true : throw new InvalidDataException("Expanded finalization requires Qwen High");
+    internal int FinalCompletionLimit => QwenFinal ? InvestigationLimits.QwenFinalCompletion : CompletionLimit;
     internal string Effort => QwenHigh ? "high" : "medium";
-    internal int AggregateCompletionLimit => QwenHigh || OpenAi ? InvestigationLimits.DevelopmentOutput : InvestigationLimits.Output;
+    internal int AggregateCompletionLimit => QwenFinal ? InvestigationLimits.QwenFinalOutput : QwenHigh || OpenAi ? InvestigationLimits.DevelopmentOutput : InvestigationLimits.Output;
     internal int CompletionLimit => QwenHigh || OpenAi ? InvestigationLimits.DevelopmentCompletion : PilotBudget
         ? InvestigationLimits.PilotCompletion : InvestigationLimits.HistoricalCompletion;
     internal Decision ParseDecision(string content) => ParseDecision(content, out _);
@@ -303,8 +306,9 @@ internal sealed class ChatCompletions(HttpClient client, string model, DecisionP
         return 64 + (prefix + 2) / 3 + (bytes - prefix + 1) / 2;
     }
 
-    internal async Task<Reply> Send(string body, CancellationToken token)
+    internal async Task<Reply> Send(string body, CancellationToken token, int? completionLimit = null)
     {
+        int cap = completionLimit ?? CompletionLimit;
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
         using var response = await client.PostAsync(OpenAi ? OpenAiEndpoint : GroqEndpoint, content, token);
         var status = (int)response.StatusCode;
@@ -325,13 +329,13 @@ internal sealed class ChatCompletions(HttpClient client, string model, DecisionP
         if (!response.IsSuccessStatusCode)
         {
             string? code = null, type = null, diagnostic = null, generationRejection = null;
-            Usage errorUsage = new();
+            Usage errorUsage = new(CompletionLimit: cap);
             try
             {
                 using var error = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token),
                     new JsonDocumentOptions { MaxDepth = 24, AllowDuplicateProperties = false });
                 var details = Field(error.RootElement, "error");
-                errorUsage = ReadUsage(error.RootElement);
+                errorUsage = ReadUsage(error.RootElement, cap);
                 code = Identifier(String(details, "code"));
                 type = Identifier(String(details, "type"));
                 if (!OpenAi && status == 400 && type == "invalid_request_error")
@@ -363,13 +367,13 @@ internal sealed class ChatCompletions(HttpClient client, string model, DecisionP
         }
         catch (JsonException)
         {
-            return new(status, "invalid_response", null, new(CompletionLimit: CompletionLimit), quota, requestId, Rejection: "MalformedProviderEnvelope");
+            return new(status, "invalid_response", null, new(CompletionLimit: cap), quota, requestId, Rejection: "MalformedProviderEnvelope");
         }
         using var document = doc;
         var root = doc.RootElement;
         var completionId = Identifier(String(root, "id"));
         if (!OpenAi) requestId ??= Identifier(String(Field(root, "x_groq"), "id"));
-        var counts = ReadUsage(root);
+        var counts = ReadUsage(root, cap);
         var choices = Field(root, "choices");
         var reportedModel = String(root, "model");
         var recordedModel = OpenAi ? Identifier(reportedModel) : null;
@@ -447,12 +451,12 @@ internal sealed class ChatCompletions(HttpClient client, string model, DecisionP
             ? "Provider rejected the pilot response schema." : null;
     }
 
-    private Usage ReadUsage(JsonElement root)
+    private Usage ReadUsage(JsonElement root, int cap)
     {
         var usage = Field(root, "usage");
         return new(Number(usage,"prompt_tokens"), Number(usage,"completion_tokens"),
             Number(usage,"total_tokens"), Number(Field(usage,"prompt_tokens_details"),"cached_tokens"),
-            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"), CompletionLimit,
+            Number(Field(usage,"completion_tokens_details"),"reasoning_tokens"), cap,
             OpenAi ? Number(Field(usage,"prompt_tokens_details"),"cache_write_tokens") : null);
     }
 

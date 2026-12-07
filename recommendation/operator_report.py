@@ -42,9 +42,11 @@ def describe(view):
     return plain(' · '.join(parts))
 
 
-def markdown(packet, details, result):
+def markdown(packet, details, result, *, planner_metrics=None):
     diagnosis, incident = packet['diagnosis'], packet['incident']
     metrics = details.get('investigationMetrics', {})
+    planner_metrics = planner_metrics or {}
+    aliases = {view['viewId']: f'E{i:02d}' for i, view in enumerate(packet['views'], 1)}
     status, reason = result['status'], result['reason']
     proposal = result['proposal']
     if status == 'PolicyAccepted':
@@ -54,12 +56,12 @@ def markdown(packet, details, result):
     lines = ['# Incident operator report', '',
              '> Historical evidence. Revalidate current conditions before considering a change.', '',
              '## Incident overview', '', '| Field | Value |', '| --- | --- |']
-    overview = dict(Incident=incident['incidentId'], Symptom=incident['symptom'],
-                    Namespace=incident['namespace'], Resource=resource, Investigation=details['outcome'],
+    window = (f"{metrics['started']} → {metrics['ended']}"
+              if metrics.get('started') and metrics.get('ended') else 'Unknown')
+    overview = dict(Symptom=incident['symptom'], Window=window, Namespace=incident['namespace'],
+                    Resource=resource, Investigation=details['outcome'],
                     Admission=details.get('status', details['source']), Policy=f"v{result['policyVersion']} {status}")
-    overview['Investigation model and mode'] = ' / '.join(str(metrics[k]) for k in
-        ('provider', 'model', 'effort', 'treatment', 'profile') if metrics.get(k)) or 'Unavailable'
-    overview['Planner'] = f"{result['model']} / {result['mode']}"
+    overview['Action application'] = 'Advisory only. No action applied by the agent.'
     lines.extend(f'| {key} | {plain(value)} |' for key, value in overview.items())
     statuses = sorted({row['statusCode'] for v in packet['views']
                        if v['source'].get('target') == 'api' and v['source'].get('endpoint') == 'item'
@@ -67,7 +69,7 @@ def markdown(packet, details, result):
     impact = (' The API item probes recorded ' + ', '.join(f'HTTP {s}' for s in statuses) + '.') if statuses else ''
     summary = (f"The investigation attributed the observed symptom to {diagnosis['faultCategory']} at {resource}."
                if root else 'The investigation ended without an admitted cause.') + impact
-    action = (f"Advisory action for review: {proposal['action']}." if status == 'PolicyAccepted'
+    action = (f"Advisory action for review is {proposal['action']}." if status == 'PolicyAccepted'
               else f"Recommendation outcome: {status}.")
     lines += ['', '## Executive summary', '', plain(summary), plain(action), '', '## Root cause', '']
     if diagnosis:
@@ -76,61 +78,102 @@ def markdown(packet, details, result):
     else:
         lines.append('No admitted root cause.')
     uncertainty = [*details['limitations'], *details.get('alternatives', [])]
-    if uncertainty:
-        lines += ['', '### Uncertainty', '', *(f'- {plain(item)}' for item in uncertainty)]
     lines += ['', '## Key evidence', '']
     claims = details['claims']
-    if claims:
-        lines.extend(f"- {plain(c['statement'])} ({', '.join(map(code, c['evidenceViews']))})" for c in claims[:5])
-    elif packet['views']:
-        lines.extend(f"- {describe(v)} · {plain(v['status'])} ({code(v['viewId'])})" for v in packet['views'][:5])
+    cited = {ref for claim in claims for ref in claim['evidenceViews']}
+    focus = [v for v in packet['views'] if v['viewId'] in cited] or packet['views']
+    if focus:
+        lines += ['| View | Status | Recorded observation |', '| --- | --- | --- |']
+        for view in focus[:6]:
+            lines.append(f"| {aliases[view['viewId']]} | {plain(view['status'])} | {describe(view)} |")
     else:
         lines.append('No model-visible observations are available.')
+    if claims:
+        lines += ['', 'Model claims and cited views', '']
+        lines.extend(f"- {plain(c['statement'])} ({', '.join(aliases.get(ref, code(ref)) for ref in c['evidenceViews'])})"
+                     for c in claims)
     lines += ['', '## Recommended remediation', '', f"**{plain(status)}** — {plain(reason)}"]
     if status == 'PolicyAccepted':
         target, pre = proposal['target'], proposal['precondition']
-        lines += ['', f"**Action.** {code(proposal['action'])} on {code(target['kind'] + '/' + target['name'])}.",
+        changes = [f"{key}={pre['current'][key]} → {value}" for key, value in proposal['parameters'].items()
+                   if key in pre['current'] and isinstance(value, (str, int))]
+        lines += ['', '**Operator review required.** Policy acceptance records the advisory check.',
+                  f"**Action.** {code(proposal['action'])} on {code(target['kind'] + '/' + target['name'])}.",
                   '', '| State | Parameters |', '| --- | --- |',
                   '| Observed in the cited view | ' + ', '.join(map(code, fields(pre['current']))) + ' |',
-                  '| Proposed | ' + ', '.join(map(code, fields(proposal['parameters']))) + ' |',
-                  '', f"**Rationale.** {plain(proposal['rationale'])}",
+                  '| Proposed | ' + ', '.join(map(code, fields(proposal['parameters']))) + ' |']
+        if changes:
+            lines += ['', ', '.join(map(code, changes))]
+        lines += ['', f"**Rationale.** {plain(proposal['rationale'])}",
                   '', f"**Operational risk.** {plain(proposal['risk'])}",
-                  '', f"**Precondition.** View {code(pre['viewId'])}, UID {code(target['uid'])}, "
-                  f"resource version {code(pre['resourceVersion'])}. Re-read the live resource and confirm "
-                  'its identity, version, current state and supporting observations before considering the change.',
+                  '', f"**Historical precondition.** {aliases.get(pre['viewId'], code(pre['viewId']))}, "
+                  f"UID {code(target['uid'])}, resource version {code(pre['resourceVersion'])}.",
+                  '', '**Operator revalidation.** Read the live target and confirm its identity, version, '
+                  'current state and supporting observations before considering the change.',
                   '', '### Proposed recovery verification', '',
-                  '1. Read the target and confirm the proposed parameters are in effect.']
-        lines.extend(f'{i}. {CHECKS[c]}' for i, c in enumerate(proposal['verification'], 2))
+                  '- [ ] Operator check: read the target and confirm the proposed parameters are in effect.']
+        lines.extend(f'- [ ] {CHECKS[c]}' for c in proposal['verification'])
     else:
         lines += ['', 'No recovery procedure cleared for operator review.']
-    lines += ['', 'No infrastructure changes were applied by the agent. Recovery has not been verified by the agent.',
-              '', '## Investigation metrics', '',
+    lines += ['', 'Recovery verification status is unexecuted by the agent.',
+              '', '## Remaining uncertainty', '']
+    lines.extend(f'- {plain(item)}' for item in uncertainty)
+    if not uncertainty:
+        lines.append('No additional uncertainty recorded in the supplied diagnosis.')
+    diagnostic_ms = metrics.get('elapsedMs')
+    planner_seconds = planner_metrics.get('elapsedSeconds')
+    def seconds(value):
+        return f'{value:.3f} s' if value is not None else 'Unknown'
+    lines += ['', '## Investigation metrics', '',
               '| Metric | Value |', '| --- | --- |']
-    duration = metrics.get('elapsedMs')
-    values = {'Diagnostic duration': f'{float(duration) / 1000:.3f} s' if duration is not None else 'Unknown',
+    counts = metrics.get('operations', {})
+    values = {'Diagnostic duration': seconds(None if diagnostic_ms is None else diagnostic_ms / 1000),
+              'Planner duration': seconds(planner_seconds),
+              'Diagnostic plus Planner processing': seconds(diagnostic_ms / 1000 + planner_seconds)
+              if diagnostic_ms is not None and planner_seconds is not None else 'Unknown',
+              'Full workflow wall time': 'Unknown',
               'Diagnostic POST reservations / responses': f"{metrics['requests']} / {metrics['responses']}" if metrics else 'Unknown',
-              'Recorded tools / terminal evidence views': f"{metrics.get('tools', 'Unknown')} / {len(packet['views'])}",
-              'Diagnostic input estimate across requests': metrics.get('inputEstimate') if metrics else None}
-    for key, entry in metrics.get('tokens', {}).items():
+              'Planner physical POSTs': result.get('physicalDispatches'),
+              'Tool executions': metrics.get('executedTools'), 'Kubernetes API operations': counts.get('kubernetesRequests'),
+              'HTTP probes': counts.get('httpProbes'), 'Evidence retrievals': counts.get('evidenceRetrievals'),
+              'Estimated expenditure': planner_metrics.get('estimatedExpenditure')}
+    for key in ('input', 'output'):
+        entry = metrics.get('tokens', {}).get(key)
         values[f'Diagnostic reported {key} tokens'] = (
             f"{entry['total']} ({entry['reported']}/{metrics['requests']} requests reported)" if entry else 'Unknown')
-    values['Planner physical POSTs'] = result.get('physicalDispatches')
-    for index, usage in enumerate(result.get('reportedUsage') or [], 1):
-        for key, count in (usage or {}).items():
-            values[f'Planner attempt {index} reported {key} tokens'] = count
+        reported = result.get('reportedUsage') or []
+        known = [row[key] for row in reported if row and type(row.get(key)) is int]
+        values[f'Planner reported {key} tokens'] = f'{sum(known)} ({len(known)}/{len(reported)} reported)' if known else 'Unknown'
     lines.extend(f'| {key} | {value if value is not None else "Unknown"} |' for key, value in values.items())
     lines += ['', '## Appendix — Historical observations and provenance', '',
               'The structured export and journal retain the full observations and provider accounting.', '',
-              '| Evidence reference | Recorded time | Status | Observation |', '| --- | --- | --- | --- |']
+              '| Alias | Original view | Evidence ID | Observation window | Status | Source and identities |',
+              '| --- | --- | --- | --- | --- | --- |']
     for view in packet['views']:
         notes = ' · ' + plain(view['limitation']) if view.get('limitation') else ''
-        lines.append(f"| {code(view['viewId'])} | {plain(view['ended'])} | {plain(view['status'])} | {describe(view)}{notes} |")
-    if len(claims) > 5:
-        lines.extend(['', 'Additional diagnosis claims', '',
-                      *(f"- {plain(c['statement'])} ({', '.join(map(code, c['evidenceViews']))})" for c in claims[5:])])
+        identities = [row.get('identity') or (row.get('target') or {}).get('identity') for row in view['rows']]
+        identity = view.get('targetIdentity')
+        if identity:
+            identities.append(identity)
+        lineage = '; '.join(', '.join(fields(item)) for item in identities if item)
+        begin = view.get('started') or 'Unknown'
+        lines.append(f"| {aliases[view['viewId']]} | {code(view['viewId'])} | {code(view.get('evidenceId'))} | "
+                     f"{plain(begin)} → {plain(view['ended'])} | {plain(view['status'])} | "
+                     f"{describe(view)}{notes} {plain(lineage)} |")
+    lines += ['', f"- Incident {code(incident['incidentId'])}, namespace {code(incident['namespace'])}",
+              f"- Diagnostic provenance {plain(details['source'])}. " +
+              ' / '.join(plain(metrics[k]) for k in ('provider', 'model', 'effort', 'treatment', 'profile') if metrics.get(k)),
+              f"- Planner provenance {plain(result['model'])} / {plain(result['mode'])}",
+              f"- Diagnostic input estimate across requests {metrics.get('inputEstimate', 'Unknown')}"]
+    for key, entry in metrics.get('tokens', {}).items():
+        value = f"{entry['total']} ({entry['reported']} reported)" if entry else 'Unknown'
+        lines.append(f'- Diagnostic {key} tokens {value}')
+    for index, usage in enumerate(result.get('reportedUsage') or [], 1):
+        lines.append(f"- Planner attempt {index} tokens " + plain(', '.join(fields(usage)) if usage else 'Unknown'))
     lines.extend(['', f"- Evidence digest {code(details['artifact'])}",
                   f"- Diagnosis reference {code(result['diagnosisRef'])}"])
-    for key, label in (('session', 'Diagnostic session'), ('exportSha256', 'Trusted export SHA-256')):
+    for key, label in (('session', 'Diagnostic session'), ('exportSha256', 'Trusted export SHA-256'),
+                       ('referenceSha256', 'Reference SHA-256')):
         if details.get(key):
             lines.append(f"- {label} {code(details[key])}")
     return '\n'.join(lines)

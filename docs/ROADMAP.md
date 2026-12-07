@@ -36,10 +36,12 @@ Day 1.14 passed the G3 supervised MVP and G4-R advisory delivery gates. S01 supp
 - Plan 16 RQ3 path-specific trials (four scenarios × two diagnosis paths × two repetitions). Score action, target, parameters, justification, policy outcome and proposed recovery and verification steps.
 - Freeze final counts at G5. B0 is historical exploratory evidence. Report the B1/C1 treatment bundle and scope of generalization.
 
-The Day 1.14 proposal retains all four mechanisms with 16 main diagnostic and eight recommendation slots. A separate two-slot matched Sol B1/C1 check would provide current deployment evidence for G5. The proposal pins cohort order, stop rules, denominators, staffing and costs. It requires prospective approval, a verified four-scenario lifecycle in both treatments and a trusted matched-context Path B collector before the applicable formal sessions. [Proposed G5/G6 protocol](research/FORMAL_EVALUATION_PROTOCOL.md)
+The approved Day 1.15 design retains the 16-session Sol core, adds 16 Sol extension sessions, and separates 24 exploratory Qwen High diagnostic slots and 16 matched Path A/B recommendation slots. The two Sol S02 and two Qwen S03 development assignments remain separate. The protocol pins cohort order, stop rules, denominators, costs and the original second-assessment subset. [G5/G6 protocol](research/FORMAL_EVALUATION_PROTOCOL.md) · [Execution checkpoint](research/formal-evaluation/EXECUTION_SUMMARY.md)
 
 ## Capacity and scope protection
 
 Plan approximately 7–9 active hours per day for the three-day target. Automated verification and provider calls add uncertain elapsed time. The 20 December package target remains recorded. Full thesis writing and extended analysis may extend beyond the implementation window.
 
 Cut additional finalization review, native migration, a full Sol adapter, extra comparisons and derived facts, additional scenarios and independent detection first. Reduce repetitions only before the freeze, or agree calendar changes. Preserve autonomy, safety gates, isolation of ground truth, equivalent treatment conditions, complete eligible-trial accounting and guarded controller reset. Architecture §17.3 records mandatory, conditional, deferred and excluded scope.
+
+Day 1.15 completed all 32 primary Sol diagnostic cycles and all 15 eligible Planner dispatches. One assigned Path B outcome has a verified missing identity and zero POSTs. The 24 Qwen formal assignments remain on the conditional readiness hold. G5 is closed for Sol and the verified Planner workflow. G6 remains open for independent semantic assessment. [Formal technical results](research/formal-evaluation/TECHNICAL_RESULTS.md) · [Assessor handoff](research/formal-evaluation/ASSESSOR_HANDOFF.md)
