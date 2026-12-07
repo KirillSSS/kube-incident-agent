@@ -25,6 +25,8 @@ The Day 1.10 dual-provider candidate passed targeted independent acceptance in D
 
 Day 1.12 verified the opt-in Sol 20k profile through a grounded live S03 diagnosis and genuine Path A handoff. The live Planner proposed the relevant selector change and Policy Gate v3 denied its malformed action. The next engineering check is focused offline Planner contract verification on the preserved trusted packet. A policy-accepted live report, a second validated scenario demonstration and the prospective freeze remain open. [Day 1.12 verification](T05_2_VERIFICATION.md#day-112-sol-diagnostic-capacity-recovery)
 
+Day 1.13 recovered the Planner contract and produced a policy-accepted, independently assessed recommendation on the preserved Day 1.12 evidence. The historical run remains distinct from an uninterrupted demonstration. Prioritize a separately authorized integrated exercise on another validated scenario and the prospective freeze. The deployment remains split between the in-cluster Reader and host Planner for the thesis milestone. [Day 1.13 verification](T05_2_VERIFICATION.md#day-113-planner-contract-recovery-and-historical-path-a) · [Operator workflow](OPERATOR_WORKFLOW.md)
+
 ## Evaluation planning targets
 
 - Protect the four validated core scenarios S01–S04. An independently validated additional mechanism is conditional.

@@ -23,6 +23,7 @@ public sealed record EvidenceView(Guid SessionId, Guid EvidenceId, string ViewId
 public sealed class EvidenceSession(string directory, IEvidenceSource source)
 {
     internal const int ViewCharacters = 4000;
+    internal TextWriter? ProgressOutput { get; init; }
     public Guid Id { get; } = Guid.NewGuid();
     private readonly Dictionary<Guid, Observation> records = [];
     private readonly Dictionary<string, (Tool Query, string Token)> cursors = [];
@@ -71,6 +72,8 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
         {
             throw new EvidencePersistenceException(ex);
         }
+        if (ProgressOutput is { } output)
+            InvestigationProgressOutput.Write(output, data);
     }
 
     private static (Tool Query, string? Cursor) Page(Tool tool) => tool switch

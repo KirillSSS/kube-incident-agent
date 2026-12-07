@@ -3,11 +3,14 @@ import gzip
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
 from recommendation import inputs
 from recommendation import live
+from recommendation.operator_report import markdown
 from recommendation.planner import plan, replay, report, request
 from recommendation.policy import ORIGIN, evaluate
 
@@ -21,6 +24,51 @@ class RecommendationTests(unittest.TestCase):
 
     def status(self):
         return evaluate(self.packet, self.p)[0]
+
+    def test_schema_and_prose_boundaries(self):
+        body = request(self.packet)
+        shape = body['response_format']['json_schema']['schema']
+        self.assertEqual(shape['properties']['action']['type'], 'string')
+        self.assertIn('NoAction', shape['properties']['action']['enum'])
+        self.assertIn('at most 500 characters', body['messages'][0]['content'])
+        for action, expected in (({'name': self.p['action']}, 'DeniedByPolicy'),
+                                 ('ReplaceWorkload', 'DeniedByPolicy')):
+            self.assertEqual(evaluate(self.packet, dict(self.p, action=action))[0], expected)
+        for length, expected in ((500, 'PolicyAccepted'), (501, 'InvalidProposal')):
+            self.assertEqual(evaluate(self.packet, dict(self.p, rationale='a'*length))[0], expected)
+
+    def test_markdown_and_cli_stdout(self):
+        for source, expected in (('diagnosed', 'PlanningFailed'), ('ground-truth', 'PlanningFailed'),
+                                 ('abstained', 'NoAction'), ('incomplete', 'NoAction')):
+            packet, details = inputs.load(source, with_metrics=True)
+            result = replay(packet, [])
+            self.assertEqual(result['status'], expected)
+            rendered = markdown(packet, details, result)
+            self.assertIn(expected, rendered)
+            self.assertNotIn('**Action.**', rendered)
+            self.assertLess(rendered.index('## Recommended remediation'), rendered.index('## Appendix'))
+        denied = replay(self.packet, [json.dumps(dict(self.p, action='DeleteService'))])
+        self.assertNotIn('DeleteService', markdown(self.packet, self.details, denied))
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            export = folder/'export.json'
+            content = gzip.decompress((inputs.FIXTURES/'diagnosed.json.gz').read_bytes())
+            export.write_bytes(content)
+            path = folder/'operator-report.md'
+            run = subprocess.run([sys.executable, '-B', '-m', 'recommendation', 'export',
+                                 '--export', str(export), '--export-sha256', inputs.digest(content),
+                                 '--reply', str(inputs.FIXTURES/'diagnosed-reply.json'),
+                                 '--format', 'json', '--report-file', str(path), '--progress'],
+                                 check=True, capture_output=True, text=True)
+            machine = json.loads(run.stdout)
+            self.assertNotIn('investigationMetrics', machine['admission'])
+            self.assertEqual(machine['planning']['status'], 'PolicyAccepted')
+            self.assertIn('[POLICY] v3 | PolicyAccepted', run.stderr)
+            report_text = path.read_text()
+            for content in ('## Incident overview', '## Key evidence', '**Action.**',
+                            '### Proposed recovery verification', '## Investigation metrics',
+                            self.view['viewId'], '## Appendix'):
+                self.assertIn(content, report_text)
 
     def test_paired_paths(self):
         b, details = inputs.load('ground-truth')

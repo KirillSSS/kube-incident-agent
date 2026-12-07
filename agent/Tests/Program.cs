@@ -35,9 +35,9 @@ try
         await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true);
         return 0;
     }
-    if (args is ["--sol-20k-fixture"])
+    if (args is ["--sol-20k-fixture"] or ["--sol-20k-fixture", "--progress"])
     {
-        await TreatmentContracts.Run(temp.FullName, true, sol: true, sol20k: true);
+        await TreatmentContracts.Run(temp.FullName, true, sol: true, sol20k: true, showProgress: args.Length == 2);
         return 0;
     }
     if (args is ["--sol-fixture"])

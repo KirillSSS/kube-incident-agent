@@ -83,7 +83,7 @@ def decode(raw, status, body, key, estimate):
                     finish=finish if finish in ('length', 'content_filter', 'tool_calls', 'stop') else None)
     if not isinstance(content, str) or key in content:
         return dict(receipt, outcome='InvalidProviderContent')
-    return dict(receipt, outcome='Received', content=content)
+    return dict(receipt, outcome='Received', finish='stop', reportedModel=body['model'], content=content)
 
 
 def run(packet, details, export, key_path, limit):
@@ -138,6 +138,7 @@ def run(packet, details, export, key_path, limit):
         connection = http.client.HTTPSConnection('api.groq.com', timeout=remaining)
         previous = signal.signal(signal.SIGALRM, expired)
         signal.setitimer(signal.ITIMER_REAL, remaining)
+        dispatched = monotonic()
         try:
             connection.request('POST', '/openai/v1/chat/completions', data,
                                {'Authorization': f'Bearer {key}', 'Content-Type': 'application/json', 'Connection': 'close'})
@@ -156,6 +157,7 @@ def run(packet, details, export, key_path, limit):
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, previous)
             connection.close()
+        receipt['elapsedSeconds'] = monotonic() - dispatched
         save_json(directory / f'{slot}-response.json', receipt)
         receipts.append(receipt)
         if receipt['outcome'] != 'Received':

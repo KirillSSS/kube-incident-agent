@@ -26,7 +26,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def load(source):
+def load(source, *, with_metrics=False):
     require(source in PINS, 'unsupported custody source')
     oracle = source == 'ground-truth'
     data = ((FIXTURES/'ground-truth.json').read_bytes() if oracle else
@@ -37,19 +37,19 @@ def load(source):
         details = dict(source='Offline Path B', artifact=digest(data), session=None,
                        outcome='Trusted ground truth', claims=[], limitations=receipt['limitations'])
         return packet_for(receipt['incident'], receipt['diagnosis'], receipt['views']), details
-    return admit(receipt, 'Offline Path A fixture')
+    return admit(receipt, 'Offline Path A fixture', with_metrics=with_metrics)
 
 
-def load_export(path, expected_sha256):
+def load_export(path, expected_sha256, *, with_metrics=False):
     # The supervisor supplies this pin after durable export and lifecycle verification.
     # A caller who controls the bytes and the expected pin remains inside the custody boundary.
     with path.open('rb') as stream:
         data = stream.read(24 * 1024 * 1024 + 1)
     require(len(data) <= 24 * 1024 * 1024 and digest(data) == expected_sha256, 'export custody fingerprint mismatch')
-    return admit(parse_json(data), 'Verified Path A export', expected_sha256)
+    return admit(parse_json(data), 'Verified Path A export', expected_sha256, with_metrics=with_metrics)
 
 
-def admit(receipt, source, export_sha256=None):
+def admit(receipt, source, export_sha256=None, *, with_metrics=False):
     require(exact(receipt, 'incident', 'result', 'journal'), 'invalid Path A export')
     incident, result = receipt['incident'], receipt['result']
     raw = base64.b64decode(receipt['journal'], validate=True)
@@ -74,7 +74,26 @@ def admit(receipt, source, export_sha256=None):
         details.update(exportSha256=export_sha256, normalized=normalized,
                        status='Admitted' if normalized else
                        'Abstained' if result['terminationReason'] == 'ModelAbstained' else 'IncompleteInvestigation')
+    if with_metrics:
+        details['investigationMetrics'] = investigation_metrics(raw)
     return packet_for(incident, normalized['diagnosis'] if normalized else None, views), details
+
+
+def investigation_metrics(raw):
+    records = [parse_json(line) for line in raw.splitlines()]
+    start, end = records[0], records[-1]
+    requests = [r for r in records if r.get('type') == 'request']
+    responses = [r for r in records if r.get('type') == 'response']
+    usage = [r['usage'] for r in responses]
+    tokens = {}
+    for key in ('input', 'output', 'reasoning', 'cached', 'cacheWrite'):
+        values = [u[key] for u in usage if type(u.get(key)) is int]
+        tokens[key] = dict(total=sum(values), reported=len(values)) if values else None
+    return dict(model=start['model'], provider=start.get('provider', 'groq'), effort=start.get('modelEffort'),
+                treatment=start.get('treatment'), profile=start.get('providerProfile'), elapsedMs=end.get('elapsedMs'),
+                requests=len(requests), responses=len(responses), tools=end['result']['recordedTools'],
+                inputEstimate=sum(r['estimate'] for r in requests) if all('estimate' in r for r in requests) else None,
+                tokens=tokens)
 
 
 def packet_for(incident, diagnosis, views):

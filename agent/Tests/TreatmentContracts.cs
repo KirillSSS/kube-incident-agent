@@ -33,7 +33,7 @@ internal static class TreatmentContracts
         }
     }
 
-    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false, bool sol20k = false)
+    internal static async Task Run(string directory, bool export, bool development = false, bool qwenHigh = false, bool sol = false, bool sol20k = false, bool showProgress = false)
     {
         foreach (var model in sol ? new[] { ChatCompletions.Sol } :
             qwenHigh ? new[] { ChatCompletions.Alternative } : new[] { ChatCompletions.Primary, ChatCompletions.Alternative })
@@ -48,7 +48,8 @@ internal static class TreatmentContracts
             "finalization-only", "finalization-control", "finalization-envelope", "binding", "truncated" })
         {
             var incident = new Incident(1, Guid.NewGuid(), "incident-lab", "The workload reports no ready replicas");
-            var session = new EvidenceSession(directory, new Source(mode));
+            using var progressLog = new StringWriter();
+            var session = new EvidenceSession(directory, new Source(mode)) { ProgressOutput = showProgress ? progressLog : null };
             var handler = new StubHandler();
             using var http = new HttpClient(handler);
             var sizing = new ChatCompletions(http, model, DecisionProtocol.Foundation, treatment: treatment, openAi: sol);
@@ -331,6 +332,18 @@ internal static class TreatmentContracts
                 throw new Exception($"{model} {treatment} {mode}: fixture never recovered a page");
             if (result.TerminationReason != expected)
                 throw new Exception($"{model} {treatment} {mode}: {result.TerminationReason}, expected {expected}");
+            if (showProgress)
+            {
+                string log = progressLog.ToString();
+                if (!log.Contains("[INFO] Investigation started | OpenAI", StringComparison.Ordinal) ||
+                    !log.Contains($"[RESULT] {result.Outcome} | {expected}", StringComparison.Ordinal) ||
+                    !log.Contains("[PROVIDER]", StringComparison.Ordinal) ||
+                    mode == "revise" && !log.Contains("[TOOL] list_workloads", StringComparison.Ordinal) ||
+                    log.Contains(incident.Symptom, StringComparison.Ordinal) ||
+                    log.Contains("\"messages\"", StringComparison.Ordinal))
+                    throw new Exception("Investigation progress format or isolation mismatch");
+                Console.Error.Write(log);
+            }
             if (export) Console.WriteLine(JsonSerializer.Serialize(new { mode, incident, result,
                 journal = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(directory, session.Id + ".jsonl"))) }, Catalogue.Json));
         }

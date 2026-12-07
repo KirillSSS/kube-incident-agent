@@ -18,6 +18,8 @@ try
         Console.WriteLine("""{"credentialLoaded":true,"physicalDispatches":0}""");
         return 0;
     }
+    bool progress = args is ["investigate", .., "--progress"];
+    if (progress) args = args[..^1];
     bool investigation = args is ["investigate", _] or ["investigate", _, "--reader-config", _];
     bool cli = args is ["collect"] or ["collect", "--reader-config", _];
     if (!cli && !investigation && args.Length != 0) return 2;
@@ -38,7 +40,8 @@ try
     }
     stage = "evidence collection";
     using var probes = KubernetesEvidence.CreateProbeClient();
-    var session = new EvidenceSession("/evidence", new KubernetesEvidence(client, probes));
+    var session = new EvidenceSession("/evidence", new KubernetesEvidence(client, probes))
+        { ProgressOutput = progress ? Console.Error : null };
     if (investigation) return await InvestigationCli.Run(args[1], session);
     var line = new StringBuilder();
     while (Console.In.Read() is int ch && ch >= 0)
