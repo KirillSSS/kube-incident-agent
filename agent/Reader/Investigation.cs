@@ -97,6 +97,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
             if (shared)
             {
                 start["reliabilityVersion"] = 2;
+                if (evidence.BoundedSummaryPages) start["viewBudgetVersion"] = 1;
                 start["dispatchLimit"] = dispatchLimit;
                 if (replayMode != null) start["replayMode"] = replayMode;
             }
@@ -237,7 +238,7 @@ internal sealed class Investigation(EvidenceSession evidence, ChatCompletions pr
                         {
                             evidence.ValidateInvestigationBatch(tools);
                             var forecast = views.Concat(tools.OfType<History>().Select(h => evidence.Recover(h, true))).ToArray();
-                            int wireBytes = tools.Where(t => t is not History).Sum(InvestigationContext.FutureViewBytes);
+                            int wireBytes = tools.Where(t => t is not History).Sum(t => InvestigationContext.FutureViewBytes(t, evidence.BoundedSummaryPages));
                             int pageAllowance = (wireBytes + 1) / 2;
                             int cap = inputLimit - pageAllowance;
                             var final = InvestigationContext.Build(provider, incident, forecast, views.Count, null, iteration + 1,

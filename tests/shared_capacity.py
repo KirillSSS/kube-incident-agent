@@ -152,6 +152,10 @@ def admission(start, base, feedbacks, already_final, attempts, spent_input, spen
         reason = 'TokenBudgetExhausted'
     return final, reason, estimated, ctx
 
+def view_limit(start, tool):
+    return 2000 if start.get('viewBudgetVersion') == 1 and tool in ('get_service', 'probe_http') else 4000
+
+
 def future_view_bytes(start, tool):
     uid = '00000000-0000-0000-0000-000000000000'
     time = '2026-01-01T00:00:00.1234567+00:00'
@@ -165,7 +169,7 @@ def future_view_bytes(start, tool):
                 cursor=uid, totalStoredRows=250*1024, nextOffset=250*1024,
                 targetIdentity=scope if tool['tool'] in ('get_deployment', 'get_pod', 'get_service',
                     'get_config_map', 'get_container_logs', 'probe_http') else None, rows=[])
-    return context_wire_bytes(start, view) + 4000 + 1
+    return context_wire_bytes(start, view) + view_limit(start, tool['tool']) + 1
 
 
 def withhold(start, base, tools, attempts, spent_input, spent_output, ms, quota, recover):

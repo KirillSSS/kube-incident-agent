@@ -24,7 +24,7 @@ from foundation_trace import (ALTERNATIVE, C1_TRANSPORT_SUFFIX, QWEN_HIGH_PREFIX
 from verify_first_investigation import parse_json, require, timestamp, trace
 from verify_s01 import verify_record
 
-SCENARIOS = {'S01': 2, 'S02': 1, 'S03': 1, 'S04': 1}
+SCENARIOS = {'S01': 2, 'S02': 1, 'S03': 1, 'S04': 1, 'S09': 1}
 SYMPTOM = 'Item lookup request failed'
 
 STATE = Path.home() / '.local/state/kube-incident-agent'
@@ -220,6 +220,8 @@ def diagnose(args, root):
     settings, tag = {PROFILE: (SETTINGS, TAG), QWEN_FINAL_PROFILE: (QWEN_FINAL_SETTINGS, TAG), SOL_PROFILE: (SOL_SETTINGS, SOL_TAG),
                      SOL_20K_PROFILE: (SOL_20K_SETTINGS, SOL_20K_TAG)}[profile]
     settings = dict(settings, treatment=args.treatment)
+    if args.engineering_candidate:
+        settings['viewBudgetVersion'] = 1
     prefixes = SOL_PREFIXES if sol else QWEN_HIGH_PREFIXES
     request_pin = dict(requestConfigurationSha256=prefixes[args.treatment][0])
     if args.post_evaluation_c1:
@@ -354,12 +356,16 @@ def main():
     parser.add_argument('--image-ref', help='Deployed image reference verified against --image-id')
     parser.add_argument('--reader-sha256')
     parser.add_argument('--reader-kubeconfig', type=Path)
-    parser.add_argument('--profile', choices=(PROFILE, QWEN_FINAL_PROFILE, SOL_PROFILE, SOL_20K_PROFILE), default=PROFILE)
-    parser.add_argument('--scenario', choices=SCENARIOS, default='S03')
+    parser.add_argument('--engineering-candidate', action='store_true',
+                        help='Require the Day 1.22 journal view budget contract')
+    parser.add_argument('--profile', choices=(PROFILE, QWEN_FINAL_PROFILE, SOL_PROFILE, SOL_20K_PROFILE))
+    parser.add_argument('--scenario', choices=SCENARIOS)
     parser.add_argument('--treatment', choices=('B1', 'C1'), default='B1')
     parser.add_argument('--post-evaluation-c1', action='store_true', help='Require the C1 v4 evidence contract')
     parser.add_argument('--progress', action='store_true', help='Write live Reader progress to receipt directory stderr')
     args = parser.parse_args()
+    args.profile = args.profile or (SOL_20K_PROFILE if args.engineering_candidate else PROFILE)
+    args.scenario = args.scenario or ('S01' if args.engineering_candidate else 'S03')
     if args.post_evaluation_c1 and (args.action != 'diagnose' or args.treatment != 'C1'):
         parser.error('--post-evaluation-c1 requires diagnose and --treatment C1')
     if args.action == 'diagnose' and not all((args.source_manifest, args.image_id, args.reader_sha256, args.reader_kubeconfig)):

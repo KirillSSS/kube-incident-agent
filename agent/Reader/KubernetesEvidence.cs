@@ -7,7 +7,7 @@ using k8s.Models;
 
 namespace IncidentAgent;
 
-public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : IEvidenceSource
+public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes, bool includeControllerChain = false) : IEvidenceSource
 {
     private const string Ns = "incident-lab";
     private const int Limit = 50;
@@ -68,14 +68,14 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                         limitation = "Out-of-scope inventory members omitted";
                         continue;
                     }
-                    var issue = await OwnershipIssue(member, subjects, token);
+                    var (issue, chain) = await CheckOwnership(member, subjects, token);
                     if (issue != null)
                     {
                         if (issue.Outcome != Status.Forbidden) inventory.AddRange(issue.Rows);
                         limitation = "Pod ownership could not be confirmed for every inventory member";
                         if (token.IsCancellationRequested) break;
                     }
-                    else inventory.Add(Projection.Pod(member));
+                    else inventory.Add(Projection.Pod(member, includeControllerChain ? chain : null));
                 }
                 return Page(inventory, pods.Metadata) with { Limitation = limitation };
             case Pod or Logs or Probe { Target: "backend-pod" }:
@@ -178,12 +178,12 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                 return new([], "The Pod handle identifies a previous instance. Rediscover the Pod.", Outcome: Status.NotFound);
             throw Forbidden();
         }
-        var issue = await OwnershipIssue(pod, subjects, token);
+        var (issue, chain) = await CheckOwnership(pod, subjects, token);
         if (issue != null) return issue;
         if (pod.Spec?.Containers == null) return PodIssue(pod, "Pod.spec", Status.Partial, "verified");
         return tool switch
         {
-            Pod => WithContainers(Projection.Pod(pod), pod.Spec.Containers.Where(c => c.Name == pod.Metadata.Labels["app"]),
+            Pod => WithContainers(Projection.Pod(pod, includeControllerChain ? chain : null), pod.Spec.Containers.Where(c => c.Name == pod.Metadata.Labels["app"]),
                 pod.Metadata.ResourceVersion),
             Logs l => await ReadLogs(l, pod, token),
             Probe p => await ReadProbe(p, pod, token),
@@ -200,16 +200,18 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
     private static V1OwnerReference? ControllerOf(V1ObjectMeta? metadata) =>
         metadata?.OwnerReferences?.Where(o => o.Controller == true).Take(2).ToArray() is [var owner] ? owner : null;
 
-    private async Task<Collection?> OwnershipIssue(V1Pod pod, EventSubjects subjects, CancellationToken token)
+    // All three namespaced identities were read during this acquisition. The reads
+    // are sequential snapshots and the relationship alone makes no causal claim.
+    private async Task<(Collection? Issue, object? Chain)> CheckOwnership(V1Pod pod, EventSubjects subjects, CancellationToken token)
     {
         var owner = ControllerOf(pod.Metadata);
         var app = pod.Metadata.Labels?.GetValueOrDefaultSafe("app");
         if (!Catalogue.Id(pod.Metadata.Uid) || owner == null || string.IsNullOrEmpty(owner.Uid))
-            return PodIssue(pod, "Pod.ownerReferences", Status.Partial);
+            return (PodIssue(pod, "Pod.ownerReferences", Status.Partial), null);
         if (!Catalogue.App(app) || owner.Kind != "ReplicaSet" || string.IsNullOrEmpty(owner.Name) ||
             !owner.Name.StartsWith(app + "-", StringComparison.Ordinal) ||
             !pod.Metadata.Name.StartsWith(owner.Name + "-", StringComparison.Ordinal))
-            return PodIssue(pod, "Pod.ownerReferences", Status.Forbidden, "outsideScope");
+            return (PodIssue(pod, "Pod.ownerReferences", Status.Forbidden, "outsideScope"), null);
         var source = "ReplicaSet";
         var relatedName = owner.Name;
         try
@@ -217,22 +219,26 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             var rs = await client.AppsV1.ReadNamespacedReplicaSetAsync(owner.Name, Ns, cancellationToken: token);
             var controller = ControllerOf(rs?.Metadata);
             if (string.IsNullOrEmpty(rs?.Metadata?.Uid) || controller == null || string.IsNullOrEmpty(controller.Uid))
-                return PodIssue(pod, source, Status.Partial, failureTarget: relatedName);
+                return (PodIssue(pod, source, Status.Partial, failureTarget: relatedName), null);
             if (rs.Metadata.Uid != owner.Uid || rs.Metadata.Name != owner.Name || rs.Metadata.NamespaceProperty != Ns ||
                 controller.Kind != "Deployment" || controller.Name != app)
-                return PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName);
+                return (PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName), null);
             source = "Deployment";
             relatedName = app;
             var dep = await client.AppsV1.ReadNamespacedDeploymentAsync(app!, Ns, cancellationToken: token);
-            if (string.IsNullOrEmpty(dep?.Metadata?.Uid)) return PodIssue(pod, source, Status.Partial, failureTarget: relatedName);
+            if (string.IsNullOrEmpty(dep?.Metadata?.Uid)) return (PodIssue(pod, source, Status.Partial, failureTarget: relatedName), null);
             if (dep.Metadata.Uid != controller.Uid || dep.Metadata.Name != app || dep.Metadata.NamespaceProperty != Ns)
-                return PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName);
-            return subjects.Remember(pod.Metadata.Uid, pod.Metadata.Name) ? null :
-                PodIssue(pod, "Pod.metadata", Status.Forbidden, "outsideScope");
+                return (PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName), null);
+            if (!subjects.Remember(pod.Metadata.Uid, pod.Metadata.Name))
+                return (PodIssue(pod, "Pod.metadata", Status.Forbidden, "outsideScope"), null);
+            // The ReplicaSet name and UID are already in the Pod controller
+            // reference. Include its observed version alongside the Deployment identity.
+            return (null, new { replicaSetResourceVersion = rs.Metadata.ResourceVersion,
+                deployment = new { dep.Metadata.Name, dep.Metadata.Uid, dep.Metadata.ResourceVersion } });
         }
         catch (Exception ex) when (EvidenceSession.FailureStatus(ex) is { } status)
         {
-            return PodIssue(pod, source, status, failureTarget: relatedName);
+            return (PodIssue(pod, source, status, failureTarget: relatedName), null);
         }
     }
 

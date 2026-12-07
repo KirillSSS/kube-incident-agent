@@ -10,8 +10,8 @@ internal static class ReviewContracts
     private const string Uid = "5431ca59-3a80-41fc-b292-c2d9a0a37731";
     private const string Ns = "incident-lab";
     private const string Service = """{"metadata":{"namespace":"incident-lab","name":"backend","uid":"svc","resourceVersion":"7"},"spec":{"type":"ClusterIP","clusterIP":"10.96.1.1","ports":[{"protocol":"TCP","port":8080}]}}""";
-    private const string ReplicaSet = """{"metadata":{"name":"backend-ab","namespace":"incident-lab","uid":"rs","ownerReferences":[{"kind":"Deployment","name":"backend","uid":"dep","controller":true}]}}""";
-    private const string Deployment = """{"metadata":{"name":"backend","namespace":"incident-lab","uid":"dep"}}""";
+    private const string ReplicaSet = """{"metadata":{"name":"backend-ab","namespace":"incident-lab","uid":"rs","resourceVersion":"23","ownerReferences":[{"kind":"Deployment","name":"backend","uid":"dep","controller":true}]}}""";
+    private const string Deployment = """{"metadata":{"name":"backend","namespace":"incident-lab","uid":"dep","resourceVersion":"29"}}""";
     private const string Pod = """
         {"metadata":{"name":"backend-ab-cd","namespace":"incident-lab","uid":"5431ca59-3a80-41fc-b292-c2d9a0a37731",
         "resourceVersion":"17","labels":{"app":"backend"},"ownerReferences":[{"kind":"ReplicaSet","name":"backend-ab","uid":"rs","controller":true}]},
@@ -33,7 +33,7 @@ internal static class ReviewContracts
         var http = new StubHandler();
         using var k = new Kubernetes(new KubernetesClientConfiguration { Host = "https://test.invalid" }, new ResponseLimit(), api);
         using var probes = new HttpClient(http);
-        var provider = new KubernetesEvidence(k, probes);
+        var provider = new KubernetesEvidence(k, probes, includeControllerChain: true);
         var session = new EvidenceSession(directory, provider);
         async Task<EvidenceView> Read(Tool tool) => (await session.Execute([tool], default)).Single();
 
@@ -79,7 +79,7 @@ internal static class ReviewContracts
                 (failure != "cancel" || batch.Count == 1), $"Probe {failure} at response body={body}");
         }
 
-        string pod = Pod, after = Pod;
+        string pod = Pod, after = Pod, deployment = Deployment;
         string? missing = null;
         bool interruptLogs = false;
         string? logQuery = null;
@@ -100,7 +100,7 @@ internal static class ReviewContracts
             {
                 Name => Json(++podReads == 1 ? pod : after),
                 "backend-ab" => Json(ReplicaSet),
-                "backend" => Json(Deployment),
+                "backend" => Json(deployment),
                 "pods" => Json("""{"metadata":{"resourceVersion":"1"},"items":[""" + pod + "]}"),
                 "events" => Json(events),
                 _ => throw new Exception("Unexpected route: " + last)
@@ -117,7 +117,8 @@ internal static class ReviewContracts
                 Expect(view.Status == "Partial" && row.GetProperty("identity").GetProperty("uid").GetString() == Uid &&
                     row.GetProperty("ownership").GetString() == "unresolved" && row.GetProperty("failureSource").GetString() == source &&
                     row.GetProperty("failureTarget").GetString() == absent && row.GetProperty("failureStatus").GetString() == "NotFound" && view.Operations.HttpProbes == 0 &&
-                    !row.TryGetProperty("containers", out _), "Related 404 erased Pod or granted access");
+                    !row.TryGetProperty("containers", out _) && !row.TryGetProperty("controllerChain", out _),
+                    "Related 404 erased Pod or granted access");
             }
         }
         missing = Name;
@@ -125,9 +126,22 @@ internal static class ReviewContracts
         Expect((await Read(new Events(Uid))).Operations.KubernetesRequests == 0, "Unresolved Pod authorized Events");
 
         missing = null;
+        deployment = Deployment.Replace("\"dep\"", "\"replacement\"", StringComparison.Ordinal);
+        var mismatch = await Read(new IncidentAgent.Pod(Name));
+        Expect(mismatch.Status == "Forbidden" && mismatch.Operations.KubernetesRequests == 3 &&
+            !mismatch.Rows.Single().TryGetProperty("controllerChain", out _), "Recreated Deployment exposed a chain");
+        deployment = Deployment;
         var inventory = await Read(new Pods("backend"));
         Expect(inventory.Status == "Success" && inventory.Rows.Single().GetProperty("ownership").GetString() == "verified",
             "Owned inventory");
+        var owned = inventory.Rows.Single();
+        var chain = owned.GetProperty("controllerChain");
+        var parent = chain.GetProperty("deployment");
+        Expect(owned.GetProperty("identity").GetProperty("owner").GetProperty("uid").GetString() == "rs" &&
+            chain.GetProperty("replicaSetResourceVersion").GetString() == "23" &&
+            parent.GetProperty("name").GetString() == "backend" && parent.GetProperty("uid").GetString() == "dep" &&
+            parent.GetProperty("resourceVersion").GetString() == "29" && inventory.Operations.KubernetesRequests == 3,
+            "Verified controller chain lost identity, version or accounting");
         var time = DateTime.UtcNow.AddSeconds(-1);
         object Event(string uid, string name, DateTime stamp, string reporter) => new
         {

@@ -23,6 +23,9 @@ public sealed record EvidenceView(Guid SessionId, Guid EvidenceId, string ViewId
 public sealed class EvidenceSession(string directory, IEvidenceSource source)
 {
     internal const int ViewCharacters = 4000;
+    internal bool BoundedSummaryPages { get; init; }
+    internal static int ViewLimit(Tool tool, bool boundedSummaryPages) =>
+        boundedSummaryPages && tool is Service or Probe ? 2000 : ViewCharacters;
     internal TextWriter? ProgressOutput { get; init; }
     public Guid Id { get; } = Guid.NewGuid();
     private readonly Dictionary<Guid, Observation> records = [];
@@ -179,6 +182,7 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 }
                 finally { OperationCounts.Current.Value = null; }
                 var rows = new List<JsonElement>();
+                int pageLimit = ViewLimit(tool, BoundedSummaryPages);
                 int stored = 0;
                 bool storageTruncated = false;
                 int? containersOffset = null;
@@ -187,10 +191,10 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
                 {
                     if (index == 1 && tool is Pod or Deployment) containersOffset = rows.Count;
                     var row = JsonSerializer.SerializeToElement(collected.Rows[index], Catalogue.Json);
-                    foreach (var part in BoundedRows(row, index, wireBound))
+                    foreach (var part in BoundedRows(row, index, wireBound, pageLimit))
                     {
                         var size = System.Text.Encoding.UTF8.GetByteCount(part.GetRawText());
-                        if (size > ViewCharacters || wireBound && RowWireBytes(part) > ViewCharacters || stored + size > 250 * 1024)
+                        if (size > pageLimit || wireBound && RowWireBytes(part) > pageLimit || stored + size > 250 * 1024)
                         {
                             storageTruncated = true;
                             continue;
@@ -245,10 +249,10 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
 
     // Split oversized composite projections at field and array boundaries. The path identifies
     // the original section for a subsequent detail view. An oversized scalar is a collection limit.
-    private static IEnumerable<JsonElement> BoundedRows(JsonElement value, int index, bool wireBound, string path = "")
+    private static IEnumerable<JsonElement> BoundedRows(JsonElement value, int index, bool wireBound, int pageLimit, string path = "")
     {
         var part = path.Length == 0 ? value : JsonSerializer.SerializeToElement(new { row = index, path, value });
-        if (part.GetRawText().Length <= ViewCharacters && (!wireBound || RowWireBytes(part) <= ViewCharacters) || value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
+        if (part.GetRawText().Length <= pageLimit && (!wireBound || RowWireBytes(part) <= pageLimit) || value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
         {
             yield return part;
             yield break;
@@ -258,14 +262,14 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
             foreach (var field in value.EnumerateObject())
             {
                 var escaped = field.Name.Replace("~", "~0").Replace("/", "~1");
-                foreach (var item in BoundedRows(field.Value, index, wireBound, $"{path}/{escaped}")) yield return item;
+                foreach (var item in BoundedRows(field.Value, index, wireBound, pageLimit, $"{path}/{escaped}")) yield return item;
             }
         }
         else
         {
             int ordinal = 0;
             foreach (var element in value.EnumerateArray())
-                foreach (var item in BoundedRows(element, index, wireBound, $"{path}/{ordinal++}")) yield return item;
+                foreach (var item in BoundedRows(element, index, wireBound, pageLimit, $"{path}/{ordinal++}")) yield return item;
         }
     }
 
@@ -281,16 +285,17 @@ public sealed class EvidenceSession(string directory, IEvidenceSource source)
 
     private static int RowWireBytes(JsonElement row) => ChatCompletions.ContextWireBytes(JsonSerializer.Serialize(row, Catalogue.Json));
 
-    private static EvidenceView View(Observation o, int offset, bool wireBound)
+    private EvidenceView View(Observation o, int offset, bool wireBound)
     {
         var rows = new List<JsonElement>();
         int size = 0, wireSize = 0;
+        int pageLimit = ViewLimit(o.Source, BoundedSummaryPages);
         int countLimit = offset == 0 && o.Source is Deployment or Pod or Service ? 1 : 5;
         foreach (var row in o.Rows.Skip(offset))
         {
             var length = row.GetRawText().Length;
             int wireLength = wireBound ? RowWireBytes(row) + (rows.Count == 0 ? 0 : 1) : 0;
-            if (size + length > ViewCharacters || wireSize + wireLength > ViewCharacters || rows.Count == countLimit) break;
+            if (size + length > pageLimit || wireSize + wireLength > pageLimit || rows.Count == countLimit) break;
             rows.Add(row);
             size += length;
             wireSize += wireLength;

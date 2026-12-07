@@ -138,9 +138,9 @@ def decode(raw, status, body, key, estimate, *, provider='groq', prepared=False)
 
 
 def run(packet, details, export, key_path, limit, *, metrics=None, receipt_root=None,
-        policy_version=POLICY_VERSION, provider='groq', model=None):
+        policy_version=POLICY_VERSION, provider='groq', model=None, engineering=False):
     model = configuration(policy_version, provider, model)
-    options = dict(policy_version=policy_version, provider=provider, model=model)
+    options = dict(policy_version=policy_version, provider=provider, model=model, engineering=engineering)
     prepared = policy_version != POLICY_VERSION
     mode = 'Supervised OpenAI planning' if provider == 'openai' else 'Supervised Groq planning'
     if type(limit) is not int or limit not in ((1,) if prepared else (1, 2)):
@@ -155,6 +155,8 @@ def run(packet, details, export, key_path, limit, *, metrics=None, receipt_root=
                          diagnosisRef=packet['diagnosisRef'], deadlineSeconds=45)
     if prepared:
         authorization.update(provider=provider, model=model, policyVersion=policy_version)
+    if engineering:
+        authorization['promptRevision'] = 'day122'
     save_json(directory / 'authorization.json', authorization)
     receipts = []
     started = 0

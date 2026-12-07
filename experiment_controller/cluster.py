@@ -193,6 +193,12 @@ class Cluster:
         backend = next((svc for svc in services if svc['metadata']['name'] == 'backend'), {})
         return dict(time=now(), workloads=records, backendServiceUid=backend.get('metadata', {}).get('uid'),
                     backendSelector=backend.get('spec', {}).get('selector'),
+                    backendPorts=backend.get('spec', {}).get('ports'),
+                    backendEndpointPorts=[port.get('port') for s in slices
+                        if s['metadata']['labels'].get('kubernetes.io/service-name') == 'backend'
+                        and any((ep.get('conditions') or {}).get('ready') is True
+                                for ep in s.get('endpoints') or [])
+                        for port in s.get('ports') or [] if port.get('name') == 'http'],
                     serviceNames=[svc['metadata']['name'] for svc in services],
                     podAppLabels=[p['metadata'].get('labels', {}).get('app') for p in pods],
                     backendEndpointCount=sum(len(s.get('endpoints') or []) for s in slices
@@ -209,7 +215,7 @@ class Cluster:
     def change_fields(self, resource, uid, version, changes, guards):
         allowed = {
             'deployment/backend': {'/spec/replicas', PROBE_PATH},
-            'service/backend': {'/spec/selector'},
+            'service/backend': {'/spec/selector', '/spec/ports/0/targetPort'},
             'deployment/api': {API_ENV},
         }
         if not changes or any(path not in allowed.get(resource, ()) for path, _, _ in changes):

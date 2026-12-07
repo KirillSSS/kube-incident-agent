@@ -43,7 +43,8 @@ internal static class TransportObservationContracts
         {
             bool baseline = mode == "baseline";
             var incident = new Incident(1, Guid.NewGuid(), "incident-lab", "Item lookup request failed");
-            var session = new EvidenceSession(directory, new Source(mode));
+            var session = new EvidenceSession(directory, new Source(mode))
+                { BoundedSummaryPages = mode is "baseline" or "narrow" };
             var handler = new StubHandler();
             using var http = new HttpClient(handler);
             int corrected = 0;

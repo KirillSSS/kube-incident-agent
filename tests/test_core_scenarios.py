@@ -9,7 +9,7 @@ from unittest.mock import patch
 from experiment_controller.cluster import API_ENV, PROBE_PATH
 from experiment_controller.evidence import timestamp
 from experiment_controller.lifecycle import Lifecycle
-from experiment_controller.scenarios import s02, s03, s04
+from experiment_controller.scenarios import s02, s03, s04, s09
 from experiment_controller.store import DEFAULTS, Failure, now, read, save
 
 
@@ -22,6 +22,7 @@ class Lab:
         self.service_uid = 'service/backend-uid'
         self.path = s02.ORIGINAL
         self.selector = s03.ORIGINAL
+        self.target_port = s09.ORIGINAL
         self.upstream = {'name': 'BACKEND_BASE_URL', 'valueFrom': {'configMapKeyRef':
                          {'name': 'api-config', 'key': 'BACKEND_BASE_URL'}}}
         self.original_upstream = self.upstream
@@ -54,8 +55,8 @@ class Lab:
             raise TimeoutError('model deadline')
 
     def baseline(self):
-        if (self.replicas, self.path, self.selector, self.upstream) != (
-                1, s02.ORIGINAL, s03.ORIGINAL, self.original_upstream):
+        if (self.replicas, self.path, self.selector, self.upstream, self.target_port) != (
+                1, s02.ORIGINAL, s03.ORIGINAL, self.original_upstream, s09.ORIGINAL):
             raise ValueError('Baseline fields have not been restored')
         return {'renderedSha256': 'fixture'}
 
@@ -72,6 +73,8 @@ class Lab:
         container = dict(readinessProbe={'httpGet': {'path': self.path}}, env=[self.upstream])
         spec = dict(replicas=self.replicas, selector=self.selector,
                     template={'spec': {'containers': [container]}})
+        if resource == s09.TARGET:
+            spec['ports'] = [dict(s09.PORT_FIELDS, targetPort=self.target_port)]
         return {'metadata': meta, 'spec': spec}
 
     def run(self, args):
@@ -112,6 +115,8 @@ class Lab:
                                     readinessPath=self.path, upstream=self.upstream)
         return deepcopy(dict(time=now(), workloads=records, backendServiceUid=self.service_uid,
                              backendSelector=self.selector,
+                             backendPorts=[dict(s09.PORT_FIELDS, targetPort=self.target_port)],
+                             backendEndpointPorts=[s09.ORIGINAL if self.contaminate == 'stale-port' else self.target_port],
                              backendSelectorMatches=int(self.selector != s03.BROKEN),
                              backendEndpointCount=int(self.selector != s03.BROKEN and self.replicas != 0),
                              podAppLabels=['api', 'backend'], serviceNames=['api', 'backend']))
@@ -123,13 +128,17 @@ class Lab:
                         fixture=self.contaminate != 'backend')
         self.last_request = str(self.calls)
         healthy = (self.replicas == 1 and self.path == s02.ORIGINAL and self.selector == s03.ORIGINAL
-                   and self.upstream == self.original_upstream)
+                   and self.upstream == self.original_upstream and self.target_port == s09.ORIGINAL)
         return dict(status=200 if healthy else 502, ready=200, fixture=healthy,
                     code=None if healthy else 'UPSTREAM_UNAVAILABLE', requestId=self.last_request)
 
     def change_fields(self, resource, uid, version, changes, guards):
         assert uid == self.guard()[resource] and version == str(self.versions[resource])
-        names = {PROBE_PATH: 'path', '/spec/replicas': 'replicas', s03.SELECTOR: 'selector', API_ENV: 'upstream'}
+        names = {PROBE_PATH: 'path', '/spec/replicas': 'replicas', s03.SELECTOR: 'selector',
+                 API_ENV: 'upstream', s09.PORT_PATH: 'target_port'}
+        if resource == s09.TARGET and any(path == s09.PORT_PATH for path, _, _ in changes):
+            assert guards == s09.PORT_GUARDS
+            guards = ()
         for path, expected in [*guards, *((path, old) for path, old, _ in changes)]:
             assert getattr(self, names[path]) == expected
         if (PROBE_PATH, s02.ORIGINAL, s02.BROKEN) in changes:
@@ -160,7 +169,7 @@ class CoreScenarios(unittest.TestCase):
 
     def test_each_cycle_proves_fault_and_recovers_original_configuration(self):
         from verify_s01 import verify_record
-        for scenario in ('S02', 'S03', 'S04'):
+        for scenario in ('S02', 'S03', 'S04', 'S09'):
             with self.subTest(scenario=scenario):
                 root, cluster = self.fixture()
                 if scenario == 'S02':
@@ -183,6 +192,7 @@ class CoreScenarios(unittest.TestCase):
                 ('S02', 'omit_evidence', 'event'), ('S02', 'contaminate', 'old-pod'),
                 ('S02', 'contaminate', 'stale-event'),
                 ('S03', 'contaminate', 'backend'),
+                ('S09', 'contaminate', 'backend'), ('S09', 'contaminate', 'stale-port'),
                 ('S04', 'omit_evidence', 'log'), ('S04', 'contaminate', 'stale'),
                 ('S04', 'contaminate', 'host')):
             with self.subTest(scenario=scenario, value=value):
@@ -199,7 +209,7 @@ class CoreScenarios(unittest.TestCase):
                 self.assertFalse(manager.slot.exists())
 
     def test_after_commit_interrupt_and_restart_recover_each_partial_mutation(self):
-        for scenario, step in (('S02', 1), ('S02', 2), ('S03', 1), ('S04', 1)):
+        for scenario, step in (('S02', 1), ('S02', 2), ('S03', 1), ('S04', 1), ('S09', 1)):
             for mode in ('crash', 'signal'):
                 with self.subTest(scenario=scenario, step=step, mode=mode):
                     root, cluster = self.fixture()

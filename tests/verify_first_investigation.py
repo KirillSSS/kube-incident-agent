@@ -94,15 +94,15 @@ class Projection(dict):
     """Visible JSON with out-of-band numeric fidelity and verified acquisition provenance."""
 
 
-def precise_project(observation, lengths, offset, exact, wire):
-    view = Projection(project(observation, lengths, offset, wire))
-    source = project(exact, lengths, offset, wire)
+def precise_project(observation, lengths, offset, exact, wire, limit=4000):
+    view = Projection(project(observation, lengths, offset, wire, limit))
+    source = project(exact, lengths, offset, wire, limit)
     view.exact = (source['rows'], source['targetIdentity'])
     view.origin = observation
     return view
 
 
-def project(observation, lengths, offset, wire=None):
+def project(observation, lengths, offset, wire=None, limit=4000):
     rows = observation['rows']
     tool = observation['source']['tool']
     count_limit = 1 if offset == 0 and tool in ('get_deployment', 'get_pod', 'get_service') else 5
@@ -110,7 +110,7 @@ def project(observation, lengths, offset, wire=None):
     size = wire_size = 0
     for length in lengths[offset:]:
         wire_length = wire[end] + (end > offset) if wire is not None else 0
-        if size + length > 4000 or wire_size + wire_length > 4000 or end - offset == count_limit:
+        if size + length > limit or wire_size + wire_length > limit or end - offset == count_limit:
             break
         size += length
         wire_size += wire_length
@@ -183,6 +183,12 @@ def _trace(raw, incident, result, foundation):
     cursors, bindings, event_subjects = {}, {}, {}
     cancelled_collection = False
     shared = foundation and 'reliabilityVersion' in start
+    require('viewBudgetVersion' not in start or shared and start['reliabilityVersion'] == 2
+            and g1.integer(start['viewBudgetVersion'], 1, 1), 'unsupported view budget version')
+
+    def page_limit(observation):
+        from shared_capacity import view_limit
+        return view_limit(start, observation['source']['tool'])
     quota = {}
     planned = None
     failure_reason = None
@@ -191,7 +197,8 @@ def _trace(raw, incident, result, foundation):
 
     def recover(tool):
         eid = tool['evidenceId']
-        return precise_project(*observations[eid], tool['offset'], exact_observations[eid], wire_lengths[eid])
+        return precise_project(*observations[eid], tool['offset'], exact_observations[eid], wire_lengths[eid],
+                               page_limit(observations[eid][0]))
 
     final_only = divert_correction = False
     last_ms = older = 0
@@ -550,8 +557,9 @@ def _trace(raw, incident, result, foundation):
                     exact_observations[eid] = parse_json(line, exact=True)
                     wire_lengths[eid] = row_lengths(line, wire=True) if start['reliabilityVersion'] == 2 else None
                     if wire_lengths[eid] is not None:
-                        require(all(0 < n <= 4000 for n in wire_lengths[eid]), 'row exceeds the shared wire projection bound')
-                expected_views.append(precise_project(observation, lengths, offset, exact_observations[eid], wire_lengths[eid]))
+                        require(all(0 < n <= page_limit(observation) for n in wire_lengths[eid]), 'row exceeds the shared wire projection bound')
+                expected_views.append(precise_project(observation, lengths, offset, exact_observations[eid],
+                                                       wire_lengths[eid], page_limit(observation)))
             else:
                 expected_views.append(project(observation, lengths, offset))
             current = None

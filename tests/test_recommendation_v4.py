@@ -81,6 +81,9 @@ class PreparedRecommendationTests(unittest.TestCase):
         self.assertEqual(self.prepare(parameters={'replicas': True})[0], 'InvalidProposal')
         self.assertEqual(self.prepare(target={'uid': self.legacy['target']['uid']})[0], 'InvalidProposal')
         self.assertEqual(self.prepare(action=['ScaleDeployment'])[0], 'DeniedByPolicy')
+        self.assertEqual(self.prepare(targetName=['api'])[0], 'DeniedByPolicy')
+        with patch.object(preparation, 'evaluate', return_value=('DeniedByPolicy', 'Verified guard failed.')):
+            self.assertEqual(self.prepare(), ('DeniedByPolicy', 'Verified guard failed.', None))
         self.assertEqual(self.prepare(rationale='a' * 500)[0], 'PolicyAccepted')
         self.assertEqual(self.prepare(rationale='a' + ' ' * 500)[0], 'InvalidProposal')
         self.assertEqual(self.prepare(rationale='a' * 507)[0], 'InvalidProposal')

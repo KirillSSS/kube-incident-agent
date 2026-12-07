@@ -52,6 +52,15 @@ observed condition and explain how the chosen change addresses it. Describe plau
 as conditional. Proposed effects are unverified. Omit guarantees, post-change observations, commands and patches."""
 
 
+ENGINEERING_OPERATIONS = """
+Separate the recorded fact from the expected effect of the change in rationale. State plausible side effects and
+what the operator should verify in risk. Replica count alone cannot establish downtime or connection interruption.
+For a rollout, qualify availability by rollout strategy, replacement readiness and termination behavior. A published
+endpoint can be unready or terminating, so verify traffic eligibility and the application path separately. A ConfigMap
+key injected as an environment variable is resolved at container startup, so verify the key and the effective setting
+in replacement Pods. Keep these conditions distinct from observed evidence and avoid guaranteeing recovery.
+"""
+
 def configuration(policy_version, provider, model):
     if policy_version not in (POLICY_VERSION, preparation.POLICY_VERSION) or provider not in MODELS:
         raise ValueError('unsupported Planner contract or provider')
@@ -84,13 +93,19 @@ def response_format():
     return dict(type='json_schema', json_schema=dict(name='recommendation_v1', strict=False, schema=schema))
 
 
-def request(packet, feedback=None, *, policy_version=POLICY_VERSION, provider='groq', model=None):
+def request(packet, feedback=None, *, policy_version=POLICY_VERSION, provider='groq', model=None,
+            engineering=False):
     model = configuration(policy_version, provider, model)
     if packet['diagnosis'] is None:
         raise ValueError('no admitted diagnosis')
     prepared = policy_version == preparation.POLICY_VERSION
     content = json.dumps(packet, separators=(',', ':'), ensure_ascii=False)
-    messages = [dict(role='system', content=INTENT_INSTRUCTIONS if prepared else INSTRUCTIONS), dict(role='user', content=content)]
+    instructions = INTENT_INSTRUCTIONS if prepared else INSTRUCTIONS
+    if engineering:
+        if not prepared:
+            raise ValueError('engineering Planner requires policy v4')
+        instructions += ENGINEERING_OPERATIONS
+    messages = [dict(role='system', content=instructions), dict(role='user', content=content)]
     if feedback:
         messages.append(dict(role='user', content='The prior proposal was invalid. ' + feedback))
     body = dict(model=model, reasoning_effort='medium', messages=messages, stream=False, max_completion_tokens=3000,
@@ -108,7 +123,7 @@ def wire(body):
     return json.dumps(body, separators=(',', ':')).encode()
 
 
-def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', model=None):
+def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', model=None, engineering=False):
     """Request a proposal from the supplied decision source, with one optional shape correction."""
     started = monotonic()
     model = configuration(policy_version, provider, model)
@@ -119,7 +134,8 @@ def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', mode
     if packet['diagnosis'] is not None:
         for _ in range(1 if prepared else 2):
             try:
-                body = request(packet, feedback, policy_version=policy_version, provider=provider, model=model)
+                body = request(packet, feedback, policy_version=policy_version, provider=provider, model=model,
+                               engineering=engineering)
             except ValueError as exc:
                 status, reason = 'PlanningFailed', str(exc)
                 break
@@ -161,6 +177,8 @@ def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', mode
                   attempts=history, physicalDispatches=0, reportedUsage=None)
     if prepared:
         result.update(provider=provider, intent=intent)
+        if engineering:
+            result['promptRevision'] = 'day122'
     return result
 
 

@@ -73,7 +73,16 @@ internal static class Projection
         available = d.Status?.AvailableReplicas, observedGeneration = d.Status?.ObservedGeneration,
         conditions = d.Status?.Conditions?.Select(c => new { c.Type, c.Status, reason = Reason(c.Reason) }) };
 
-    internal static object Pod(V1Pod p) => new { kind = "Pod", ownership = "verified", identity = Identity(p.Metadata),
+    internal static object Pod(V1Pod p, object? controllerChain = null)
+    {
+        var summary = PodSummary(p);
+        if (controllerChain == null) return summary;
+        var row = JsonSerializer.SerializeToNode(summary, Catalogue.Json)!.AsObject();
+        row["controllerChain"] = JsonSerializer.SerializeToNode(controllerChain, Catalogue.Json);
+        return row;
+    }
+
+    private static object PodSummary(V1Pod p) => new { kind = "Pod", ownership = "verified", identity = Identity(p.Metadata),
         phase = p.Status?.Phase, podIP = p.Status?.PodIP, p.Spec.NodeName, p.Metadata.DeletionTimestamp,
         conditions = p.Status?.Conditions?.Select(c => new { c.Type, c.Status, reason = Reason(c.Reason) }),
         containers = p.Status?.ContainerStatuses?.Where(c => Catalogue.App(c.Name)).Select(c => new {

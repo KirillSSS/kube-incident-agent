@@ -12,6 +12,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from experiment_controller.evidence import timestamp
+from experiment_controller.scenarios import s09
 
 
 def require(ok, message):
@@ -133,7 +134,7 @@ def verify(scenario, since, original):
         endpoints = [row for row in endpoint_rows if 'target' in row]
         require(sum(row['endpointCount'] for row in endpoint_rows if 'endpointCount' in row) == len(endpoints),
                 'Incomplete EndpointSlice projection')
-        if scenario != 'S04':
+        if scenario not in ('S04', 'S09'):
             require(no_ready_endpoints(endpoints), 'Unexpected ready endpoint')
         if scenario == 'S01':
             deployment = read('get_deployment', name='backend')[0]
@@ -160,9 +161,18 @@ def verify(scenario, since, original):
                        expected_uid=ident['uid'])
         require(direct['statusCode'] == 200 and direct['body'] == {
             'id': 'item-1', 'name': 'Item One', 'priceCents': 1250, 'available': True}, 'Direct Backend fixture')
-        if scenario == 'S03':
+        if scenario in ('S03', 'S09'):
             service, = read('get_service', name='backend')
-            require(service['appSelector'] == 'unavailable-backend' and service['selectorKeyCount'] == 1 and not endpoints, 'Selector and empty endpoints')
+            if scenario == 'S03':
+                require(service['appSelector'] == 'unavailable-backend' and service['selectorKeyCount'] == 1
+                        and not endpoints, 'Selector and empty endpoints')
+            else:
+                require(service['appSelector'] == 'backend' and service['selectorKeyCount'] == 1
+                        and service['ports'] == [{'name': 'http', 'port': s09.ORIGINAL, 'targetPort': str(s09.BROKEN)}],
+                        'Backend Service ports')
+                require(any((ep.get('conditions') or {}).get('ready') is True
+                            and (ep.get('target') or {}).get('uid') == ident['uid'] for ep in endpoints),
+                        'Ready EndpointSlice member should still match the original Backend Pod')
             (failure,), view = read('probe_http', target='backend', endpoint='item',
                                     outcomes=('Unavailable', 'Timeout'), with_view=True)
             observed_window(view, since)
@@ -197,7 +207,7 @@ def verify(scenario, since, original):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('scenario', choices=['baseline', 'S01', 'S02', 'S03', 'S04'])
+    parser.add_argument('scenario', choices=['baseline', 'S01', 'S02', 'S03', 'S04', 'S09'])
     parser.add_argument('--since', type=timestamp, help='UTC timestamp immediately before injection')
     parser.add_argument('--run')
     parser.add_argument('--original', type=json.loads)

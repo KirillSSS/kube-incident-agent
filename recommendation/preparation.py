@@ -85,7 +85,7 @@ def prepare(packet, response):
     if not v3.exact(intent, 'diagnosisRef', 'action', 'targetName', 'parameters', 'rationale', 'risk'):
         return 'InvalidProposal', 'Change intent requires targetName, parameters, rationale and risk.', None
     name = intent['targetName']
-    if name not in v3.APPS:
+    if not isinstance(name, str) or name not in v3.APPS:
         return 'DeniedByPolicy', 'Selected target name is outside the lab scope.', None
     if not v3.parameters(action, name, intent['parameters']):
         return 'InvalidProposal', f'Parameters violate the {action} contract.', None
@@ -101,7 +101,7 @@ def prepare(packet, response):
                     parameters=intent['parameters'], precondition=pre, rationale=intent['rationale'],
                     risk=intent['risk'], verification=checks_for(action))
     status, reason = evaluate(packet, proposal)
-    return status, reason, proposal
+    return status, reason, proposal if status == 'PolicyAccepted' else None
 
 
 def evaluate(packet, proposal):

@@ -56,7 +56,7 @@ internal static class InvestigationContext
 
     // Measure the whole view envelope in the same nested JSON encoding as the request.
     // The collector bounds the escaped row array payload for this journal version.
-    internal static int FutureViewBytes(Tool tool)
+    internal static int FutureViewBytes(Tool tool, bool boundedSummaryPages = false)
     {
         var time = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(1234567);
         var scope = new { name = new string('a', 63), namespaceProperty = "incident-lab",
@@ -71,7 +71,7 @@ internal static class InvestigationContext
             targetIdentity = tool is Deployment or Pod or Service or Config or Logs or Probe ? scope : null,
             rows = Array.Empty<object>() };
         var json = JsonNode.Parse(JsonSerializer.Serialize(shape, Catalogue.Json))!.ToJsonString(Catalogue.Json);
-        return ChatCompletions.ContextWireBytes(json) + EvidenceSession.ViewCharacters + 1;
+        return ChatCompletions.ContextWireBytes(json) + EvidenceSession.ViewLimit(tool, boundedSummaryPages) + 1;
     }
 
     // Projection equivalence ignores object member order, while preserving array order,

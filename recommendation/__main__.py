@@ -20,16 +20,24 @@ def main():
     parser.add_argument('--format', choices=('text', 'markdown', 'json', 'request'), default='text')
     parser.add_argument('--report-file', type=Path, help='Write a new private Markdown operator report')
     parser.add_argument('--progress', action='store_true', help='Print admission, planning and policy status to stderr')
-    parser.add_argument('--planner-contract', type=int, choices=(3, 4), default=3,
+    parser.add_argument('--planner-contract', type=int, choices=(3, 4),
                         help='Select v3 historical compatibility or v4 deterministic preparation')
-    parser.add_argument('--planner-provider', choices=MODELS, default='groq')
+    parser.add_argument('--planner-provider', choices=MODELS)
     parser.add_argument('--planner-model', choices=MODELS.values())
+    parser.add_argument('--engineering-candidate', action='store_true',
+                        help='Use Day 1.22 operational guidance; defaults to Sol Medium and policy v4')
     keys = parser.add_mutually_exclusive_group()
     keys.add_argument('--planner-key-file', type=Path, help='Use the host Groq credential')
     keys.add_argument('--planner-openai-key-file', type=Path, help='Use the separate host OpenAI credential')
     parser.add_argument('--planner-dispatch-limit', type=int, choices=(1, 2),
                         help='Separately authorized Planner POSTs, including a possible shape correction')
     args = parser.parse_args()
+    args.planner_contract = args.planner_contract or (4 if args.engineering_candidate else 3)
+    args.planner_provider = args.planner_provider or ('openai' if args.engineering_candidate else 'groq')
+    if args.engineering_candidate:
+        if args.planner_contract != 4:
+            parser.error('engineering Planner requires policy v4')
+        args.planner_model = args.planner_model or MODELS[args.planner_provider]
     with_metrics = args.format == 'markdown' or args.report_file is not None
     if args.report_file and (args.format == 'request' or args.report_file.exists() or args.report_file.is_symlink() or
                              not args.report_file.parent.is_dir()):
@@ -78,7 +86,7 @@ def main():
     if args.format == 'request':
         if packet['diagnosis'] is None:
             parser.error('no admitted diagnosis for planning')
-        print(json.dumps(request(packet, **options), ensure_ascii=True))
+        print(json.dumps(request(packet, engineering=args.engineering_candidate, **options), ensure_ascii=True))
         return
     replies = []
     for path in args.reply:
@@ -98,9 +106,9 @@ def main():
     if live:
         from .live import run
         result = run(packet, details, args.export, key_path, args.planner_dispatch_limit, metrics=planner_metrics,
-                     receipt_root=reference_root, **options)
+                     receipt_root=reference_root, engineering=args.engineering_candidate, **options)
     else:
-        result = replay(packet, replies, **options)
+        result = replay(packet, replies, engineering=args.engineering_candidate, **options)
     if args.progress:
         posts = result.get('physicalDispatches')
         print(f"[PLANNER] {result['mode']} | POSTs {posts if posts is not None else 'unknown'}",

@@ -1,5 +1,26 @@
 # Thesis defense runbook
 
+## Dashboard rehearsal
+
+From the repository root on the custodian host, start the read-only dashboard.
+
+```bash
+python3 -B scripts/defense-dashboard.py
+```
+
+Open [the local dashboard](http://127.0.0.1:8765/). The default replay takes the original Day 1.19.1 diagnosis, staged Sol Planner result and controller receipts from `~/.local/state/kube-incident-agent/day119`. The server verifies the artifacts it displays, independently verifies the journal and rechecks the advisory policy. Recorded usage belongs to the original run. Launching and viewing the replay makes zero provider requests.
+
+1. Show **Offline replay**, the symptom and Sol Medium B1 profile. Open the recorded HTTP 502 and zero desired Backend replicas in the timeline.
+2. Show the terminal evidence and explain why the model localized the cause to `Deployment/backend`. Identify the evidence references and remaining uncertainty.
+3. Show the v4 advisory to scale to one, its historical precondition, pending checks and the separate controller recovery receipt. The original controller reset took place before the staged Planner call.
+4. Open **Historical evidence** if asked about repetitions. Use the v4 fixture below to demonstrate denial with zero provider requests.
+
+Use `--state /absolute/path/to/day119` for another custodian copy. If the sealed artifacts are unavailable, use the existing offline fixture and state its provenance. For a separately authorized supervisor session, start `python3 -B scripts/defense-dashboard.py --session "$session" --port 8766`. The viewer polls the Reader's sanitized progress emitted with `--progress`, the verified terminal export, and the Planner and controller receipts. Keep the viewer on loopback and use trusted custodian paths.
+
+The [Day 1.22 candidate and Day 1.23 plan](DAY_1_22_ENGINEERING.md) specify the candidate switches, image verification and proposed authorization limits.
+
+## Preserved demonstration procedures
+
 Use the live-accepted Day 1.14 Reader and the Groq Policy Gate v3 path for the live demonstration. S01 is the primary scenario. Its verified symptom was HTTP 502 on API item lookup while the API stayed locally Ready and Backend desired replicas were zero. S03 is an alternative with a Service selector mismatch and a Ready Backend Pod. The Day 1.12–1.14 S03 evidence spans a live diagnosis and a separately replayed or historical recommendation. A fresh Planner result is conditional on the evidence and policy verdict. [Accepted S01](T05_2_VERIFICATION.md#day-114-integrated-live-acceptance) · [S03 diagnosis and handoff](T05_2_VERIFICATION.md#day-112-sol-diagnostic-capacity-recovery)
 
 ## Offline demonstration
