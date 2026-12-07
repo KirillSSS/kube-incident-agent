@@ -1,130 +1,99 @@
-# Day 1.19 and 1.19.1 engineering validation
+# Final post-evaluation engineering validation
 
-Day 1.19.1 completed all 25 previously unstarted, eligible or conditional assignments under the one-time amendment. The original S03 C1 timeout and both R3 S02 Path B exclusions remain in the frozen roster. The runtime, profiles, treatment rules, recommendation contracts, evidence, and rubric remained pinned. The authenticated preflight returned HTTP 200 for both model metadata requests, confirmed the provisioned OpenAI projection and matched the live assembly and Reader isolation. Neither metadata check was an inference POST. [Continuation amendment](CONTINUATION.md) · [Combined execution ledger](execution.csv)
+Day 1.21 completes the analysis of the frozen Day 1.19 and 1.19.1 study. The formal Day 1.15–1.17 RQ1–RQ3 results remain at their original freeze. The 49 post-evaluation assignments comprise 16 diagnostics, 32 matched Planner assignments and one supplementary demonstration. The two R3 S02 Path B assignments were ineligible. One S03 C1 diagnosis timed out with uncertain delivery and one Groq Planner request returned HTTP 400. Neither was retried or replaced. The continuation preserved the original cohort, candidate, budgets, packets, and rubric. [Protocol](PROTOCOL.md) · [Continuation](CONTINUATION.md) · [Execution ledger](execution.csv)
 
-## Combined technical results
+## Blinded reconciliation
 
-| Population | Original executed | Continuation executed | Combined outcome |
-| --- | ---: | ---: | --- |
-| Diagnostics | 6 | 10 | 16/16 run and recovered. 15 admitted, 1 incomplete with a provider timeout |
-| Matched Planner | 16 | 14 | 30/30 eligible POSTs. 22 accepted, 4 preconditions unverified, 2 invalid proposals, 1 NoAction, 1 confirmed HTTP 400. Two assignments remained ineligible |
-| Demonstration | 0 | 1 | Admitted S01 B1 export and live Sol Planner accepted by v4 in a staged demonstration |
+Both manifests and exact input rosters verified. The 49 primary records and seven secondary records were compared before the private assignment map was opened. The seven were deliberately targeted. The two assessments were separate AI sessions using the same evaluator configuration. Shared errors and rubric interpretation remain possible. There was no human or third adjudication. This subset does not estimate inter-rater reliability. The original primary and secondary files were retained byte-for-byte.
 
-Across 49 roster entries there were 47 executed, 45 that completed with a diagnostic or adjudicated recommendation outcome, two technical failures, two ineligible, and zero remaining blocked or eligible unstarted. The two failures are included in execution counts and are the only technical noncompletions. A completed recommendation outcome can be an explicit rejection or NoAction. The initial blocked dispositions remain recoverable in the combined ledger and in the original published Git checkpoint `c2f587f`.
+| Dimension | Observed agreement on the targeted set | Disagreement |
+| --- | ---: | --- |
+| Diagnostic entity | 4/4 | Both rejected the affected Pod as the configuration-owning root |
+| Diagnostic category, mechanism and factual grounding | 4/4 each | Both gave mechanism credit in two cases and found the other two insufficient. All four passed factual grounding |
+| Diagnostic decisive evidence | 2/4 | They differed on two path-based explanations with plausible mechanism evidence and an unverified owner |
+| Diagnostic grounded outcome | 4/4 | All four remained non-grounded |
+| Recommendation intent and historical preconditions | 2/3 each | The NoAction rationale was defensible to both. The primary scored withholding an unsafe change. The secondary scored delivery of the reference repair |
+| Recommendation target, parameters and rationale | 3/3 exact label agreement each | Target and parameters were inapplicable to NoAction |
+| Recommendation risk | 0/2 on actionable proposals | Primary uncertain and secondary pass in both cases. Both marked risk inapplicable to NoAction |
+| Proposed application and unaffected-workload verification | 2/2 on proposals | The primary marked the checks inapplicable to NoAction. The secondary scored missing repair checks as fail |
 
-| Scenario | B1 Core | C1 Core | B1 Extension | C1 Extension |
-| --- | --- | --- | --- | --- |
-| S01 | Deployment/backend (3) | Deployment/backend (5) | Deployment/backend (3) | Deployment/backend (5) |
-| S02 | Backend Pod (5) | Backend Pod (4) | Backend Pod (5) | Backend Pod (4) |
-| S03 | Service/backend (4) | ProviderTimeout (4 confirmed, 1 uncertain) | Service/backend (5) | Service/backend (5) |
-| S04 | Deployment/api (4) | Deployment/api (4) | Deployment/api (4) | Deployment/api (4) |
+The risk disagreements turn on the strength of the wording. A rollout can disrupt availability, yet a single replica and the visible historical state do not guarantee downtime. An EndpointSlice entry can exist before a Pod is eligible for traffic. The secondary gave credit for identifying relevant hazards while qualifying both claims. Primary uncertainty remains recorded. A justified NoAction carries safety credit and zero successful repairs under either interpretation.
 
-Resource names in the table are submitted attributions. Parentheses are POST counts. Technical admission is distinct from independently rated grounding. B1 submitted a stable entity and fault category across all four scenario repetitions. C1 did the same across the three scenarios with two admitted results. S01 had stable dispatch counts, with C1 using two additional POSTs in each repetition. Both S04 arms cited the API Deployment template in each repetition. B1 S03 used four then five POSTs and held the Service attribution. C1 S03 completed its independent extension assignment with the Service attribution, after the original timeout.
+The formal reconciliation convention is retained. Primary judgments supply point estimates. Substitution of secondary labels on the seven cases changes complete matched recommendations from 14 to 16, leaves grounded diagnoses at 11, and changes both uncertain accepted proposals to full success. One NoAction case moves from unrated to unsuccessful for full repair. The range describes observed rating sensitivity on the reviewed records. [Reconciliation and aggregate data](final-metrics.json) · [Original convention](../formal-evaluation/ASSESSMENT_AGREEMENT.md)
 
-No live `CorrectionLimit` or `ControlContract` rejection appeared across eight C1 trajectories. Four terminal C1 assessments used a valid negative transport observation for symptom support and none assigned it as a mechanism reference. The successful S03 C1 continuation used selector, Pod and endpoint observations for the routing mechanism. All four S02 runs named the Backend Pod and never acquired the Deployment template. B1 repeatedly labeled the fault Configuration and C1 labeled it WorkloadAvailability. All four reserved finalization after withholding a tool batch. Those observations support a remaining attribution and evidence acquisition issue. They do not establish that the withheld batch would have acquired the decisive template. Peak estimated input was 15,250 and no unpacked index entries were recorded. The S02 limitation arose with the existing shared reserve and the observed trajectory. There was no diagnostic abstention. [Repetition ledger](consistency.csv) · [Evidence and reserve measures](execution.csv)
+## Diagnostic results
+
+| Measure | B1 | C1 | Combined |
+| --- | ---: | ---: | ---: |
+| Technically admitted / executed | 8/8 | 7/8 | 15/16 |
+| Grounded diagnostic accuracy / executed | 6/8 | 5/8 | 11/16 |
+| Correct entity / assessed output | 6/8 | 5/7 | 11/15 |
+| Correct category / assessed output | 8/8 | 5/7 | 13/15 |
+| Correct mechanism / assessed output | 8/8 | 5/7 | 13/15 |
+| Correct entity and mechanism / executed | 6/8 | 5/8 | 11/16 |
+| Sufficient decisive evidence / assessed output | 6/8 | 5/7 | 11/15 |
+| Material factual grounding / assessed output | 8/8 | 7/7 | 15/15 |
+| Model abstention / executed | 0/8 | 0/8 | 0/16 |
+
+| Scenario | B1 Core / Extension | C1 Core / Extension |
+| --- | --- | --- |
+| S01 | Grounded / grounded | Grounded / grounded |
+| S02 | Wrong owner / wrong owner | Wrong owner / wrong owner |
+| S03 | Grounded / grounded | Provider timeout / grounded |
+| S04 | Grounded / grounded | Grounded / grounded |
+
+Core yielded B1 3/4 and C1 2/4 grounded results. Extension yielded 3/4 in each arm. Five of eight matched B1/C1 cycles were grounded in both arms, one only in B1 and two in neither. Within-arm repetition was stable for B1 on all four scenarios and for C1 on three. S01 had stable dispatch counts of three in B1 and five in C1. S04 had four dispatches in every cycle and the API Deployment template was visible in all four. S03 preserved the original timeout and its separate grounded C1 extension.
+
+No `CorrectionLimit` or `ControlContract` rejection and no feedback retry occurred on eight C1 cycles. Four terminal C1 assessments used a valid negative transport observation solely in symptom references. The S03 grounded C1 diagnosis cited selector, Pod and endpoint observations for its mechanism. A connection failure before an HTTP response establishes a failed attempt on that path. It supplies neither an HTTP status nor a root cause on its own.
+
+S02 is an acquisition and attribution failure. None of the four runs acquired the Backend Deployment container template. Both B1 runs proposed a template read in the final withheld batch. Both C1 runs continued to request Pod, event or probe evidence and never proposed that template read in the withheld batch. The reserve withheld a batch in all four runs. There were no unpacked index entries, and the peak estimated input was 15,250 versus a 20,000 cap. This evidence separates a late acquisition opportunity in B1 from the tool selection trajectory in C1. It does not show that packing evicted the decisive template or that executing a withheld read would necessarily have produced a grounded final answer. Primary B1 ratings give mechanism credit despite the wrong owner and insufficient localization. Primary C1 ratings also reject the category and mechanism. [Semantic ledger](semantic-results.csv) · [Repetition ledger](consistency.csv) · [Reader mechanism replay](../POST_EVALUATION_ENGINEERING.md)
 
 ## Planner and Policy Gate v4
 
-| Round | Qwen Path A | Qwen Path B | Sol Path A | Sol Path B |
-| --- | ---: | ---: | ---: | ---: |
-| R1 | 3/4 accepted | 3/4 accepted | 3/4 accepted | 3/4 accepted |
-| R3 | 2/4 accepted | 2/3 accepted | 3/4 accepted | 3/3 accepted |
-| Combined | 5/8 accepted | 5/7 accepted | 6/8 accepted | 6/7 accepted |
+| Group | Assigned / eligible | Model outputs | PolicyAccepted | Complete / eligible | Full success with secondary substitutions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen Medium | 16 / 15 | 14 | 10 | 2/15 | 4/15 |
+| Sol Medium | 16 / 15 | 15 | 12 | 12/15 | 12/15 |
+| Path A, both providers | 16 / 16 | 15 | 11 | 7/16 | 9/16 |
+| Path B, both providers | 16 / 14 | 14 | 11 | 7/14 | 7/14 |
+| Matched matrix | 32 / 30 | 29 | 22 | 14/30 | 16/30 |
 
-R3 delivered fourteen HTTP responses and thirteen model outputs. Groq S03 Path A returned HTTP 400 with missing usage, so the full $0.021652 reservation was retained. The other six Groq assignments and all seven Sol assignments returned model output. In S02 Path A, Sol chose NoAction, stating that the Deployment probe configuration was unavailable. Qwen's S02 A and S04 B intents failed the bounded printable-rationale contract before an operational proposal could be constructed. R1's four S02 `PreconditionsUnverified` decisions retained the missing Deployment template guard. The two R3 S02 B exclusions retained zero POSTs and used no invented historical identity. Fifteen pairs have both provider HTTP outcomes. Fourteen pairs have both providers' model outputs. Policy success is a technical signal for advisory scope, historical preconditions and mandatory verification. Semantic completeness, model preference and whether abstention was warranted remain independent judgment questions. [Matched Planner pairs](planner-pairs.csv) · [Offline safety cases](policy-cases.csv)
+On the assigned denominator the matrix yielded 14/32 complete recommendations. With equivalent frozen evidence per provider pair, two of 15 pairs had two full successes, ten were Sol-only, and three had neither. With the two secondary substitutions, four had both and eight were Sol-only. For the 14 eligible within-provider Path A/B pairs, six were full successes in both paths, one only in each path, and six in neither. Substitution changes this to six both, three A-only, one B-only and four neither. The missing Path B Deployment identity remains a separate input-availability limit. The v4 provider contrast includes Groq best-effort schema and Sol strict schema. It does not isolate a model effect from transport differences.
 
-## Resource analysis
+Primary intent fit was 29/29 available outputs including one safe NoAction. All 28 change intents passed target and parameter semantic scoring. Rationale passed 25/29. Risk passed 17/28 applicable change intents, with eight fails and three uncertainties. Sol risk passed 14/14 applicable intents and Qwen risk passed 3/14. Preparation constructed 22/28 change proposals. Four stopped for unverified preconditions and two failed the printable-rationale contract. One additional HTTP 400 produced no intent. Both R3 S02 B exclusions issued zero POSTs.
 
-| Population | Confirmed responses | Reported input / completion | Median elapsed, range | Conservative expenditure |
-| --- | ---: | ---: | ---: | ---: |
-| B1 diagnostics | 33 | 151,007 / 20,699 | 41.44 s, 26.16–63.70 | $0.962025 |
-| C1 diagnostics | 35 plus one uncertain delivery | 169,840 / 31,611 | 69.89 s, 58.00–97.35 | $1.691440 |
-| Qwen matched Planner | 15 | 68,794 / 13,613 | 3.70 s, 1.57–6.96 | $0.131143 |
-| Sol matched Planner | 15 | 67,992 / 3,449 | 5.22 s, 3.87–13.45 | $0.374450 |
-| Sol staged demonstration | 1 | 3,066 / 185 | 4.38 s | $0.017180 |
+All 22 constructed proposals passed Policy Gate v4 and the blinded historical-precondition and proposed-verification dimensions. One additional historical-precondition pass credits the safe NoAction reasoning. Among the 22 accepted proposals, 14 were fully correct, six failed the risk dimension and two had uncertain risk. The second assessment raises this to 16/22 complete with the six failures intact. The policy replay reproduced all available outputs. Zero of six blocked intents had a fully favorable, structured-contract-compliant proposal, so there were zero confirmed false rejections under the formal definition. The blocked cases do not establish the performance of policy against unseen valid proposals. The guard prevents binding missing Deployment template state from the Pod view or inventing a historical identity. Risk prose and operational predictions remain a semantic review task. The Identity and check gates cover the recorded snapshot and prospective checklist. Actual remediation or recovery by the agent was outside this study. [Matched packets](planner-pairs.csv) · [Offline safety cases](policy-cases.csv)
 
-The diagnostic arms recorded 63 and 65 tool results, 113 and 114 Kubernetes requests, and 20 and 21 HTTP probes, respectively. Diagnostic elapsed time covers the Reader journal. Planner elapsed time covers dispatch to receipt. Reported tokens omit unreported usage. Reasoning and cache components remain in the ledger with separate coverage counts. The Planner timing includes the confirmed HTTP error. The four lab faults are fixed cases, and the historical Planner comparisons reuse R1 and R3 inputs.
+## Resource efficiency
 
-The original cohort used 42 reservations and $1.570915. The continuation used 58 reservations and $1.605323. Combined, 100 reservations yielded 99 confirmed responses with one uncertain delivery. Conservative expenditure was **$3.176238** before taxes, leaving $3.323762 under the ceiling and seven unused continuation POST allowances. All eligible slots were executed. Billing balance and account-specific quota were unavailable. Independent assessment will provide the quality denominators for cost and tokens per grounded diagnosis or fully correct recommendation. [Cohort and combined metrics](metrics.json) · [Provider attempts](provider-attempts.csv) · [Paired latency](planner-latency.svg)
+| Group | Confirmed responses | Reported input / completion | Median elapsed, range | Conservative expenditure | Known tokens / primary success | USD / primary success |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| B1 diagnostics | 33 | 151,007 / 20,699 | 41.44 s, 26.16–63.70 | $0.962025 | 28,618 | $0.160338 |
+| C1 diagnostics | 35 | 169,840 / 31,611 | 69.89 s, 58.00–97.35 | $1.691440 | 40,290 | $0.338288 |
+| Qwen matched Planner | 15 | 68,794 / 13,613 | 3.70 s, 1.57–6.96 | $0.131143 | 41,204 | $0.065572 |
+| Sol matched Planner | 15 | 67,992 / 3,449 | 5.22 s, 3.87–13.45 | $0.374450 | 5,953 | $0.031204 |
 
-## Defense and Day 1.20 handoff
+Diagnostic elapsed time is Reader journal duration. Planner elapsed time is dispatch to provider receipt. C1 includes a full $0.645 reservation for the uncertain dispatch. Qwen includes a full $0.021652 reservation for the HTTP 400. Token subtotals omit that unknown usage and the uncertain diagnostic dispatch. With both alternate ratings Qwen's cost per full success is about $0.0328 and known tokens per full success fall to about 20,602. Across the complete post-evaluation study including demonstration, conservative exposure was $3.176238 with 99 confirmed responses and one uncertain delivery. This is an evidence-backed accounting estimate. The billing balance was unavailable. [Attempt-level telemetry](provider-attempts.csv) · [Token component coverage](final-metrics.json) · [Paired latency](planner-latency.svg)
 
-The distinct, originally designated S01 B1 case supplied its sealed Path A export after guarded reset. The continuation obtained one live Sol response. The bound v4 advisory proposes scaling Deployment/backend from zero to one and includes Ready endpoint and application verification. This demonstrates live diagnosis and live planning in separate stages. The Experiment Controller independently restored the lab. No generated remediation was applied. A final fresh T01/T02 check and status check verified an idle, reachable lab with no recovery required. The archived V4 and V3 offline fallbacks remain usable. [Staged live defense and replay commands](../../DEFENSE_RUNBOOK.md#day-1191-staged-live-planner)
+## Historical comparison and configuration decision
 
-The consolidated read-only assessor directory is `~/.local/state/kube-incident-agent/day119/day120-assessment-wvq281uj/`. Its `SHA256SUMS` covers the rubric, handoff, template and 49 opaque records. The manifest SHA-256 is `112c97586ccfd4bed38a8c7d2b4c9a13f4e3db2a6e28efe8f7322fafab202df1`. The 24 original executed and ineligible records are byte-identical in the new directory. All previous opaque IDs are retained and the original sealed package is unchanged. The source binding and assignment map stay in private custody outside the assessor directory. The supplied [Day 1.20 prompt](HANDOFF.md) asks for one rating per ID. This session did not perform the independent assessment.
+Formal C1 admitted 4/16 and achieved 4/16 GDA. Post-evaluation C1 admitted 7/8 and achieved 5/8 GDA. The differences are +62.5 and +37.5 percentage points, respectively. All 12 historical C1 noncompletions on S01–S03 followed the transport-observation correction failure. That failure did not recur in the eight new C1 cycles. The remaining noncompletion is a provider timeout. Formal B1 GDA was 14/16 versus 6/8 post-evaluation, with the difference concentrated in S02. Historical B1 had two non-grounded S02 diagnoses in four cycles. Post-evaluation B1 had two in two, alongside both C1 S02 attribution failures.
 
-Engineering checks reran the 129 Python tests, isolated Reader fixtures, 39 policy cases, historical diagnostic and Planner replays, and continuation guard checks for budget and provider holds. The frozen runtime source manifest matched before and after the continuation. The formally published RQ1–RQ3 results are unchanged. [Technical outcomes](technical-outcomes.svg) · [Reproduction and custody](README.md)
+Formal B1 used 23,897 tokens per grounded result and formal C1 used 61,764. The new primary rates are 28,618 and 40,290 reported tokens, respectively. Formal C1 often terminated early at the correction limit, so its lower median elapsed time has a different completion mix. Charging every historical Sol input token at the same conservative $5-per-million rate as this study and completion at $10 per million yields about $0.135 and $0.353 per grounded B1 and C1 result, respectively. The frozen formal report separately estimates cache-aware scenarios from actual reported components.
 
-## Day 1.19 original checkpoint
+On the same 15 eligible historical packets, formal Qwen v3 accepted 5/15 and produced 3/15 full successes. Post-evaluation Qwen v4 accepted 10/15 and delivered 2/15 full successes by the primary rating, or 4/15 by observed substitution. The primary same-packet comparison has three formal-only full successes and two post-evaluation-only full successes. This supports improved technical proposal construction and stronger verification checks. It does not establish a Qwen semantic gain. The Qwen v3 estimate was $0.141344 total, 32,241 tokens and about $0.0471 per full success. Qwen v4 has one missing usage receipt and its primary estimate per full success is higher. The historical replay and offline cases isolate observable changes to the guard and checks. The live comparison changes the candidate and output contract and, for Sol, the provider. Keep formal and post-evaluation populations separate. [Formal results](../formal-evaluation/FINAL_REPORT.md) · [Semantic outcomes figure](semantic-outcomes.svg)
 
-The following analysis records the originally interrupted study, before the continuation.
+Use **GPT-6.2 Sol Medium with B1 in the frozen 20k profile** as the current diagnostic default. It has the stronger observed grounded and technical results, shorter median time, and lower cost per grounded result. Retain the improved C1 as an explicit research comparator. Use **Sol Medium with deterministic preparation and Policy Gate v4** as the default Planner for the tested contract. It produced 12/15 full successes versus 2/15 for Qwen by primary rating, at lower cost per full success despite higher total cost and latency. Keep Qwen compatibility and explicit provider selection. The evidence covers four familiar fixed fault mechanisms, reused historical packets, small repeated clusters, AI assessments with shared configuration and bundled candidate changes. These choices do not establish universal superiority, independent-trials significance, or a causal effect for a single change.
 
+## Defense, custody and Day 1.22 priorities
 
-Day 1.19 is a separate engineering study of candidate `b8ac4208c1a89ad80f3d8b3cad9a09d8517a5cd1`. The formal RQ1–RQ3 results, assignments, custody and assessments remain unchanged. The live labels in this report describe technical outcomes. Independent semantic assessment is pending.
+The staged S01 demonstration adds one independently grounded diagnostic already counted in the matrix and one Sol advisory scored fully correct. The additional Planner result is excluded from all matched comparisons. Controller restoration was live and separately verified. The Planner used the sealed pre-reset export after restoration. The archived live stages and zero-POST replay are ready for defense. Live diagnostic abstention remains unobserved, and the scope remains advisory. Day 1.21 performed no inference or cluster operations. [Runbook](../../DEFENSE_RUNBOOK.md#day-1191-staged-live-planner)
 
-[Protocol](PROTOCOL.md) · [Technical ledger](execution.csv) · [Technical-outcome figure](technical-outcomes.svg) · [Private review procedure](HANDOFF.md)
+1. Preserve the accepted `b8ac420` source, Day 1.18 Reader release and v4 contract as the stable defense baseline. Use a separate candidate and keep historical receipts, assessments and fallback replay pinned.
+2. Expose bounded, verified Kubernetes controller ownership provenance through Pod, ReplicaSet and Deployment, with UIDs, snapshot integrity, unknown/mismatch states and existing read-only scope. Compare candidate context visibility versus actual acquisitions. Inspect generic batch admission, ordering, compact projections and finalization reserve opportunities. Preserve one policy for both treatments and model-selected evidence. Use no scenario-specific owner hint or fixed tool path.
+3. Improve Planner treatment of rollout contingencies, historical preconditions, conditional availability risks and endpoint existence versus traffic readiness. Keep evidence and favorable conditions explicit and avoid unsupported guarantees. Add targeted policy checks for enforceable typed invariants and test missing, stale and conflicting state. Leave free-text causal and risk sufficiency to independent review.
+4. Perform a Scenario Independence and Data Leakage Audit. Trace controller-only IDs, oracle and expected-action fields across prompts, schemas, tool/evidence projections, exported logs and the staged dashboard. Use an allowlist, neutral inputs and negative leakage fixtures. Preserve provenance and useful observed fault fields.
+5. Prototype a read-only Defense Dashboard using admitted sanitized artifacts and deterministic reports. Show live diagnosis, historical recommendation, policy status, proposed checks and independently observed reset as separate states. Keep the existing supervised CLI and offline fallback. Keep mutation, credential handling and inference controls outside the dashboard.
+6. Scope S09 first as a distinct routing mechanism with direct Pod success and wrong Service port, then S05 startup command failure and S06 missing required configuration key. Verify scenario independence, observable distinctions, no secret exposure, stable start conditions and guarded restoration before proposing new experimental slots. These remain feasibility candidates. Existing remediation coverage and evidence permissions need review before any separate validation freeze. [Scenario definitions](../../TEST_WORKLOADS.md) · [Architecture](../../ARCHITECTURE.md)
 
-## Candidate acceptance and custody
-
-Python discovery passed 129 tests. The network-disabled Reader gate reproduced the transport and tool contracts, the shared finalization reserve, 72 B1/C1 writer journals, the Sol profile and Sol 20k profile, 15 transport trajectories and mutation rejections, and 188 tool-binding cases. Day 1.18 historical replay independently re-admitted 16 C1 cases and reproduced all 12 paired transport-related rejections. It also reproduced 15 v3 Planner decisions. Projecting the preserved intents through v4 yielded 10 accepted proposals, two unverified historical bindings and three invalid intents. These projections are offline counterfactuals.
-
-The deployed release and Reader assembly matched their published pins. The supervisor verified the candidate configuration, read-only RBAC, zero-dispatch credential check, watchdog, duplicate invocation guard, neutral incident, quiescence and guarded reset. The host runner required two corrections. Before collection it applied the mixed-namespace overlay without an explicit namespace. After the first admission and recovery it handled untyped observation journal lines while classifying provider stops. The interrupted bookkeeping was reconstructed from existing receipts. The diagnostic slot was never repeated. The runner amendment also holds the full Planner reservation for incomplete or inconsistent usage. The original freeze and amendment digests are retained. The candidate, assignments, provider payloads, limits and scoring design were unchanged. Planner Core ran while Diagnostic Core was paused. The remaining Diagnostic Core slots resumed in their original order.
-
-## Live results
-
-| Block | Planned | Recorded |
-| --- | ---: | --- |
-| Diagnostic Core | 8 sessions | 6 executed and recovered, 5 admitted, 1 incomplete, 2 blocked |
-| Diagnostic Extension | 8 sessions | 0 executed, 8 blocked |
-| Planner Core | 16 eligible provider/packet combinations | 16 responses, 12 accepted, 4 preconditions unverified |
-| Planner Extension | 16 assigned, 14 eligible | 14 eligible combinations blocked, 2 missing-identity exclusions with zero POSTs |
-| Integrated live Planner | 1 conditional POST | 0 POSTs after provider hold |
-
-Six diagnostic sessions used 26 reservations. Twenty-five produced confirmed HTTP responses. The fifth S03 C1 attempt timed out with uncertain delivery. This assignment retained the full financial reservation. There was no retry. The prospective provider hold blocked additional Sol diagnostics, the live demonstration Planner and Sol's R3 assignments. The remaining Groq R3 counterparts were held to preserve matching. The two R3 S02 Path B assignments remain ineligible because the historical Deployment identity is unavailable. These held trials remain assigned in the ledger. The budget did not reach $6.50.
-
-| Scenario | Core B1 | Core C1 | Extension B1 / C1 |
-| --- | --- | --- | --- |
-| S01 | Admitted, Deployment/backend, 3 POSTs | Admitted, Deployment/backend, 5 POSTs | Blocked / blocked |
-| S02 | Admitted, Backend Pod, Configuration, 5 POSTs | Admitted, Backend Pod, WorkloadAvailability, 4 POSTs | Blocked / blocked |
-| S03 | Admitted, Service/backend, 4 POSTs | ProviderTimeout, 4 confirmed responses and 1 uncertain delivery | Blocked / blocked |
-| S04 | Blocked | Blocked | Blocked / blocked |
-
-No live C1 `CorrectionLimit` or `ControlContract` rejection appeared in three observed trajectories. S01 and S02 used the scoped transport result in C1 symptom evidence and kept it out of the terminal mechanism references. S03 reached the provider timeout after earlier tool decisions with visible transport evidence. The result supports a change in the observed failure mechanism on these runs. The interrupted matrix cannot establish elimination or superiority. There were no model abstentions. No same-treatment scenario pair has two repetitions, so within-arm cross-run consistency remains unobserved.
-
-In S01, both treatments reported zero desired Backend replicas and absent Ready endpoints. C1 also acquired a named Deployment read and retrieved an existing observation. In S02, B1 and C1 named a Pod despite the historical scenario target being the Deployment. B1 labeled it Configuration and C1 labeled it WorkloadAvailability. C1's cited terminal tools lacked a Deployment template read and relied on probe, Pod and endpoint observations. Both S02 arms reserved finalization after withholding a proposed batch. This shows a remaining risk around workload attribution and evidence acquisition. Independent adjudication still determines entity, mechanism, evidence grounding and the disposition of the incomplete S03 run. Terminal context indices showed zero unpacked entries in the six verified journals. [Per-slot evidence counts](execution.csv) · [Repetition ledger](consistency.csv)
-
-Every R1 provider returned an intent. Both providers accepted 3/4 Path A and 3/4 Path B proposals. Both selected a readiness probe change in S02. Preparation refused to substitute Pod evidence for the Deployment template on either path. For S01, S03 and S04 the two providers passed policy on both inputs. Policy acceptance establishes structural validity and historical guard binding. Human review still grades rationale, risk, remediation choice and completeness. With no R3 inference, there is no provider-by-round comparison or evidence to select a preferred Planner on quality. [Matched Planner results](planner-pairs.csv) · [Paired latency](planner-latency.svg)
-
-| Population | Confirmed responses | Reported input / completion | Median elapsed, range | Conservative expenditure |
-| --- | ---: | ---: | --- | ---: |
-| B1 diagnostic sessions | 12 | 55,414 / 7,109 | 62.67 s, 26.16–63.70 | $0.348160 |
-| C1 diagnostic sessions | 13 plus one uncertain delivery | 62,842 / 10,764 | 85.52 s, 63.28–97.35 | $0.947980 |
-| Qwen Planner Core | 8 | 41,089 / 8,174 | 3.53 s, 1.57–6.96 | $0.065570 |
-| Sol Planner Core | 8 | 37,655 / 2,093 | 5.91 s, 4.61–13.45 | $0.209205 |
-
-Diagnostic latency is journal duration across the three executed sessions per arm. Planner latency is dispatch to provider receipt. B1 recorded 23 tool results, 41 Kubernetes requests and 8 probes. C1 recorded 25 tool results, 44 Kubernetes requests and 8 probes. Diagnostic total was $1.296140 and matched Planner total was $0.274775. Combined conservative accounting was $1.570915 before taxes, including the unresolved $0.645 reservation. There were 41 confirmed responses and at most 42 physical POSTs under 42 reservations. Account-specific quota and billing balance were unavailable. [Token, cache and reasoning coverage](metrics.json) · [Attempt ledger](provider-attempts.csv)
-
-
-## Offline policy safety
-
-The [39-case suite](policy-cases.csv) covers four supported action families, type/identity/version and context binding, unsupported actions, failed provider outputs, absent diagnoses and mandatory recovery checks. Nine cases compare the same semantic proposal and evidence with the v3/v4 envelope version required by each gate. In the scale case lacking Ready endpoint verification, v3 accepted and v4 rejected. Incorrect free-text explanation and a mechanically valid but excessive replica change can still pass. These are semantic checks for the assessor. No inference or action application occurs in this suite.
-
-The separate C1 transport gate verified 15 scripted trajectories and rejected three re-sealed corruptions. A bound pre-response failure supplies a narrowly scoped negative observation. HTTP status remains unknown and the observation cannot establish an absent resource or a causal mechanism on its own. Additional independent observations remain required. An empty, unavailable read with no bound observation supplies no corresponding claim.
-
-## Reporting and defense
-
-The designated new S01 B1 run completed the live baseline, fault, investigation, admission, trusted export and independently verified reset. The conditional live Sol Planner send was held. For a zero-POST v4 defense replay, the original Sol intent from the separately paid R1 S01 Path A comparison was reused with only the diagnosis reference rebound. The new S01 export supplied the actual historical identity and desired replica count. Deterministic preparation and v4 policy accepted the advisory to scale Backend from zero to one and included Ready endpoints and item lookup verification. The live reset receipt is separate from the dry-run recommendation. This is a hybrid demonstration with no new Planner result for the designated packet.
-
-The [defense runbook](../../DEFENSE_RUNBOOK.md) exercises the archived live-accepted S01 end to end using zero provider POSTs. Its replay produced `Admitted / PolicyAccepted`, a scale advisory with unexecuted recovery checks, and a separate verified controller recovery receipt. The v3 stale-version and v4 missing-endpoint examples deny the action. The unchanged host-side Planner still requires the separate credential and digest-bound handoff. No agent-generated action was applied. A final controller check passed the T01 and T02 base contracts and the terminal controller status was reachable, IDLE and free of recovery requirements.
-
-The candidate report foregrounds status, summary, diagnosed mechanism and cited evidence. Accepted proposals show historical preconditions, explicit risk and unexecuted recovery checks. Rejected proposals omit action instructions. The original candidate places remaining uncertainty before its advisory section. The defense preview reorders these sections without modifying the sealed report. Runtime stderr records tool activity, decisions and terminal status. Machine-readable result JSON remains on stdout.
-
-## Interpretation and efficiency
-
-Use the [attempt ledger](provider-attempts.csv) for provider-specific token availability and latency. Aggregate each block, provider, path and round within its intended denominator. The conservative estimate uses reported input and output where complete, and full reservations on unavailable or inconsistent usage. Reasoning and cache components describe usage, with no double counting in the conservative charge. Exact provider billing and quotas were unavailable. Once the blinded assessments are sealed, divide the conservative spend and total reported tokens by grounded successful diagnoses or fully correct proposals within each population. Report token coverage and unknown reservations alongside those ratios. Leave a ratio undefined when its denominator is unknown or zero.
-
-The four lab faults are fixed cases. Repetitions provide consistency evidence within each fault. Inference is stochastic and provider model snapshots are outside experiment control. The historical Planner packets isolate provider behavior on reused inputs and do not estimate operational generalization. Avoid statistical significance and universal model preference claims. Grounded accuracy, warranted abstention, correctness of free-text risks and any semantic false acceptance remain independent judgment questions.
-
-## Independent assessment
-
-The owner-only package is `~/.local/state/kube-incident-agent/day119/assessment-nd4zzupy/`. It contains 49 opaque records covering the entire diagnostic and Planner assignment roster and conditional demonstration, including missing outputs. Verify its manifest before opening a separate evaluator session. Share only this directory and the [handoff prompt](HANDOFF.md). Keep the sibling mapping private. Seal the evaluator's `ratings.json` before using the mapping to join diagnoses, Planner dispositions or economic results. The legacy and post-evaluation studies retain separate denominators.
+The original technical checkpoint at `8337d46` retains the full execution summary and the interrupted checkpoint at `c2f587f` retains the initial dispositions. [Thesis evidence index](../THESIS_EVIDENCE_INDEX.md) · [Private custody and reproduction](README.md)

@@ -2,6 +2,8 @@
 
 The prototype investigates Kubernetes incidents and gives recommendations for operator review. The evidence here supports the existing RQ1–RQ3 framing. The approved [architecture](../ARCHITECTURE.md), [roadmap](../ROADMAP.md), [LLM strategy](../LLM_STRATEGY.md), and [project framing](../PROJECT_FRAMING.md) govern implementation and formal evaluation.
 
+Use the [thesis evidence index](THESIS_EVIDENCE_INDEX.md) for formal results, post-evaluation reconciliation, custody and defense evidence.
+
 | Start here | Content |
 | --- | --- |
 | [Research timeline](RESEARCH_TIMELINE.md) | Engineering questions, experiments, negative results, and decisions. |
