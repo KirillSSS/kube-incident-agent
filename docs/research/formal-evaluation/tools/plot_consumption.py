@@ -87,6 +87,43 @@ def plot_status():
     (directory / 'figures/formal-slot-dispositions.svg').write_text('\n'.join(parts)+'\n')
 
 
+def plot_grounded_outcomes():
+    directory = Path(__file__).resolve().parents[1]
+    metrics = json.loads((directory / 'data/final-metrics.json').read_text())
+    rows = [('Sol B1', metrics['sol']['B1']), ('Sol C1', metrics['sol']['C1']),
+            ('Planner A', metrics['planner']['A']), ('Planner B', metrics['planner']['B'])]
+    parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="820" height="340" viewBox="0 0 820 340" role="img">',
+             '<title>Grounded diagnostic and complete advisory outcomes</title>',
+             '<desc>Bars show technical admission or Planner execution and complete semantic success over assigned slots.</desc>',
+             '<rect width="820" height="340" fill="white"/>',
+             '<g font-family="DejaVu Sans, sans-serif" fill="#162230">',
+             '<text x="24" y="34" font-size="21" font-weight="bold">Technical attainment and complete semantic outcomes</text>',
+             '<rect x="24" y="56" width="18" height="13" fill="#dae4ed"/>',
+             '<text x="49" y="67" font-size="13">Admitted diagnosis or executed Planner slot</text>',
+             '<rect x="385" y="56" width="18" height="13" fill="#246b9f"/>',
+             '<text x="410" y="67" font-size="13">Grounded diagnosis or complete recommendation</text>']
+    left, width = 142, 480
+    for tick in range(0, 101, 25):
+        x = left + width * tick / 100
+        parts.extend((f'<path d="M{x} 86V280" stroke="#e1e7ed"/>',
+                      f'<text x="{x}" y="302" text-anchor="middle" font-size="12">{tick}%</text>'))
+    for i, (name, row) in enumerate(rows):
+        y = 95 + i * 49
+        denominator = row['assigned']
+        technical = row.get('coverage', row['executed'])
+        success = row['success']
+        parts += [
+            f'<text x="24" y="{y+17}" font-size="14">{name}</text>',
+            f'<rect x="{left}" y="{y}" width="{width*technical/denominator:.1f}" height="22" fill="#dae4ed"/>',
+            f'<rect x="{left}" y="{y}" width="{width*success/denominator:.1f}" height="22" fill="#246b9f"/>',
+            f'<text x="638" y="{y+17}" font-size="13">{success}/{denominator} semantic</text>',
+        ]
+    parts += ['<text x="24" y="327" font-size="12">Denominator: assigned slots. Planner B includes one missing-identity slot with zero POSTs.</text>', '</g></svg>']
+    (directory / 'figures/final-semantic-outcomes.svg').write_text('\n'.join(parts)+'\n')
+
+
 if __name__ == '__main__':
     main()
     plot_status()
+    if (Path(__file__).resolve().parents[1] / 'data/final-metrics.json').is_file():
+        plot_grounded_outcomes()
