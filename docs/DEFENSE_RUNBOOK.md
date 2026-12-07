@@ -193,3 +193,24 @@ jq -e '.state=="IDLE" and .data.recoveryRequired==false' "$replay/final-status.j
 ```
 
 The proposed scale addresses zero desired Backend replicas. The preview places the unchecked verification checklist alongside the advisory. The verified reset receipt records the Experiment Controller restoring the lab.
+
+## Day 1.19.1 staged live Planner
+
+The sealed continuation procedure used the original eligible S01 B1 export after controller reset. It then obtained one live Sol Planner response and one `PolicyAccepted` v4 advisory. Use the receipts below for the staged demonstration without another POST. The v4 offline and accepted v3 fallbacks above remain available.
+
+```bash
+state="$HOME/.local/state/kube-incident-agent/day119"
+diagnostic="$state/D1-S01-B1"
+planner="$state/Demo-S01"
+final="$state/continuation-final.kHSvvm"
+(cd "$diagnostic" && sha256sum --strict -c --quiet artifacts.sha256)
+(cd "$planner" && sha256sum --strict -c --quiet artifacts.sha256)
+(cd "$final" && sha256sum --strict -c --quiet artifacts.sha256)
+cat "$diagnostic/session/reader.stderr"
+jq -e '[.admission.status,.planning.status,.planning.physicalDispatches] == ["Admitted","PolicyAccepted",1]' "$planner/result.json"
+less "$final/live-planner-preview.md"
+jq -e '.verified' "$diagnostic/session/recovery-verified.json"
+jq -e '.state=="IDLE" and .data.target=="reachable" and .data.recoveryRequired==false' "$final/status.json"
+```
+
+Show the observed zero desired Backend replicas and the proposal to scale to one. The proposed readiness and item lookup checks are unchecked. An operator still needs current-state validation and separate authorization before applying a change. The controller recovery receipt covers restoring the laboratory independently of the Planner.

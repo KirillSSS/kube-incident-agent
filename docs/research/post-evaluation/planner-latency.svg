@@ -45,17 +45,31 @@
 <circle cx="273.91738521323225" cy="251" r="5" fill="#287163"><title>Qwen 3.36 s</title></circle>
 <rect x="363.02071261854144" y="247" width="8" height="8" fill="#bc6535"><title>Sol 5.79 s</title></rect>
 <text x="20" y="280">R3-S01-A</text>
-<text x="153" y="280" fill="#536679">No latency recorded</text>
+<path d="M 344.57183064427227 276 H 310.8312799124784" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="344.57183064427227" cy="276" r="5" fill="#287163"><title>Qwen 5.21 s</title></circle>
+<rect x="306.8312799124784" y="272" width="8" height="8" fill="#bc6535"><title>Sol 4.33 s</title></rect>
 <text x="20" y="305">R3-S01-B</text>
-<text x="153" y="305" fill="#536679">No latency recorded</text>
+<path d="M 393.73872659518383 301 H 293.1814896585032" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="393.73872659518383" cy="301" r="5" fill="#287163"><title>Qwen 6.49 s</title></circle>
+<rect x="289.1814896585032" y="297" width="8" height="8" fill="#bc6535"><title>Sol 3.87 s</title></rect>
 <text x="20" y="330">R3-S02-A</text>
-<text x="153" y="330" fill="#536679">No latency recorded</text>
+<path d="M 247.23824234698742 326 H 296.82357089846244" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="247.23824234698742" cy="326" r="5" fill="#287163"><title>Qwen 2.67 s</title></circle>
+<rect x="292.82357089846244" y="322" width="8" height="8" fill="#bc6535"><title>Sol 3.96 s</title></rect>
 <text x="20" y="355">R3-S03-A</text>
-<text x="153" y="355" fill="#536679">No latency recorded</text>
+<path d="M 219.72291865085327 351 H 349.0253212577469" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="219.72291865085327" cy="351" r="5" fill="#287163"><title>Qwen 1.95 s</title></circle>
+<rect x="345.0253212577469" y="347" width="8" height="8" fill="#bc6535"><title>Sol 5.32 s</title></rect>
 <text x="20" y="380">R3-S03-B</text>
-<text x="153" y="380" fill="#536679">No latency recorded</text>
+<path d="M 306.0922656871844 376 H 336.2410360666885" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="306.0922656871844" cy="376" r="5" fill="#287163"><title>Qwen 4.20 s</title></circle>
+<rect x="332.2410360666885" y="372" width="8" height="8" fill="#bc6535"><title>Sol 4.99 s</title></rect>
 <text x="20" y="405">R3-S04-A</text>
-<text x="153" y="405" fill="#536679">No latency recorded</text>
+<path d="M 255.16599397369038 401 H 332.39210999667796" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="255.16599397369038" cy="401" r="5" fill="#287163"><title>Qwen 2.87 s</title></circle>
+<rect x="328.39210999667796" y="397" width="8" height="8" fill="#bc6535"><title>Sol 4.89 s</title></rect>
 <text x="20" y="430">R3-S04-B</text>
-<text x="153" y="430" fill="#536679">No latency recorded</text>
+<path d="M 296.8254311770821 426 H 360.4978341112534" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="296.8254311770821" cy="426" r="5" fill="#287163"><title>Qwen 3.96 s</title></circle>
+<rect x="356.4978341112534" y="422" width="8" height="8" fill="#bc6535"><title>Sol 5.62 s</title></rect>
 </g></svg>

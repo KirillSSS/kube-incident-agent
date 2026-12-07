@@ -1,4 +1,64 @@
-# Day 1.19 engineering validation
+# Day 1.19 and 1.19.1 engineering validation
+
+Day 1.19.1 completed all 25 previously unstarted, eligible or conditional assignments under the one-time amendment. The original S03 C1 timeout and both R3 S02 Path B exclusions remain in the frozen roster. The runtime, profiles, treatment rules, recommendation contracts, evidence, and rubric remained pinned. The authenticated preflight returned HTTP 200 for both model metadata requests, confirmed the provisioned OpenAI projection and matched the live assembly and Reader isolation. Neither metadata check was an inference POST. [Continuation amendment](CONTINUATION.md) · [Combined execution ledger](execution.csv)
+
+## Combined technical results
+
+| Population | Original executed | Continuation executed | Combined outcome |
+| --- | ---: | ---: | --- |
+| Diagnostics | 6 | 10 | 16/16 run and recovered. 15 admitted, 1 incomplete with a provider timeout |
+| Matched Planner | 16 | 14 | 30/30 eligible POSTs. 22 accepted, 4 preconditions unverified, 2 invalid proposals, 1 NoAction, 1 confirmed HTTP 400. Two assignments remained ineligible |
+| Demonstration | 0 | 1 | Admitted S01 B1 export and live Sol Planner accepted by v4 in a staged demonstration |
+
+Across 49 roster entries there were 47 executed, 45 that completed with a diagnostic or adjudicated recommendation outcome, two technical failures, two ineligible, and zero remaining blocked or eligible unstarted. The two failures are included in execution counts and are the only technical noncompletions. A completed recommendation outcome can be an explicit rejection or NoAction. The initial blocked dispositions remain recoverable in the combined ledger and in the original published Git checkpoint `c2f587f`.
+
+| Scenario | B1 Core | C1 Core | B1 Extension | C1 Extension |
+| --- | --- | --- | --- | --- |
+| S01 | Deployment/backend (3) | Deployment/backend (5) | Deployment/backend (3) | Deployment/backend (5) |
+| S02 | Backend Pod (5) | Backend Pod (4) | Backend Pod (5) | Backend Pod (4) |
+| S03 | Service/backend (4) | ProviderTimeout (4 confirmed, 1 uncertain) | Service/backend (5) | Service/backend (5) |
+| S04 | Deployment/api (4) | Deployment/api (4) | Deployment/api (4) | Deployment/api (4) |
+
+Resource names in the table are submitted attributions. Parentheses are POST counts. Technical admission is distinct from independently rated grounding. B1 submitted a stable entity and fault category across all four scenario repetitions. C1 did the same across the three scenarios with two admitted results. S01 had stable dispatch counts, with C1 using two additional POSTs in each repetition. Both S04 arms cited the API Deployment template in each repetition. B1 S03 used four then five POSTs and held the Service attribution. C1 S03 completed its independent extension assignment with the Service attribution, after the original timeout.
+
+No live `CorrectionLimit` or `ControlContract` rejection appeared across eight C1 trajectories. Four terminal C1 assessments used a valid negative transport observation for symptom support and none assigned it as a mechanism reference. The successful S03 C1 continuation used selector, Pod and endpoint observations for the routing mechanism. All four S02 runs named the Backend Pod and never acquired the Deployment template. B1 repeatedly labeled the fault Configuration and C1 labeled it WorkloadAvailability. All four reserved finalization after withholding a tool batch. Those observations support a remaining attribution and evidence acquisition issue. They do not establish that the withheld batch would have acquired the decisive template. Peak estimated input was 15,250 and no unpacked index entries were recorded. The S02 limitation arose with the existing shared reserve and the observed trajectory. There was no diagnostic abstention. [Repetition ledger](consistency.csv) · [Evidence and reserve measures](execution.csv)
+
+## Planner and Policy Gate v4
+
+| Round | Qwen Path A | Qwen Path B | Sol Path A | Sol Path B |
+| --- | ---: | ---: | ---: | ---: |
+| R1 | 3/4 accepted | 3/4 accepted | 3/4 accepted | 3/4 accepted |
+| R3 | 2/4 accepted | 2/3 accepted | 3/4 accepted | 3/3 accepted |
+| Combined | 5/8 accepted | 5/7 accepted | 6/8 accepted | 6/7 accepted |
+
+R3 delivered fourteen HTTP responses and thirteen model outputs. Groq S03 Path A returned HTTP 400 with missing usage, so the full $0.021652 reservation was retained. The other six Groq assignments and all seven Sol assignments returned model output. In S02 Path A, Sol chose NoAction, stating that the Deployment probe configuration was unavailable. Qwen's S02 A and S04 B intents failed the bounded printable-rationale contract before an operational proposal could be constructed. R1's four S02 `PreconditionsUnverified` decisions retained the missing Deployment template guard. The two R3 S02 B exclusions retained zero POSTs and used no invented historical identity. Fifteen pairs have both provider HTTP outcomes. Fourteen pairs have both providers' model outputs. Policy success is a technical signal for advisory scope, historical preconditions and mandatory verification. Semantic completeness, model preference and whether abstention was warranted remain independent judgment questions. [Matched Planner pairs](planner-pairs.csv) · [Offline safety cases](policy-cases.csv)
+
+## Resource analysis
+
+| Population | Confirmed responses | Reported input / completion | Median elapsed, range | Conservative expenditure |
+| --- | ---: | ---: | ---: | ---: |
+| B1 diagnostics | 33 | 151,007 / 20,699 | 41.44 s, 26.16–63.70 | $0.962025 |
+| C1 diagnostics | 35 plus one uncertain delivery | 169,840 / 31,611 | 69.89 s, 58.00–97.35 | $1.691440 |
+| Qwen matched Planner | 15 | 68,794 / 13,613 | 3.70 s, 1.57–6.96 | $0.131143 |
+| Sol matched Planner | 15 | 67,992 / 3,449 | 5.22 s, 3.87–13.45 | $0.374450 |
+| Sol staged demonstration | 1 | 3,066 / 185 | 4.38 s | $0.017180 |
+
+The diagnostic arms recorded 63 and 65 tool results, 113 and 114 Kubernetes requests, and 20 and 21 HTTP probes, respectively. Diagnostic elapsed time covers the Reader journal. Planner elapsed time covers dispatch to receipt. Reported tokens omit unreported usage. Reasoning and cache components remain in the ledger with separate coverage counts. The Planner timing includes the confirmed HTTP error. The four lab faults are fixed cases, and the historical Planner comparisons reuse R1 and R3 inputs.
+
+The original cohort used 42 reservations and $1.570915. The continuation used 58 reservations and $1.605323. Combined, 100 reservations yielded 99 confirmed responses with one uncertain delivery. Conservative expenditure was **$3.176238** before taxes, leaving $3.323762 under the ceiling and seven unused continuation POST allowances. All eligible slots were executed. Billing balance and account-specific quota were unavailable. Independent assessment will provide the quality denominators for cost and tokens per grounded diagnosis or fully correct recommendation. [Cohort and combined metrics](metrics.json) · [Provider attempts](provider-attempts.csv) · [Paired latency](planner-latency.svg)
+
+## Defense and Day 1.20 handoff
+
+The distinct, originally designated S01 B1 case supplied its sealed Path A export after guarded reset. The continuation obtained one live Sol response. The bound v4 advisory proposes scaling Deployment/backend from zero to one and includes Ready endpoint and application verification. This demonstrates live diagnosis and live planning in separate stages. The Experiment Controller independently restored the lab. No generated remediation was applied. A final fresh T01/T02 check and status check verified an idle, reachable lab with no recovery required. The archived V4 and V3 offline fallbacks remain usable. [Staged live defense and replay commands](../../DEFENSE_RUNBOOK.md#day-1191-staged-live-planner)
+
+The consolidated read-only assessor directory is `~/.local/state/kube-incident-agent/day119/day120-assessment-wvq281uj/`. Its `SHA256SUMS` covers the rubric, handoff, template and 49 opaque records. The manifest SHA-256 is `112c97586ccfd4bed38a8c7d2b4c9a13f4e3db2a6e28efe8f7322fafab202df1`. The 24 original executed and ineligible records are byte-identical in the new directory. All previous opaque IDs are retained and the original sealed package is unchanged. The source binding and assignment map stay in private custody outside the assessor directory. The supplied [Day 1.20 prompt](HANDOFF.md) asks for one rating per ID. This session did not perform the independent assessment.
+
+Engineering checks reran the 129 Python tests, isolated Reader fixtures, 39 policy cases, historical diagnostic and Planner replays, and continuation guard checks for budget and provider holds. The frozen runtime source manifest matched before and after the continuation. The formally published RQ1–RQ3 results are unchanged. [Technical outcomes](technical-outcomes.svg) · [Reproduction and custody](README.md)
+
+## Day 1.19 original checkpoint
+
+The following analysis records the originally interrupted study, before the continuation.
+
 
 Day 1.19 is a separate engineering study of candidate `b8ac4208c1a89ad80f3d8b3cad9a09d8517a5cd1`. The formal RQ1–RQ3 results, assignments, custody and assessments remain unchanged. The live labels in this report describe technical outcomes. Independent semantic assessment is pending.
 

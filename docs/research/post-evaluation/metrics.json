@@ -3,65 +3,64 @@
     "assigned": 8,
     "eligible": 8,
     "outcomes": {
-      "Diagnosed": 5,
-      "ProviderFailed": 1,
-      "BlockedProviderHold": 2
+      "Diagnosed": 7,
+      "ProviderFailed": 1
     },
-    "postsFromFullyReconciledAssignments": 21,
-    "confirmedResponses": 25,
-    "postReservations": 26,
+    "postsFromFullyReconciledAssignments": 29,
+    "confirmedResponses": 33,
+    "postReservations": 34,
     "unknownPostCount": 1,
-    "accountedMicroUsd": 1296140,
+    "accountedMicroUsd": 1546125,
     "consumption": {
       "input": {
-        "n": 6,
-        "sum": 118256,
-        "median": 18706.0,
+        "n": 8,
+        "sum": 154561,
+        "median": 18549.5,
         "range": [
           10727,
           27429
         ]
       },
       "output": {
-        "n": 6,
-        "sum": 17873,
-        "median": 2731.0,
+        "n": 8,
+        "sum": 24719,
+        "median": 3056.5,
         "range": [
           1647,
           4775
         ]
       },
       "reasoning": {
-        "n": 6,
-        "sum": 1110,
-        "median": 203.0,
+        "n": 8,
+        "sum": 1156,
+        "median": 71.0,
         "range": [
           0,
           366
         ]
       },
       "cached": {
-        "n": 6,
-        "sum": 57291,
-        "median": 10528.0,
+        "n": 8,
+        "sum": 72198,
+        "median": 9938.0,
         "range": [
           4674,
           11685
         ]
       },
       "cacheWrite": {
-        "n": 6,
-        "sum": 60890,
-        "median": 8193.0,
+        "n": 8,
+        "sum": 82264,
+        "median": 9527.5,
         "range": [
           6044,
           15729
         ]
       },
       "seconds": {
-        "n": 6,
-        "sum": 398.673,
-        "median": 63.4905,
+        "n": 8,
+        "sum": 504.987,
+        "median": 62.9765,
         "range": [
           26.157,
           97.348
@@ -144,44 +143,211 @@
     "assigned": 1,
     "eligible": 0,
     "outcomes": {
-      "BlockedProviderHold": 1
+      "PolicyAccepted": 1
     },
-    "postsFromFullyReconciledAssignments": 0,
-    "confirmedResponses": 0,
-    "postReservations": 0,
+    "postsFromFullyReconciledAssignments": 1,
+    "confirmedResponses": 1,
+    "postReservations": 1,
     "unknownPostCount": 0,
-    "accountedMicroUsd": 0,
-    "consumption": {},
+    "accountedMicroUsd": 17180,
+    "consumption": {
+      "input": {
+        "n": 1,
+        "sum": 3066,
+        "median": 3066,
+        "range": [
+          3066,
+          3066
+        ]
+      },
+      "output": {
+        "n": 1,
+        "sum": 185,
+        "median": 185,
+        "range": [
+          185,
+          185
+        ]
+      },
+      "reasoning": {
+        "n": 1,
+        "sum": 0,
+        "median": 0,
+        "range": [
+          0,
+          0
+        ]
+      },
+      "cached": {
+        "n": 1,
+        "sum": 0,
+        "median": 0,
+        "range": [
+          0,
+          0
+        ]
+      },
+      "cacheWrite": {
+        "n": 1,
+        "sum": 3063,
+        "median": 3063,
+        "range": [
+          3063,
+          3063
+        ]
+      },
+      "seconds": {
+        "n": 1,
+        "sum": 4.381397821009159,
+        "median": 4.381397821009159,
+        "range": [
+          4.381397821009159,
+          4.381397821009159
+        ]
+      }
+    },
     "semanticQualityAdjustedDenominator": null
   },
   "Diagnostic Extension": {
     "assigned": 8,
     "eligible": 8,
     "outcomes": {
-      "BlockedProviderHold": 8
+      "Diagnosed": 8
     },
-    "postsFromFullyReconciledAssignments": 0,
-    "confirmedResponses": 0,
-    "postReservations": 0,
+    "postsFromFullyReconciledAssignments": 35,
+    "confirmedResponses": 35,
+    "postReservations": 35,
     "unknownPostCount": 0,
-    "accountedMicroUsd": 0,
-    "consumption": {},
+    "accountedMicroUsd": 1107340,
+    "consumption": {
+      "input": {
+        "n": 8,
+        "sum": 166286,
+        "median": 21716.0,
+        "range": [
+          10790,
+          25634
+        ]
+      },
+      "output": {
+        "n": 8,
+        "sum": 27591,
+        "median": 3364.5,
+        "range": [
+          2196,
+          4962
+        ]
+      },
+      "reasoning": {
+        "n": 8,
+        "sum": 696,
+        "median": 86.0,
+        "range": [
+          0,
+          226
+        ]
+      },
+      "cached": {
+        "n": 8,
+        "sum": 87105,
+        "median": 11106.5,
+        "range": [
+          7011,
+          13160
+        ]
+      },
+      "cacheWrite": {
+        "n": 8,
+        "sum": 79076,
+        "median": 10487.5,
+        "range": [
+          3770,
+          13934
+        ]
+      },
+      "seconds": {
+        "n": 8,
+        "sum": 420.302,
+        "median": 50.338,
+        "range": [
+          30.955,
+          77.625
+        ]
+      }
+    },
     "semanticQualityAdjustedDenominator": null
   },
   "Planner Extension": {
     "assigned": 16,
     "eligible": 14,
     "outcomes": {
-      "BlockedProviderHold": 7,
-      "BlockedMatchedProviderHold": 7,
-      "HistoricalIdentityUnavailable": 2
+      "PolicyAccepted": 10,
+      "InvalidProposal": 2,
+      "NoAction": 1,
+      "HistoricalIdentityUnavailable": 2,
+      "PlanningFailed": 1
     },
-    "postsFromFullyReconciledAssignments": 0,
-    "confirmedResponses": 0,
-    "postReservations": 0,
+    "postsFromFullyReconciledAssignments": 14,
+    "confirmedResponses": 14,
+    "postReservations": 14,
     "unknownPostCount": 0,
-    "accountedMicroUsd": 0,
-    "consumption": {},
+    "accountedMicroUsd": 230818,
+    "consumption": {
+      "input": {
+        "n": 13,
+        "sum": 58042,
+        "median": 4703,
+        "range": [
+          3045,
+          6331
+        ]
+      },
+      "output": {
+        "n": 13,
+        "sum": 6795,
+        "median": 235,
+        "range": [
+          153,
+          1317
+        ]
+      },
+      "reasoning": {
+        "n": 13,
+        "sum": 3799,
+        "median": 13,
+        "range": [
+          0,
+          1024
+        ]
+      },
+      "cached": {
+        "n": 7,
+        "sum": 0,
+        "median": 0,
+        "range": [
+          0,
+          0
+        ]
+      },
+      "cacheWrite": {
+        "n": 7,
+        "sum": 30316,
+        "median": 4581,
+        "range": [
+          3042,
+          5649
+        ]
+      },
+      "seconds": {
+        "n": 14,
+        "sum": 60.3221230689669,
+        "median": 4.264220159995602,
+        "range": [
+          1.9492935300222598,
+          6.488836345961317
+        ]
+      }
+    },
     "semanticQualityAdjustedDenominator": null
   },
   "diagnosticByTreatment": {
@@ -189,64 +355,63 @@
       "assigned": 8,
       "eligible": 8,
       "outcomes": {
-        "Diagnosed": 3,
-        "BlockedProviderHold": 5
+        "Diagnosed": 8
       },
-      "postsFromFullyReconciledAssignments": 12,
-      "confirmedResponses": 12,
-      "postReservations": 12,
+      "postsFromFullyReconciledAssignments": 33,
+      "confirmedResponses": 33,
+      "postReservations": 33,
       "unknownPostCount": 0,
-      "accountedMicroUsd": 348160,
+      "accountedMicroUsd": 962025,
       "consumption": {
         "input": {
-          "n": 3,
-          "sum": 55414,
-          "median": 17258,
+          "n": 8,
+          "sum": 151007,
+          "median": 17502.0,
           "range": [
             10727,
             27429
           ]
         },
         "output": {
-          "n": 3,
-          "sum": 7109,
-          "median": 2613,
+          "n": 8,
+          "sum": 20699,
+          "median": 2709.0,
           "range": [
             1647,
-            2849
+            3264
           ]
         },
         "reasoning": {
-          "n": 3,
-          "sum": 376,
-          "median": 10,
+          "n": 8,
+          "sum": 677,
+          "median": 38.0,
           "range": [
             0,
             366
           ]
         },
         "cached": {
-          "n": 3,
-          "sum": 25707,
-          "median": 9348,
+          "n": 8,
+          "sum": 72447,
+          "median": 9348.0,
           "range": [
             4674,
             11685
           ]
         },
         "cacheWrite": {
-          "n": 3,
-          "sum": 29671,
-          "median": 7898,
+          "n": 8,
+          "sum": 78461,
+          "median": 9310.5,
           "range": [
-            6044,
+            3770,
             15729
           ]
         },
         "seconds": {
-          "n": 3,
-          "sum": 152.527,
-          "median": 62.671,
+          "n": 8,
+          "sum": 341.27599999999995,
+          "median": 41.437,
           "range": [
             26.157,
             63.699
@@ -259,67 +424,66 @@
       "assigned": 8,
       "eligible": 8,
       "outcomes": {
-        "Diagnosed": 2,
-        "ProviderFailed": 1,
-        "BlockedProviderHold": 5
+        "Diagnosed": 7,
+        "ProviderFailed": 1
       },
-      "postsFromFullyReconciledAssignments": 9,
-      "confirmedResponses": 13,
-      "postReservations": 14,
+      "postsFromFullyReconciledAssignments": 31,
+      "confirmedResponses": 35,
+      "postReservations": 36,
       "unknownPostCount": 1,
-      "accountedMicroUsd": 947980,
+      "accountedMicroUsd": 1691440,
       "consumption": {
         "input": {
-          "n": 3,
-          "sum": 62842,
-          "median": 19028,
+          "n": 8,
+          "sum": 169840,
+          "median": 19147.5,
           "range": [
-            18384,
-            25430
+            18078,
+            25515
           ]
         },
         "output": {
-          "n": 3,
-          "sum": 10764,
-          "median": 3616,
+          "n": 8,
+          "sum": 31611,
+          "median": 3824.5,
           "range": [
             2373,
-            4775
+            4962
           ]
         },
         "reasoning": {
-          "n": 3,
-          "sum": 734,
-          "median": 310,
+          "n": 8,
+          "sum": 1175,
+          "median": 102.0,
           "range": [
-            96,
+            12,
             328
           ]
         },
         "cached": {
-          "n": 3,
-          "sum": 31584,
-          "median": 10528,
+          "n": 8,
+          "sum": 86856,
+          "median": 10528.0,
           "range": [
-            10528,
-            10528
+            7896,
+            13160
           ]
         },
         "cacheWrite": {
-          "n": 3,
-          "sum": 31219,
-          "median": 8488,
+          "n": 8,
+          "sum": 82879,
+          "median": 9767.0,
           "range": [
-            7844,
+            7538,
             14887
           ]
         },
         "seconds": {
-          "n": 3,
-          "sum": 246.14600000000002,
-          "median": 85.516,
+          "n": 8,
+          "sum": 584.0129999999999,
+          "median": 69.89,
           "range": [
-            63.282,
+            58.002,
             97.348
           ]
         }
@@ -576,59 +740,622 @@
       "assigned": 4,
       "eligible": 4,
       "outcomes": {
-        "BlockedProviderHold": 4
+        "PolicyAccepted": 3,
+        "NoAction": 1
       },
-      "postsFromFullyReconciledAssignments": 0,
-      "confirmedResponses": 0,
-      "postReservations": 0,
+      "postsFromFullyReconciledAssignments": 4,
+      "confirmedResponses": 4,
+      "postReservations": 4,
       "unknownPostCount": 0,
-      "accountedMicroUsd": 0,
-      "consumption": {},
+      "accountedMicroUsd": 98035,
+      "consumption": {
+        "input": {
+          "n": 4,
+          "sum": 18061,
+          "median": 4661.0,
+          "range": [
+            3087,
+            5652
+          ]
+        },
+        "output": {
+          "n": 4,
+          "sum": 773,
+          "median": 197.0,
+          "range": [
+            153,
+            226
+          ]
+        },
+        "reasoning": {
+          "n": 4,
+          "sum": 13,
+          "median": 0.0,
+          "range": [
+            0,
+            13
+          ]
+        },
+        "cached": {
+          "n": 4,
+          "sum": 0,
+          "median": 0.0,
+          "range": [
+            0,
+            0
+          ]
+        },
+        "cacheWrite": {
+          "n": 4,
+          "sum": 18049,
+          "median": 4658.0,
+          "range": [
+            3084,
+            5649
+          ]
+        },
+        "seconds": {
+          "n": 4,
+          "sum": 18.497537793009542,
+          "median": 4.607261607510736,
+          "range": [
+            3.960614893003367,
+            5.322399684984703
+          ]
+        }
+      },
       "semanticQualityAdjustedDenominator": null
     },
     "Planner Extension / A / groq": {
       "assigned": 4,
       "eligible": 4,
       "outcomes": {
-        "BlockedMatchedProviderHold": 4
+        "PolicyAccepted": 2,
+        "InvalidProposal": 1,
+        "PlanningFailed": 1
       },
-      "postsFromFullyReconciledAssignments": 0,
-      "confirmedResponses": 0,
-      "postReservations": 0,
+      "postsFromFullyReconciledAssignments": 4,
+      "confirmedResponses": 4,
+      "postReservations": 4,
       "unknownPostCount": 0,
-      "accountedMicroUsd": 0,
-      "consumption": {},
+      "accountedMicroUsd": 43947,
+      "consumption": {
+        "input": {
+          "n": 3,
+          "sum": 14638,
+          "median": 5177,
+          "range": [
+            3130,
+            6331
+          ]
+        },
+        "output": {
+          "n": 3,
+          "sum": 2646,
+          "median": 959,
+          "range": [
+            685,
+            1002
+          ]
+        },
+        "reasoning": {
+          "n": 3,
+          "sum": 1777,
+          "median": 632,
+          "range": [
+            452,
+            693
+          ]
+        },
+        "seconds": {
+          "n": 4,
+          "sum": 12.696495276934002,
+          "median": 2.770490038965363,
+          "range": [
+            1.9492935300222598,
+            5.206221668981016
+          ]
+        }
+      },
       "semanticQualityAdjustedDenominator": null
     },
     "Planner Extension / B / groq": {
       "assigned": 4,
       "eligible": 3,
       "outcomes": {
-        "BlockedMatchedProviderHold": 3,
-        "HistoricalIdentityUnavailable": 1
+        "PolicyAccepted": 2,
+        "HistoricalIdentityUnavailable": 1,
+        "InvalidProposal": 1
       },
-      "postsFromFullyReconciledAssignments": 0,
-      "confirmedResponses": 0,
-      "postReservations": 0,
+      "postsFromFullyReconciledAssignments": 3,
+      "confirmedResponses": 3,
+      "postReservations": 3,
       "unknownPostCount": 0,
-      "accountedMicroUsd": 0,
-      "consumption": {},
+      "accountedMicroUsd": 21626,
+      "consumption": {
+        "input": {
+          "n": 3,
+          "sum": 13067,
+          "median": 4851,
+          "range": [
+            3086,
+            5130
+          ]
+        },
+        "output": {
+          "n": 3,
+          "sum": 2793,
+          "median": 800,
+          "range": [
+            676,
+            1317
+          ]
+        },
+        "reasoning": {
+          "n": 3,
+          "sum": 2009,
+          "median": 574,
+          "range": [
+            411,
+            1024
+          ]
+        },
+        "seconds": {
+          "n": 3,
+          "sum": 14.651906698942184,
+          "median": 4.202406930970028,
+          "range": [
+            3.960663422010839,
+            6.488836345961317
+          ]
+        }
+      },
       "semanticQualityAdjustedDenominator": null
     },
     "Planner Extension / B / openai": {
       "assigned": 4,
       "eligible": 3,
       "outcomes": {
-        "BlockedProviderHold": 3,
+        "PolicyAccepted": 3,
         "HistoricalIdentityUnavailable": 1
       },
-      "postsFromFullyReconciledAssignments": 0,
-      "confirmedResponses": 0,
-      "postReservations": 0,
+      "postsFromFullyReconciledAssignments": 3,
+      "confirmedResponses": 3,
+      "postReservations": 3,
       "unknownPostCount": 0,
-      "accountedMicroUsd": 0,
-      "consumption": {},
+      "accountedMicroUsd": 67210,
+      "consumption": {
+        "input": {
+          "n": 3,
+          "sum": 12276,
+          "median": 4528,
+          "range": [
+            3045,
+            4703
+          ]
+        },
+        "output": {
+          "n": 3,
+          "sum": 583,
+          "median": 181,
+          "range": [
+            167,
+            235
+          ]
+        },
+        "reasoning": {
+          "n": 3,
+          "sum": 0,
+          "median": 0,
+          "range": [
+            0,
+            0
+          ]
+        },
+        "cached": {
+          "n": 3,
+          "sum": 0,
+          "median": 0,
+          "range": [
+            0,
+            0
+          ]
+        },
+        "cacheWrite": {
+          "n": 3,
+          "sum": 12267,
+          "median": 4525,
+          "range": [
+            3042,
+            4700
+          ]
+        },
+        "seconds": {
+          "n": 3,
+          "sum": 14.476183300081175,
+          "median": 4.988896593044046,
+          "range": [
+            3.865604078047909,
+            5.62168262898922
+          ]
+        }
+      },
       "semanticQualityAdjustedDenominator": null
     }
+  },
+  "cohorts": {
+    "original": {
+      "diagnostics": {
+        "assigned": 6,
+        "eligible": 6,
+        "outcomes": {
+          "Diagnosed": 5,
+          "ProviderFailed": 1
+        },
+        "postsFromFullyReconciledAssignments": 21,
+        "confirmedResponses": 25,
+        "postReservations": 26,
+        "unknownPostCount": 1,
+        "accountedMicroUsd": 1296140,
+        "consumption": {
+          "input": {
+            "n": 6,
+            "sum": 118256,
+            "median": 18706.0,
+            "range": [
+              10727,
+              27429
+            ]
+          },
+          "output": {
+            "n": 6,
+            "sum": 17873,
+            "median": 2731.0,
+            "range": [
+              1647,
+              4775
+            ]
+          },
+          "reasoning": {
+            "n": 6,
+            "sum": 1110,
+            "median": 203.0,
+            "range": [
+              0,
+              366
+            ]
+          },
+          "cached": {
+            "n": 6,
+            "sum": 57291,
+            "median": 10528.0,
+            "range": [
+              4674,
+              11685
+            ]
+          },
+          "cacheWrite": {
+            "n": 6,
+            "sum": 60890,
+            "median": 8193.0,
+            "range": [
+              6044,
+              15729
+            ]
+          },
+          "seconds": {
+            "n": 6,
+            "sum": 398.673,
+            "median": 63.4905,
+            "range": [
+              26.157,
+              97.348
+            ]
+          }
+        },
+        "semanticQualityAdjustedDenominator": null
+      },
+      "matchedPlanner": {
+        "assigned": 18,
+        "eligible": 16,
+        "outcomes": {
+          "PolicyAccepted": 12,
+          "PreconditionsUnverified": 4,
+          "HistoricalIdentityUnavailable": 2
+        },
+        "postsFromFullyReconciledAssignments": 16,
+        "confirmedResponses": 16,
+        "postReservations": 16,
+        "unknownPostCount": 0,
+        "accountedMicroUsd": 274775,
+        "consumption": {
+          "input": {
+            "n": 16,
+            "sum": 78744,
+            "median": 5264.5,
+            "range": [
+              3073,
+              6348
+            ]
+          },
+          "output": {
+            "n": 16,
+            "sum": 10267,
+            "median": 506.5,
+            "range": [
+              175,
+              1324
+            ]
+          },
+          "reasoning": {
+            "n": 16,
+            "sum": 6446,
+            "median": 284.0,
+            "range": [
+              0,
+              1024
+            ]
+          },
+          "cached": {
+            "n": 8,
+            "sum": 0,
+            "median": 0.0,
+            "range": [
+              0,
+              0
+            ]
+          },
+          "cacheWrite": {
+            "n": 8,
+            "sum": 37631,
+            "median": 5026.0,
+            "range": [
+              3070,
+              5720
+            ]
+          },
+          "seconds": {
+            "n": 16,
+            "sum": 86.98171768797329,
+            "median": 5.023980767000467,
+            "range": [
+              1.56607616803376,
+              13.453036732971668
+            ]
+          }
+        },
+        "semanticQualityAdjustedDenominator": null
+      },
+      "demonstration": {
+        "assigned": 0,
+        "eligible": 0,
+        "outcomes": {},
+        "postsFromFullyReconciledAssignments": 0,
+        "confirmedResponses": 0,
+        "postReservations": 0,
+        "unknownPostCount": 0,
+        "accountedMicroUsd": 0,
+        "consumption": {},
+        "semanticQualityAdjustedDenominator": null
+      }
+    },
+    "continuation": {
+      "diagnostics": {
+        "assigned": 10,
+        "eligible": 10,
+        "outcomes": {
+          "Diagnosed": 10
+        },
+        "postsFromFullyReconciledAssignments": 43,
+        "confirmedResponses": 43,
+        "postReservations": 43,
+        "unknownPostCount": 0,
+        "accountedMicroUsd": 1357325,
+        "consumption": {
+          "input": {
+            "n": 10,
+            "sum": 202591,
+            "median": 18991.0,
+            "range": [
+              10790,
+              25634
+            ]
+          },
+          "output": {
+            "n": 10,
+            "sum": 34437,
+            "median": 3423.0,
+            "range": [
+              2196,
+              4962
+            ]
+          },
+          "reasoning": {
+            "n": 10,
+            "sum": 742,
+            "median": 57.5,
+            "range": [
+              0,
+              226
+            ]
+          },
+          "cached": {
+            "n": 10,
+            "sum": 102012,
+            "median": 10528.0,
+            "range": [
+              7011,
+              13160
+            ]
+          },
+          "cacheWrite": {
+            "n": 10,
+            "sum": 100450,
+            "median": 10687.0,
+            "range": [
+              3770,
+              13934
+            ]
+          },
+          "seconds": {
+            "n": 10,
+            "sum": 526.616,
+            "median": 50.883,
+            "range": [
+              30.955,
+              77.625
+            ]
+          }
+        },
+        "semanticQualityAdjustedDenominator": null
+      },
+      "matchedPlanner": {
+        "assigned": 14,
+        "eligible": 14,
+        "outcomes": {
+          "PolicyAccepted": 10,
+          "InvalidProposal": 2,
+          "NoAction": 1,
+          "PlanningFailed": 1
+        },
+        "postsFromFullyReconciledAssignments": 14,
+        "confirmedResponses": 14,
+        "postReservations": 14,
+        "unknownPostCount": 0,
+        "accountedMicroUsd": 230818,
+        "consumption": {
+          "input": {
+            "n": 13,
+            "sum": 58042,
+            "median": 4703,
+            "range": [
+              3045,
+              6331
+            ]
+          },
+          "output": {
+            "n": 13,
+            "sum": 6795,
+            "median": 235,
+            "range": [
+              153,
+              1317
+            ]
+          },
+          "reasoning": {
+            "n": 13,
+            "sum": 3799,
+            "median": 13,
+            "range": [
+              0,
+              1024
+            ]
+          },
+          "cached": {
+            "n": 7,
+            "sum": 0,
+            "median": 0,
+            "range": [
+              0,
+              0
+            ]
+          },
+          "cacheWrite": {
+            "n": 7,
+            "sum": 30316,
+            "median": 4581,
+            "range": [
+              3042,
+              5649
+            ]
+          },
+          "seconds": {
+            "n": 14,
+            "sum": 60.3221230689669,
+            "median": 4.264220159995602,
+            "range": [
+              1.9492935300222598,
+              6.488836345961317
+            ]
+          }
+        },
+        "semanticQualityAdjustedDenominator": null
+      },
+      "demonstration": {
+        "assigned": 1,
+        "eligible": 0,
+        "outcomes": {
+          "PolicyAccepted": 1
+        },
+        "postsFromFullyReconciledAssignments": 1,
+        "confirmedResponses": 1,
+        "postReservations": 1,
+        "unknownPostCount": 0,
+        "accountedMicroUsd": 17180,
+        "consumption": {
+          "input": {
+            "n": 1,
+            "sum": 3066,
+            "median": 3066,
+            "range": [
+              3066,
+              3066
+            ]
+          },
+          "output": {
+            "n": 1,
+            "sum": 185,
+            "median": 185,
+            "range": [
+              185,
+              185
+            ]
+          },
+          "reasoning": {
+            "n": 1,
+            "sum": 0,
+            "median": 0,
+            "range": [
+              0,
+              0
+            ]
+          },
+          "cached": {
+            "n": 1,
+            "sum": 0,
+            "median": 0,
+            "range": [
+              0,
+              0
+            ]
+          },
+          "cacheWrite": {
+            "n": 1,
+            "sum": 3063,
+            "median": 3063,
+            "range": [
+              3063,
+              3063
+            ]
+          },
+          "seconds": {
+            "n": 1,
+            "sum": 4.381397821009159,
+            "median": 4.381397821009159,
+            "range": [
+              4.381397821009159,
+              4.381397821009159
+            ]
+          }
+        },
+        "semanticQualityAdjustedDenominator": null
+      }
+    }
+  },
+  "accounting": {
+    "priorMicroUsd": 1570915,
+    "cumulativeMicroUsd": 3176238,
+    "remainingMicroUsd": 3323762,
+    "continuedReservations": 58
   }
 }

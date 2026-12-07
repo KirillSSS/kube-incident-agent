@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
+import subprocess
 from statistics import median
 import sys
 import tempfile
@@ -36,7 +38,7 @@ def clean(value):
     if isinstance(value, list):
         return [clean(v) for v in value]
     if isinstance(value, dict):
-        return {k: clean(v) for k,v in value.items()}
+        return {IDENTITY.sub('[identity withheld]',k): clean(v) for k,v in value.items()}
     return value
 
 
@@ -100,12 +102,24 @@ def diagnostic(folder, row, review, attempts):
         proposed = (decision.get('controlInput') or {}).get('control') or {}
         references = {v for u in proposed.get('updates',[]) for field in ('support','refute') for v in u.get(field,[])}
         rejected_transport.append(references & visible_transport)
+    def template_exposed(views, workload):
+        return any(v['source'].get('tool')=='get_deployment' and v['source'].get('name')==workload
+                   and any(item.get('readiness') or item.get('environment') for item in v['rows']) for v in views)
+
+    contexts = [json.loads(json.loads(request['body'])['messages'][1]['content']) for request in requests]
     terminal_tools = sorted({v['source']['tool'] for v in packet['views']})
     cited_tools = sorted({v['source']['tool'] for v in packet['views'] if v['viewId'] in refs})
     submitted_tools = sum(len(r.get('submitted',r['decision']).get('toolRequests',[]))
                           for r in records if r.get('type')=='proposedTools')
     row.update(terminalTools='|'.join(terminal_tools), citedTools='|'.join(cited_tools),
                submittedTools=submitted_tools,
+               backendTemplateAcquired=template_exposed(acquired.values(),'backend'),
+               backendTemplateTerminal=template_exposed(packet['views'],'backend'),
+               apiTemplateTerminal=template_exposed(packet['views'],'api'),
+               peakEstimatedInput=max((r['estimate'] for r in requests),default=None),
+               finalEstimatedInput=requests[-1]['estimate'] if requests else None,
+               peakUnpackedEntries=max((len(c.get('evidenceIndex',[])) for c in contexts),default=0),
+               finalizationOnlyPosts=sum('Investigate' not in c['allowedIntents'] for c in contexts),
                entity=public_entity(root), category=result.get('faultCategory'),
                seconds=round(metrics['elapsedMs']/1000,3) if metrics['elapsedMs'] is not None else '',
                confirmedResponses=metrics['responses'], toolRequests=metrics['tools'], **metrics['operations'],
@@ -127,12 +141,17 @@ def diagnostic(folder, row, review, attempts):
                repeatedTransportReference=bool(len(rejected_transport)>1 and set.intersection(*rejected_transport)))
     usage = []
     outcomes = {r['attempt']:r for r in records if r.get('type') in ('response','attemptFailure')}
-    for request in requests:
+    for request, request_context in zip(requests,contexts):
         receipt = outcomes.get(request['attempt'], {})
         reported = receipt.get('usage')
         usage.append(reported)
         attempts.append(dict(slot=row['slot'], attempt=request['attempt'], provider=row['provider'],
                              confirmed=receipt.get('type')=='response', status=receipt.get('status'),
+                             estimatedInput=request['estimate'],
+                             intentPhase='|'.join(request_context['allowedIntents']),
+                             contextViews=len(request_context['views']),
+                             contextIndexEntries=len(request_context.get('evidenceIndex',[])),
+                             correction=bool(request_context.get('feedback')),
                              elapsedMs=receipt.get('durationMs'), **usage_fields([reported])))
     row.update(usage_fields(usage), postReservations=metrics['requests'])
     if metrics['requests'] != metrics['responses']:
@@ -198,6 +217,74 @@ def blind(reviews):
     print(folder)
 
 
+def combined_blind(reviews, checkpoint):
+    original = ROOT/'assessment-nd4zzupy'
+    run.verify(original)
+    if inputs.digest((original/'artifacts.sha256').read_bytes()) != checkpoint['originalAssessmentManifest']:
+        raise ValueError('Original assessor snapshot differs from continuation freeze')
+    mapping_path = ROOT/f'{original.name}-mapping.json'
+    previous = run.get(mapping_path)
+    by_slot = {item['slot']:key for key,item in previous.items()}
+    if len(previous)!=len(by_slot) or set(by_slot)!=set(reviews):
+        raise ValueError('Original review IDs do not cover the frozen assignment roster')
+    path = Path(tempfile.mkdtemp(prefix='day120-assessment-',dir=ROOT))
+    cases = path/'records'
+    cases.mkdir()
+    mapping = {}
+    pending = {r['slot'] for r in checkpoint['pending']}
+    for slot, review in reviews.items():
+        key = by_slot[slot]
+        original_record = original/'records'/f'{key}.json'
+        prior_digest = inputs.digest(original_record.read_bytes())
+        if prior_digest != previous[key]['blindedRecordSha256']:
+            raise ValueError('Original record differs from its custody mapping')
+        output = cases/original_record.name
+        if slot not in pending:
+            shutil.copyfile(original_record,output)
+        else:
+            review_type = review.get('kind')
+            if review_type=='diagnosis':
+                disposition = review['disposition']
+                review = dict(review, disposition=
+                    'Output available' if disposition=='Diagnosed' else
+                    'Abstained investigation' if disposition=='Inconclusive' else
+                    'Incomplete investigation' if review.get('output') else 'Missing diagnostic output')
+            save_json(output,dict(clean(review),reviewId=key))
+        source = ROOT/slot/'artifacts.sha256'
+        mapping[key] = dict(slot=slot,previousRecordSha256=prior_digest,
+                            finalRecordSha256=inputs.digest(output.read_bytes()),
+                            projectionSha256=inputs.digest(json.dumps(review,ensure_ascii=True).encode()),
+                            sourceManifestSha256=inputs.digest(source.read_bytes()) if source.exists() else None)
+    if (original/'rubric.md').read_bytes() != (ROOT/'rubric.md').read_bytes():
+        raise ValueError('Original rubric differs from the frozen rubric')
+    save(path/'rubric.md',(ROOT/'rubric.md').read_bytes())
+    save(path/'HANDOFF.md',(HERE/'HANDOFF.md').read_bytes())
+    dimensions = {
+        'diagnosis': ('entity','category','mechanism','decisiveEvidence','materialClaimGrounding','abstentionAppropriateness'),
+        'recommendation': ('intent','target','parameters','rationaleGrounding','risk','historicalPreconditions',
+                           'affectedApplicationVerification','unaffectedWorkloadVerification'),
+    }
+    template = []
+    for key,item in sorted(mapping.items()):
+        kind = reviews[item['slot']]['kind']
+        template.append(dict(reviewId=key,outcome=None,dimensions=dict.fromkeys(dimensions[kind]),
+                             evidenceReferences=[],justification='',
+                             groundedDiagnosticAccuracy=None,fullRecommendationCorrectness=None))
+    save_json(path/'ratings-template.json',template)
+    for output in cases.glob('*.json'):
+        payload = run.get(output)
+        if payload['reviewId']!=output.stem or set(payload)&{'provider','treatment','policy','slot','path','planning','assignment'}:
+            raise ValueError('Review projection includes identifiers outside the assessor contract')
+    run.seal(path,'SHA256SUMS')
+    save_json(ROOT/f'{path.name}-mapping.json',mapping)
+    for output in path.rglob('*'):
+        if output.is_file():
+            output.chmod(0o400)
+    cases.chmod(0o500)
+    path.chmod(0o500)
+    print(path,flush=True)
+
+
 def figure(rows):
     groups = [
         ('Diagnostic B1', [r for r in rows if r['variant']=='B1']),
@@ -209,9 +296,9 @@ def figure(rows):
         ('Admitted / Policy accepted', '#287163', lambda r: r.get('admission')=='Admitted' or r['outcome']=='PolicyAccepted'),
         ('Other recorded outcome', '#bc6535', lambda r: r['outcome'] not in
          ('Unstarted','Unresolved','BlockedProviderHold','BlockedMatchedProviderHold',
-          'HistoricalIdentityUnavailable','PolicyAccepted') and r.get('admission')!='Admitted'),
+          'BlockedBudget','BlockedDiagnosticIntegrity','HistoricalIdentityUnavailable','PolicyAccepted') and r.get('admission')!='Admitted'),
         ('Blocked / Unstarted', '#a7b2c2', lambda r: r['outcome'] in
-         ('Unstarted','Unresolved','BlockedProviderHold','BlockedMatchedProviderHold')),
+         ('Unstarted','Unresolved','BlockedProviderHold','BlockedMatchedProviderHold','BlockedBudget','BlockedDiagnosticIntegrity')),
         ('Ineligible', '#e4e9ef', lambda r: r['eligible']=='no'),
     )
     svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="780" height="286" viewBox="0 0 780 286" role="img">',
@@ -306,6 +393,7 @@ def preview(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--blind', action='store_true')
+    parser.add_argument('--continuation', action='store_true', help='Use Day 1.19.1 receipts and retain original dispositions')
     parser.add_argument('--preview', type=Path, help='Reorder the local Markdown report for a defense preview')
     args = parser.parse_args()
     if args.preview:
@@ -315,6 +403,22 @@ def main():
     oracle = run.get(run.FORMAL/'oracle.json')
     technical, attempts, reviews = [], [], {}
     assignments = run.rows()
+    checkpoint, pending, original_rows, recorded = None, set(), {}, {}
+    if args.continuation:
+        continuity = ROOT/'continuation-v1'
+        run.verify(continuity,'continuation-freeze.sha256')
+        if (continuity/'artifacts.sha256').exists():
+            run.verify(continuity)
+        checkpoint = run.get(continuity/'checkpoint.json')
+        pending = {r['slot'] for r in checkpoint['pending']}
+        prior_csv = subprocess.check_output(['git','show','c2f587f:docs/research/post-evaluation/execution.csv'],text=True)
+        original_rows = {r['slot']:r for r in csv.DictReader(prior_csv.splitlines())}
+        for slot,item in checkpoint['original'].items():
+            run.verify(ROOT/slot)
+            if inputs.digest((ROOT/slot/'artifacts.sha256').read_bytes()) != item['manifestSha256']:
+                raise ValueError('Original assignment was changed')
+        recorded = {p.stem:run.get(p)['outcome'] for p in (continuity/'dispositions').glob('*.json')
+                    if not p.stem.endswith('-failure')}
     holds = {}
     for assignment in assignments:
         folder = ROOT/assignment['slot']
@@ -328,12 +432,19 @@ def main():
         diag = name.startswith('D') and assignment['block']!='Demonstration'
         outcome = ('HistoricalIdentityUnavailable' if assignment['eligible']=='no' else
                    'Unresolved' if folder.exists() else 'Unstarted')
-        hold = assignment['provider'] in holds
-        matched_hold = any(r['pair']==assignment['pair'] and r['provider'] in holds for r in assignments)
-        if outcome=='Unstarted' and (hold or matched_hold):
-            outcome = 'BlockedProviderHold' if hold else 'BlockedMatchedProviderHold'
+        if checkpoint:
+            if outcome=='Unstarted':
+                outcome = recorded.get(name,'Unstarted')
+        else:
+            hold = assignment['provider'] in holds
+            matched_hold = any(r['pair']==assignment['pair'] and r['provider'] in holds for r in assignments)
+            if outcome=='Unstarted' and (hold or matched_hold):
+                outcome = 'BlockedProviderHold' if hold else 'BlockedMatchedProviderHold'
         row = dict(assignment, outcome=outcome, posts=0 if not folder.exists() else '',
                    microUsd=run.maximum(assignment) if folder.exists() else 0)
+        if checkpoint:
+            row.update(cohort='continuation' if name in pending else 'original',
+                       originalDisposition=original_rows[name]['outcome'])
         ref = dict(oracle[assignment['scenario']])
         if not diag:
             ref['remediation'] = CRITERIA[assignment['scenario']]
@@ -355,12 +466,18 @@ def main():
                 'Unresolved': 'Missing output. Execution custody unresolved.',
                 'BlockedProviderHold': 'Missing output. Assignment unstarted after a provider hold.',
                 'BlockedMatchedProviderHold': 'Missing output. Assignment unstarted after a provider hold.',
+                'BlockedDiagnosticIntegrity': 'Missing output. Assignment unavailable.',
+                'BlockedBudget': 'Missing output. Assignment unavailable.',
                 'DesignatedDiagnosisUnavailable': 'Missing output. Diagnostic input unavailable.',
             }.get(row['outcome'], 'Missing assessable model output.')
         else:
             review['disposition'] = 'Output available'
         reviews[name] = review
         technical.append(row)
+    if checkpoint:
+        cohort_by_slot = {r['slot']:r['cohort'] for r in technical}
+        for attempt in attempts:
+            attempt['cohort'] = cohort_by_slot[attempt['slot']]
     csv_file(HERE/'execution.csv', technical)
     figure(technical)
     csv_file(HERE/'provider-attempts.csv', attempts)
@@ -371,7 +488,8 @@ def main():
             consistency.append(dict(scenario=scenario, treatment=treatment,
                 **{f'{key}R{index}': r.get(key,'') for index,r in enumerate((a,b),1)
                    for key in ('outcome','termination','entity','category','toolRequests','controlRejections',
-                               'finalizationReserves','terminalTransportViews','input','output','seconds')}))
+                               'finalizationReserves','terminalTransportViews','backendTemplateTerminal','citedTools',
+                               'input','output','seconds')}))
     csv_file(HERE/'consistency.csv', consistency)
     planner_rows = [r for r in technical if r['block'].startswith('Planner')]
     planner_latency_figure(planner_rows)
@@ -395,9 +513,26 @@ def main():
            (r['block'],r['variant'],r['provider'])==(block,path,provider)])
         for block,path,provider in dict.fromkeys((r['block'],r['variant'],r['provider']) for r in planner_rows)
     }
+    if checkpoint:
+        summary['cohorts'] = {cohort: {
+            'diagnostics': aggregate([r for r in technical if r['variant'] in ('B1','C1')
+                                      and r['cohort']==cohort]),
+            'matchedPlanner': aggregate([r for r in planner_rows if r['cohort']==cohort]),
+            'demonstration': aggregate([r for r in technical if r['block']=='Demonstration'
+                                        and r['cohort']==cohort]),
+        } for cohort in ('original','continuation')}
+        summary['accounting'] = dict(priorMicroUsd=checkpoint['priorMicroUsd'],
+            cumulativeMicroUsd=sum(r['microUsd'] for r in technical),
+            remainingMicroUsd=checkpoint['budgetMicroUsd']-sum(r['microUsd'] for r in technical),
+            continuedReservations=sum(r.get('postReservations',r['posts'] or 0) for r in technical
+                                      if r['cohort']=='continuation'))
     (HERE/'metrics.json').write_text(json.dumps(summary, indent=2)+'\n')
     if args.blind:
-        blind(reviews)
+        if checkpoint:
+            run.verify(ROOT/'continuation-v1')
+            combined_blind(reviews,checkpoint)
+        else:
+            blind(reviews)
 
 
 if __name__ == '__main__':

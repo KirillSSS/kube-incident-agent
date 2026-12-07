@@ -6,6 +6,8 @@ Start with the [primary report](REPORT.md). [Prospective protocol](PROTOCOL.md) 
 - [Matched Planner pairs](planner-pairs.csv), [technical-outcome figure](technical-outcomes.svg), [paired Planner latency](planner-latency.svg), [repetition comparisons](consistency.csv) and [offline policy cases](policy-cases.csv).
 - [Independent assessment prompt](HANDOFF.md). The custodian shares only the opaque private review directory listed in the primary report.
 
+The [continuation amendment](CONTINUATION.md) records the one-time authorization for eligible unstarted slots. The original published dataset is available at Git checkpoint `c2f587f`. The combined execution ledger retains each original disposition and identifies the collection cohort.
+
 ## Reproduction and custody
 
 [Public artifact checksums](SHA256SUMS) cover the released protocol, datasets, figures and tools.
@@ -17,9 +19,9 @@ state="$HOME/.local/state/kube-incident-agent/day119"
 (cd "$state" && sha256sum --strict -c --quiet freeze.sha256)
 python3 -B tests/replay_post_evaluation.py
 python3 -B docs/research/post-evaluation/policy_cases.py
-python3 -B docs/research/post-evaluation/summarize.py
+python3 -B docs/research/post-evaluation/summarize.py --continuation
 ```
 
-Run from the repository root. The summary scripts use sealed artifacts and issue zero POSTs. To produce a fresh private assessor snapshot, run `python3 -B docs/research/post-evaluation/summarize.py --blind` on the custodian host. Keep the separately stored mapping out of the review directory. Never share raw session archives, credentials, controller records or prior blinded mappings.
+Run from the repository root. The summary scripts use sealed artifacts and issue zero POSTs. To produce a fresh private assessor snapshot, run `python3 -B docs/research/post-evaluation/summarize.py --continuation --blind` on the custodian host. Keep the separately stored mapping out of the review directory. Never share raw session archives, credentials, controller records or prior blinded mappings.
 
-Continuing a frozen block requires the original dedicated lab, unchanged runtime candidate, appropriate permissions, remaining funds and no unresolved current assignment. Use `python3 -B docs/research/post-evaluation/run.py 'Diagnostic Extension'` with the exact pending block name. Completed assignments are skipped. Never recreate the freeze or an existing slot to resume. Reconcile interrupted slots under the documented [controller procedure](../../CONTROLLER_OPERATIONS.md#interruption-and-recovery).
+The one-time live continuation is recorded under the private `continuation-v1/` directory, with its own freeze, preflight, checkpoint, dispositions and final manifest. The existing per-assignment locations are retained. The continuation command is `python3 -B docs/research/post-evaluation/continue_study.py`. It refuses to open a second continuation if the initial eligible roster or receipt history has changed. See the [controller interruption procedure](../../CONTROLLER_OPERATIONS.md#interruption-and-recovery) for a current slot with unresolved recovery.
