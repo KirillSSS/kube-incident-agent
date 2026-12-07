@@ -79,9 +79,9 @@ sha256sum "$work/prior-evidence.tar" > "$work/prior-evidence.sha256"
 sync -f "$work"
 kind load docker-image --name kube-incident-agent "$tag"
 "${k[@]}" kustomize infra/investigator-openai-20k |
-  sed 's@image: kube-incident-investigator:day112-sol$@image: kube-incident-investigator:day114-progress@' > "$work/investigator.yaml"
-test "$(grep -c 'image: kube-incident-investigator:day114-progress$' "$work/investigator.yaml")" = 1
-"${k[@]}" apply -f "$work/investigator.yaml"
+  sed "s@image: kube-incident-investigator:day112-sol$@image: $tag@" > "$work/investigator.yaml"
+test "$(rg -Fc "image: $tag" "$work/investigator.yaml")" = 1
+kubectl --kubeconfig "$state/kubeconfig" --context "$ctx" --request-timeout=30s apply -f "$work/investigator.yaml"
 "${k[@]}" -n agent-system rollout status deployment/incident-agent --timeout=120s
 ```
 
@@ -127,3 +127,69 @@ unlink "$work/reader.kubeconfig"
 ```
 
 If preflight reports a wrong context, image, missing credential, expired configuration, active slot or unhealthy baseline, use offline replay until the owner reconciles the lab. If a timeout occurs after injection, inspect the session exit, archive and controller status before any recovery attempt. Preserve the active slot if quiescence or custody is uncertain. Use the controller interruption procedure for a confirmed `RECOVERY_REQUIRED` state. [Controller recovery](CONTROLLER_OPERATIONS.md#interruption-and-recovery)
+
+## Day 1.19 evidence and v4 rejection
+
+On the custodian host use the [post-evaluation index](research/post-evaluation/README.md) to locate the sealed new demonstration, if available. The Day 1.19 Reader uses `kube-incident-investigator:day118-post-evaluation` and the same 20k overlay. When applying the rendered overlay, omit an explicit namespace because the manifest contains both `agent-system` and `incident-lab` resources. Retain the host-side Planner. Use the accepted offline replay above whenever live access, custody or recovery prerequisites fail.
+
+The following v4 check demonstrates a policy rejection without a credential, inference or mutation. It also reproduces the v3/v4 contrast when a scale proposal omits Ready endpoint verification.
+
+```bash
+v4_cases=$(mktemp /tmp/kube-defense-v4.XXXXXX)
+python3 -B docs/research/post-evaluation/policy_cases.py > "$v4_cases"
+cmp "$v4_cases" docs/research/post-evaluation/policy-cases.csv
+awk -F, '$1 == "Missing endpoint recovery check" {print $1, $3, $4, $6}' "$v4_cases"
+```
+
+The proposed recovery checklist remains unchecked. The controller recovery receipt covers restoration of the lab by the separately guarded reset.
+
+For an authorized live rehearsal on the existing dedicated cluster, set these values in place of the Day 1.14 image and credential settings before running the preflight. Use the same rollout and supervised S01 B1 commands, then the v4 Planner command below. Keep the current namespace pin for get, exec and rollout commands. Apply the overlay with its own namespaces.
+
+```bash
+tag=kube-incident-investigator:day118-post-evaluation
+image=sha256:c9a2be3a37787c114abfb9b393c1df588cd5498e05fc42f98cc6e121987dece4
+reader=ad1336bb1adbfe087a9b5c898117fcc23a64968d8167df22ebbc4739e3bc56db
+sol_key="$state/openai-api-key"
+test -f "$sol_key" && test ! -L "$sol_key"
+test "$(stat -c '%u:%a' "$sol_key")" = "$(id -u):600"
+scripts/cluster.sh check
+scripts/experiment check --json
+```
+
+For a lab that has never been initialized, the authorized startup sequence is `scripts/cluster.sh create`, then `scripts/workloads.sh build`, `scripts/workloads.sh load`, `scripts/workloads.sh deploy base`, `scripts/workloads.sh verify base` and `scripts/experiment check --json`. A newly created cluster requires separately approved provisioning of the existing OpenAI Secret contract before a live investigator rehearsal. If the deployed image already matches the approved candidate, leave the current rollout in place. Otherwise use the archived-evidence rollout block above, which renders the selected `$tag`.
+
+After the S01 B1 run has a verified `Admitted` export, the v4 Planner command is conditional on a separate one-POST authorization. Until then use the offline replay.
+
+```bash
+jq -e '.status == "Admitted"' "$session/admission.json"
+python3 -B -m recommendation export \
+  --export "$session/export.json" --export-sha256 "$(cat "$session/export.sha256")" \
+  --planner-contract 4 --planner-provider openai --planner-model gpt-6.2-sol \
+  --planner-openai-key-file "$sol_key" --planner-dispatch-limit 1 --format json --progress \
+  --report-file "$session/operator-report.md" > "$session/recommendation.json"
+jq '.planning | {policyVersion,status,reason,physicalDispatches}' "$session/recommendation.json"
+python3 -B docs/research/post-evaluation/summarize.py --preview "$session/operator-report.md" | less
+```
+
+Review the advisory and then use the guarded reset above. The demonstration uses the same dedicated cluster and never applies the proposed scale.
+
+For a zero-dispatch NoAction example, run `python3 -B -m recommendation incomplete --format markdown`. It replays the pinned incomplete-investigation fixture.
+
+## Sealed Day 1.19 demonstration replay
+
+The designated S01 B1 diagnostic was live and admitted. The v4 planning step was replayed after the provider hold. The replay reused the preserved Sol R1 S01 intent with its reference bound to the designated export. Zero additional POSTs were made. The guarded reset and recovery were live and separate.
+
+```bash
+state="$HOME/.local/state/kube-incident-agent/day119"
+diagnostic="$state/D1-S01-B1"
+replay="$state/defense-replay.uBSgTd"
+(cd "$diagnostic" && sha256sum --strict -c --quiet artifacts.sha256)
+(cd "$replay" && sha256sum --strict -c --quiet artifacts.sha256)
+cat "$diagnostic/session/reader.stderr"
+jq -e '[.admission.status,.planning.status,.planning.physicalDispatches] == ["Admitted","PolicyAccepted",0]' "$replay/result.json"
+less "$replay/defense-preview.md"
+jq -e '.verified' "$diagnostic/session/recovery-verified.json"
+jq -e '.state=="IDLE" and .data.recoveryRequired==false' "$replay/final-status.json"
+```
+
+The proposed scale addresses zero desired Backend replicas. The preview places the unchecked verification checklist alongside the advisory. The verified reset receipt records the Experiment Controller restoring the lab.

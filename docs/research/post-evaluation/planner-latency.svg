@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="493" viewBox="0 0 760 493" role="img">
+<title>Planner provider response latency on matched evidence packets</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g fill="#17283c" font-family="sans-serif" font-size="13">
+<text x="20" y="30" font-size="21" font-weight="bold">Planner latency by historical packet</text>
+<text x="20" y="51">Circles show Qwen and squares show Sol. Seconds from POST dispatch to receipt.</text>
+<path d="M 145.0 65 V 448" stroke="#d7dee7"/>
+<text x="145.0" y="470" text-anchor="middle">0 s</text>
+<path d="M 336.66666666666663 65 V 448" stroke="#d7dee7"/>
+<text x="336.66666666666663" y="470" text-anchor="middle">5 s</text>
+<path d="M 528.3333333333333 65 V 448" stroke="#d7dee7"/>
+<text x="528.3333333333333" y="470" text-anchor="middle">10 s</text>
+<path d="M 720.0 65 V 448" stroke="#d7dee7"/>
+<text x="720.0" y="470" text-anchor="middle">15 s</text>
+<text x="20" y="80">R1-S01-A</text>
+<path d="M 205.03291977462746 76 H 330.195668800734" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="205.03291977462746" cy="76" r="5" fill="#287163"><title>Qwen 1.57 s</title></circle>
+<rect x="326.195668800734" y="72" width="8" height="8" fill="#bc6535"><title>Sol 4.83 s</title></rect>
+<text x="20" y="105">R1-S01-B</text>
+<path d="M 306.18764285492944 101 H 321.59531751676695" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="306.18764285492944" cy="101" r="5" fill="#287163"><title>Qwen 4.20 s</title></circle>
+<rect x="317.59531751676695" y="97" width="8" height="8" fill="#bc6535"><title>Sol 4.61 s</title></rect>
+<text x="20" y="130">R1-S02-A</text>
+<path d="M 411.6901678321301 126 H 484.4920484737183" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="411.6901678321301" cy="126" r="5" fill="#287163"><title>Qwen 6.96 s</title></circle>
+<rect x="480.4920484737183" y="122" width="8" height="8" fill="#bc6535"><title>Sol 8.86 s</title></rect>
+<text x="20" y="155">R1-S02-B</text>
+<path d="M 261.43864804655703 151 H 660.6997414305806" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="261.43864804655703" cy="151" r="5" fill="#287163"><title>Qwen 3.04 s</title></circle>
+<rect x="656.6997414305806" y="147" width="8" height="8" fill="#bc6535"><title>Sol 13.45 s</title></rect>
+<text x="20" y="180">R1-S03-A</text>
+<path d="M 257.0745710043896 176 H 391.2731777719455" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="257.0745710043896" cy="176" r="5" fill="#287163"><title>Qwen 2.92 s</title></circle>
+<rect x="387.2731777719455" y="172" width="8" height="8" fill="#bc6535"><title>Sol 6.42 s</title></rect>
+<text x="20" y="205">R1-S03-B</text>
+<path d="M 375.91911982735235 201 H 375.78319519612705" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="375.91911982735235" cy="201" r="5" fill="#287163"><title>Qwen 6.02 s</title></circle>
+<rect x="371.78319519612705" y="197" width="8" height="8" fill="#bc6535"><title>Sol 6.02 s</title></rect>
+<text x="20" y="230">R1-S04-A</text>
+<path d="M 287.00267167470884 226 H 344.9761900026351" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="287.00267167470884" cy="226" r="5" fill="#287163"><title>Qwen 3.70 s</title></circle>
+<rect x="340.9761900026351" y="222" width="8" height="8" fill="#bc6535"><title>Sol 5.22 s</title></rect>
+<text x="20" y="255">R1-S04-B</text>
+<path d="M 273.91738521323225 251 H 367.02071261854144" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="273.91738521323225" cy="251" r="5" fill="#287163"><title>Qwen 3.36 s</title></circle>
+<rect x="363.02071261854144" y="247" width="8" height="8" fill="#bc6535"><title>Sol 5.79 s</title></rect>
+<text x="20" y="280">R3-S01-A</text>
+<text x="153" y="280" fill="#536679">No latency recorded</text>
+<text x="20" y="305">R3-S01-B</text>
+<text x="153" y="305" fill="#536679">No latency recorded</text>
+<text x="20" y="330">R3-S02-A</text>
+<text x="153" y="330" fill="#536679">No latency recorded</text>
+<text x="20" y="355">R3-S03-A</text>
+<text x="153" y="355" fill="#536679">No latency recorded</text>
+<text x="20" y="380">R3-S03-B</text>
+<text x="153" y="380" fill="#536679">No latency recorded</text>
+<text x="20" y="405">R3-S04-A</text>
+<text x="153" y="405" fill="#536679">No latency recorded</text>
+<text x="20" y="430">R3-S04-B</text>
+<text x="153" y="430" fill="#536679">No latency recorded</text>
+</g></svg>

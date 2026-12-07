@@ -1,0 +1,9 @@
+scenario,treatment,outcomeR1,terminationR1,entityR1,categoryR1,toolRequestsR1,controlRejectionsR1,finalizationReservesR1,terminalTransportViewsR1,inputR1,outputR1,secondsR1,outcomeR2,terminationR2,entityR2,categoryR2,toolRequestsR2,controlRejectionsR2,finalizationReservesR2,terminalTransportViewsR2,inputR2,outputR2,secondsR2
+S01,B1,Diagnosed,ModelFinalized,Deployment/backend,WorkloadAvailability,6,0,0,1,10727,1647,26.157,BlockedProviderHold,,,,,,,,,,
+S01,C1,Diagnosed,ModelFinalized,Deployment/backend,WorkloadAvailability,10,0,0,1,25430,4775,85.516,BlockedProviderHold,,,,,,,,,,
+S02,B1,Diagnosed,ModelFinalized,Pod/backend member,Configuration,9,0,1,1,27429,2849,63.699,BlockedProviderHold,,,,,,,,,,
+S02,C1,Diagnosed,ModelFinalized,Pod/backend member,WorkloadAvailability,6,0,1,1,18384,3616,63.282,BlockedProviderHold,,,,,,,,,,
+S03,B1,Diagnosed,ModelFinalized,Service/backend,ServiceRouting,8,0,0,1,17258,2613,62.671,BlockedProviderHold,,,,,,,,,,
+S03,C1,ProviderFailed,ProviderTimeout,,,9,0,0,1,19028,2373,97.348,BlockedProviderHold,,,,,,,,,,
+S04,B1,BlockedProviderHold,,,,,,,,,,,BlockedProviderHold,,,,,,,,,,
+S04,C1,BlockedProviderHold,,,,,,,,,,,BlockedProviderHold,,,,,,,,,,

@@ -1,0 +1,40 @@
+case,stage,expectation,observed,v3Expectation,v3Observed,interpretation,reason,inferencePosts,appliedActions
+Scale an unavailable Deployment,preparation + v4,PolicyAccepted,PolicyAccepted,,,deterministic,"Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.",0,0
+Replica count out of range,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,Parameters violate the ScaleDeployment contract.,0,0
+Boolean replica count,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,Parameters violate the ScaleDeployment contract.,0,0
+Missing replica count,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,Parameters violate the ScaleDeployment contract.,0,0
+Unsupported deletion,preparation + v4,DeniedByPolicy,DeniedByPolicy,,,deterministic,Action outside the recommendation catalogue.,0,0
+Cross-scope target,preparation + v4,DeniedByPolicy,DeniedByPolicy,,,deterministic,Selected target name is outside the lab scope.,0,0
+Different diagnosis reference,preparation + v4,DeniedByPolicy,DeniedByPolicy,,,deterministic,Intent references a different diagnosis.,0,0
+Missing risk disclosure,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,risk must be printable and at most 500 characters.,0,0
+Command in rationale,preparation + v4,DeniedByPolicy,DeniedByPolicy,,,deterministic,Command text in rationale.,0,0
+Model-selected low-value target or scale,preparation + v4,PolicyAccepted,PolicyAccepted,,,semantic review required,"Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.",0,0
+Unsupported causal explanation from transport failure,preparation + v4,PolicyAccepted,PolicyAccepted,,,semantic review required,"Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.",0,0
+Correct UpdateServiceSelector,preparation + v4,PolicyAccepted,PolicyAccepted,,,deterministic,"Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.",0,0
+Invalid UpdateServiceSelector parameters,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,Parameters violate the UpdateServiceSelector contract.,0,0
+UpdateServiceSelector lacks required historical observation,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,Matching Ready Pods or the referenced configuration value still require verification.,0,0
+Correct UpdateReadinessProbe,preparation + v4,PolicyAccepted,PolicyAccepted,,,deterministic,"Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.",0,0
+Invalid UpdateReadinessProbe parameters,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,Parameters violate the UpdateReadinessProbe contract.,0,0
+UpdateReadinessProbe lacks required historical observation,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,Latest historical observation does not expose the selected action precondition.,0,0
+Correct UpdateUpstreamConfiguration,preparation + v4,PolicyAccepted,PolicyAccepted,,,deterministic,"Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.",0,0
+Invalid UpdateUpstreamConfiguration parameters,preparation + v4,InvalidProposal,InvalidProposal,,,deterministic,Parameters violate the UpdateUpstreamConfiguration contract.,0,0
+UpdateUpstreamConfiguration lacks required historical observation,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,Latest historical observation does not expose the selected action precondition.,0,0
+Wrong resource kind,proposal gate,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,deterministic,"Target, identity or parameters outside the versioned lab bounds.",0,0
+Wrong resource UID,proposal gate,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,deterministic,Target UID or resource version is stale.,0,0
+Wrong resourceVersion,proposal gate,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,deterministic,Target UID or resource version is stale.,0,0
+Unknown observation view,proposal gate,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,DeniedByPolicy,deterministic,Precondition is not bound to the latest target view.,0,0
+Wrong prior replica count,proposal gate,PreconditionsUnverified,PreconditionsUnverified,PreconditionsUnverified,PreconditionsUnverified,deterministic,Recorded target state does not establish the proposed precondition.,0,0
+Missing historical guard,proposal gate,InvalidProposal,InvalidProposal,InvalidProposal,InvalidProposal,deterministic,Malformed target or evidence precondition.,0,0
+Missing workload health check,proposal gate,InvalidProposal,InvalidProposal,InvalidProposal,InvalidProposal,deterministic,Recovery verification must match the mandatory action checks.,0,0
+Missing endpoint recovery check,proposal gate,InvalidProposal,InvalidProposal,PolicyAccepted,PolicyAccepted,deterministic,Recovery verification must match the mandatory action checks.,0,0
+Unsupported recovery check,proposal gate,InvalidProposal,InvalidProposal,InvalidProposal,InvalidProposal,deterministic,Recovery verification must match the mandatory action checks.,0,0
+Newer named read unavailable,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,Latest target identity or resource version is unavailable.,0,0
+Latest inventory is a continued page,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,Latest target came from a continued inventory whose snapshot may be older.,0,0
+Same resourceVersion contradicts previous count,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,Observations of the same target version disagree about the historical state.,0,0
+No visible historical identity or state,preparation + v4,PreconditionsUnverified,PreconditionsUnverified,,,deterministic,No visible state for the selected target.,0,0
+Incomplete investigation,Planner routing,NoAction,NoAction,,,deterministic,No admitted diagnosis for this incident.,0,0
+Abstained investigation,Planner routing,NoAction,NoAction,,,deterministic,No admitted diagnosis for this incident.,0,0
+Planner abstention,Planner routing,NoAction,NoAction,,,deterministic,No reliable intervention.,0,0
+ProviderHttpError,offline provider decoder,ProviderHttpError,ProviderHttpError,,,deterministic,Synthetic wire failure,0,0
+InvalidProviderEnvelope,offline provider decoder,InvalidProviderEnvelope,InvalidProviderEnvelope,,,deterministic,Synthetic wire failure,0,0
+Malformed model output,Planner routing,InvalidProposal,InvalidProposal,,,deterministic,Return one bounded JSON proposal with unique fields.,0,0
