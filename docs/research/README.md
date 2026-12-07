@@ -4,7 +4,8 @@ The prototype investigates Kubernetes incidents and gives recommendations for op
 
 | Start here | Content |
 | --- | --- |
-| [Research timeline](RESEARCH_TIMELINE.md) | Engineering questions, experiments, negative results, and decisions from G0 through Day 1.7. |
+| [Research timeline](RESEARCH_TIMELINE.md) | Engineering questions, experiments, negative results, and decisions from G0 through Day 1.14. |
+| [Proposed formal evaluation protocol](FORMAL_EVALUATION_PROTOCOL.md) | Prospective G5 freeze, reduced G6 trial matrix, custody, scoring and offline rehearsal. |
 | [Screening methodology](model-screening/METHODOLOGY.md) | Frozen design, scoring, custody, denominators, and offline reproduction. |
 | [Screening v2 report](model-screening/SCREENING_V2_REPORT.md) | Technical and semantic results, case examples, and threats to validity. |
 | [Model selection](model-screening/MODEL_SELECTION.md) | Development decision, sensitivity, resource calibration, and remaining MVP gates. |

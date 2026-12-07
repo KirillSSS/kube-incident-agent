@@ -29,6 +29,29 @@ python3 -B -m recommendation export \
 
 Use the command without the key and dispatch options for an abstained or incomplete investigation. The CLI emits `NoAction` with no inference. Use `--reply "$RECORDED_REPLY"` without live options for an offline reproduction. `--format markdown` prints a standalone Markdown report. `--format text` preserves historical plain-text rendering. Policy decisions in the report are advisory. Review the present resource identity, version, current state and supporting observations before considering any change.
 
+## Supervised Day 1.14 example
+
+The S01 development slot used the Day 1.13 Reader with progress support and the existing 20k overlay with the approved local release image reference. Before any lab change, verify the pinned dedicated context, exclusive ownership, idle baseline, expected Docker config ID, release assembly digest and source manifest. Verify the configured OpenAI projection and authenticate the read-only RBAC checks with the short-lived scoped kubeconfig. Archive the prior Pod evidence before rollout. The supervisor independently checks the active fault and supplies the Reader with a neutral incident document. The following commands document the authorized sequence. Use a new private session directory for any separately authorized run. [S01 run and candidate identities](T05_2_VERIFICATION.md#day-114-integrated-live-acceptance)
+
+```bash
+python3 -B scripts/supervise-qwen-high-s03.py diagnose "$PRIVATE_RUN" --confirm \
+  --scenario S01 --progress --profile development-sol-medium-20k \
+  --source-manifest "$CANDIDATE_MANIFEST" --image-ref "$APPROVED_IMAGE_REF" \
+  --image-id "$APPROVED_IMAGE_ID" --reader-sha256 "$APPROVED_READER_SHA256" \
+  --reader-kubeconfig "$SCOPED_READER_KUBECONFIG"
+```
+
+In another terminal, `tail -F "$PRIVATE_RUN/reader.stderr"` shows runtime progress while `reader.stdout` carries machine JSON. Check `diagnostic-reservation.json`, `quiescent.json`, `archive.json` and the digest and admission for `export.json`. Assess the original diagnosis against the separately stored controller evidence. The Planner command above records reservations, original response and policy decision under `planner/` and emits JSON and Markdown. For Day 1.14 the supervisor used a separate `planner.stderr` and waited for the Planner process to exit before sealing the pre-reset artifacts.
+
+After confirming both processes have stopped, preserving the original evidence and reviewing the report, use the same session directory for the separately guarded reset. If process or export status is uncertain, keep the active slot and reconcile it under the documented controller procedure. [Interruption and recovery](CONTROLLER_OPERATIONS.md#interruption-and-recovery)
+
+```bash
+python3 -B scripts/supervise-qwen-high-s03.py reset "$PRIVATE_RUN" --confirm
+scripts/experiment status --json
+```
+
+Day 1.14 retained `session/operator-report.md`, `session/reader.stderr`, `session/recommendation.json`, the provider receipts and the pre-reset and final seals under the owner-only `~/.local/state/kube-incident-agent/day114-sol-b1-s01-01/`. The report remains a historical advisory record, and recovery verification is in the controller record.
+
 ## Minimal in-cluster increment after the thesis milestone
 
 Keep the existing host-side Planner for the December 7 deliverable. Packaging is feasible, but validating a changed trust boundary and rerunning deployment checks would compete with the remaining formal evaluation. The operational option with the smallest security regression is a companion container in the existing investigator Pod, invoked on demand by the existing CLI workflow. Keep one logical deployment and retain the Experiment Controller, lab admin credentials, private ground truth and research scoring on the host.

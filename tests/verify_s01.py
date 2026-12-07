@@ -52,14 +52,15 @@ def clean_commit():
     return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
 
 
-def verify_record(trial, commit, scenario='S01'):
+def verify_record(trial, commit, scenario='S01', *, mode='validation'):
     run = Path(trial['data']['artifacts'])
     def record(name):
         return json.loads((run / name).read_text())
 
     meta, result = record('metadata.json'), record('result.json')
-    require(meta['gitCommit'] == commit and meta['dirty'] is False, 'Revision mismatch')
-    require(run.name == meta['runId'] == result['runId'] == trial['runId'] and meta['mode'] == 'validation',
+    # The supervised manual procedure independently verifies a pinned source manifest.
+    require(meta['gitCommit'] == commit and (mode == 'manual' or meta['dirty'] is False), 'Revision mismatch')
+    require(run.name == meta['runId'] == result['runId'] == trial['runId'] and meta['mode'] == mode,
             'Run identity or mode mismatch')
     require(result['valid'] and result['evidenceComplete'] and result['faultEstablished']
             and result['comparable'] and not result['interrupted'] and result['reset'] == 'verified',
@@ -118,6 +119,9 @@ def verify_record(trial, commit, scenario='S01'):
         for sample in fault['samples']:
             require(all(sample['predicates'][k] == dict(expected=v, observed=v, passed=True)
                         for k, v in expected.items()), 'S01 predicate mismatch')
+        require(baseline['workloads']['api']['pods'][0]['uid'] ==
+                recovery['workloads']['api']['pods'][0]['uid'] == result['finalPodUids']['api'],
+                'Unaffected API Pod changed during S01')
     else:
         require(instant(fault) <= instant(fault, 'collectedAt') <= times['ACTIVE'],
                 'Diagnostics collected outside fault verification')

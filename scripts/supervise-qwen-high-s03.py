@@ -1,6 +1,7 @@
-"""Supervise one owner-authorized B1 S03 diagnostic session on a pinned development profile."""
+"""Supervise one owner-authorized B1 S01 or S03 session on a pinned development profile."""
 import argparse
 import base64
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import fcntl
 import json
@@ -17,7 +18,7 @@ from recommendation.inputs import digest, load_export
 from recommendation.live import save, save_json, sync_directory
 from foundation_trace import ALTERNATIVE, QWEN_HIGH_PREFIXES, SOL, SOL_PREFIXES, SOL_PROVIDER, SOL_20K_PROVIDER
 from verify_first_investigation import parse_json, require, timestamp, trace
-from verify_s01 import verify_core_recovery, verify_core_sample
+from verify_s01 import verify_core_recovery, verify_core_sample, verify_record
 
 STATE = Path.home() / '.local/state/kube-incident-agent'
 K = ['kubectl', '--kubeconfig', str(STATE / 'kubeconfig'), '--context', 'kind-kube-incident-agent',
@@ -57,8 +58,10 @@ export INVESTIGATION_TREATMENT=B1 INVESTIGATION_DISPATCH_LIMIT="$2"
 set +e
 timeout --signal=INT --kill-after=5s "$3" sh -ec '
   printf "%s\n" "$$" > "$1/reader"
-  exec dotnet Reader.dll investigate "$2"
-' sh "$dir" "$model" 0<&0
+  model="$2"
+  shift 2
+  exec dotnet Reader.dll investigate "$model" "$@"
+' sh "$dir" "$model" ${5:+"$5"} 0<&0
 rc=$?
 printf '%s\n' "$rc" > "$dir/exit"
 exit "$rc"
@@ -94,8 +97,9 @@ def pod_identity(pod=None):
                 **{field: container[field] for field in ('containerID', 'imageID', 'restartCount')})
 
 
-def launch(pod, invocation, allowance, remote_timeout, profile=PROFILE):
-    return K + ['exec', '-i', pod, '--', 'sh', '-ec', REMOTE, 'sh', invocation, str(allowance), remote_timeout, profile]
+def launch(pod, invocation, allowance, remote_timeout, profile=PROFILE, *, progress=False):
+    return K + ['exec', '-i', pod, '--', 'sh', '-ec', REMOTE, 'sh', invocation, str(allowance), remote_timeout,
+                profile, *(['--progress'] if progress else [])]
 
 
 def stopped(instance, invocation):
@@ -126,16 +130,25 @@ def rehearsal(root, instance, profile=PROFILE):
     save_json(root / 'rehearsal.json', dict(receipt, duplicateRefused=True))
 
 
-def captured(root, name, args, timeout, input=None):
+def captured(root, name, args, timeout, input=None, *, live_stderr=False):
+    stderr_path = root / f'{name}.stderr'
     try:
-        result = subprocess.run(args, input=input, capture_output=True, timeout=timeout)
+        with (stderr_path.open('xb') if live_stderr else nullcontext(subprocess.PIPE)) as stderr:
+            try:
+                result = subprocess.run(args, input=input, stdout=subprocess.PIPE, stderr=stderr, timeout=timeout)
+            finally:
+                if live_stderr:
+                    os.fsync(stderr.fileno())
+                    sync_directory(root)
     except subprocess.TimeoutExpired as exc:
         save(root / f'{name}.stdout', exc.stdout or b'')
-        save(root / f'{name}.stderr', exc.stderr or b'')
+        if not live_stderr:
+            save(stderr_path, exc.stderr or b'')
         save_json(root / f'{name}-process.json', dict(status='HostTimeout'))
         return None
     save(root / f'{name}.stdout', result.stdout)
-    save(root / f'{name}.stderr', result.stderr)
+    if not live_stderr:
+        save(stderr_path, result.stderr)
     save_json(root / f'{name}-process.json', dict(exit=result.returncode))
     return result
 
@@ -197,7 +210,10 @@ def diagnose(args, root):
                      SOL_20K_PROFILE: (SOL_20K_SETTINGS, SOL_20K_TAG)}[profile]
     prefixes = SOL_PREFIXES if sol else QWEN_HIGH_PREFIXES
     allowance = settings['dispatchLimit']
-    require(exp('status')['state'] == 'IDLE', 'expected an idle dedicated lab')
+    tag = args.image_ref or tag
+    status = exp('status')
+    require(status['state'] == 'IDLE' and status['data']['target'] == 'reachable'
+            and status['data']['recoveryRequired'] is False, 'expected an idle dedicated lab')
     save_json(root / 'baseline.json', exp('check'))
     source = args.source_manifest.read_bytes()
     save(root / 'source.sha256', source)
@@ -227,10 +243,11 @@ def diagnose(args, root):
     invocation = str(uuid4())
     require(pod_identity(pod) == instance and not exp('status')['data']['recoveryRequired'], 'pre-injection identity changed')
     since = datetime.now(timezone.utc).isoformat()
-    incoming = controller_change(root, 'inject', dict(scenario='S03', instance=instance), 'S03')
+    scenario = args.scenario
+    incoming = controller_change(root, 'inject', dict(scenario=scenario, instance=instance), scenario)
     save_json(root / 'injection.json', incoming)
-    require(incoming['state'] == 'ACTIVE' and incoming['data']['verified'], 'S03 injection incomplete')
-    evidence = command(['python3', '-B', 'tests/verify_reader_scenario.py', 'S03', '--run', incoming['runId'],
+    require(incoming['state'] == 'ACTIVE' and incoming['data']['verified'], f'{scenario} injection incomplete')
+    evidence = command(['python3', '-B', 'tests/verify_reader_scenario.py', scenario, '--run', incoming['runId'],
                         '--since', since, '--original', baseline], 120)
     save(root / 'accessible-evidence.txt', evidence)
     require(pod_identity(pod) == instance, 'Pod changed before dispatch reservation')
@@ -238,8 +255,8 @@ def diagnose(args, root):
     save_json(root / 'diagnostic-reservation.json', dict(maximumDispatches=allowance, instance=instance,
                   invocation=invocation, runId=incoming['runId'], incidentId=incident['incidentId'], profile=profile))
     started = time.monotonic()
-    process = captured(root, 'reader', launch(pod, invocation, allowance, '185s', profile), 205,
-                       (root / 'incident.json').read_bytes())
+    process = captured(root, 'reader', launch(pod, invocation, allowance, '185s', profile, progress=args.progress),
+                       205, (root / 'incident.json').read_bytes(), live_stderr=args.progress)
     receipt = stopped(instance, invocation)
     save_json(root / 'quiescent.json', dict(receipt, elapsedSeconds=time.monotonic() - started))
     archive = command(K + ['exec', pod, '--', 'tar', '-C', '/evidence', '-cf', '-', '.'])
@@ -277,6 +294,12 @@ def reset(root):
                 and archive['sha256'] == digest((root / 'evidence.tar').read_bytes()), 'missing or mismatched durable export')
         verified = stopped(launch_record['instance'], launch_record['invocation'])
         require(all(receipt.get(key) == value for key, value in verified.items()), 'quiescence changed')
+    run = controller_path(incoming)
+    meta = parse_json((run / 'metadata.json').read_bytes())
+    scenario = parse_json((root / 'inject-reservation.json').read_bytes())['scenario']
+    commit = parse_json((root / 'candidate.json').read_bytes())['base']
+    require(scenario in ('S01', 'S03') and meta['scenario'] == scenario and meta['mode'] == 'manual'
+            and meta['runId'] == run.name and meta['gitCommit'] == commit, 'controller binding changed')
     result = controller_change(root, 'reset', dict(runId=incoming['runId']))
     save_json(root / 'reset.json', result)
     save_json(root / 'postflight.json', exp('check'))
@@ -284,22 +307,22 @@ def reset(root):
     save_json(root / 'final-status.json', status)
     require(status['state'] == 'IDLE' and status['data']['target'] == 'reachable'
             and status['data']['recoveryRequired'] is False, 'controller recovery unconfirmed')
-    run = controller_path(incoming)
-    meta = parse_json((run / 'metadata.json').read_bytes())
     result = parse_json((run / 'result.json').read_bytes())
-    require(meta['scenario'] == 'S03' and meta['mode'] == 'manual' and meta['runId'] == result['runId'] == run.name
-            and meta['gitCommit'] == parse_json((root / 'candidate.json').read_bytes())['base']
+    require(result['runId'] == run.name
             and meta['identities'] == result['finalIdentities'] and meta['runtimeImages'] == result['finalRuntimeImages']
             and result['valid'] and result['evidenceComplete'] and result['comparable']
             and result['faultEstablished'] and result['reset'] == 'verified' and not result['interrupted'],
             'controller recovery receipt invalid')
-    baseline, fault, recovered = [parse_json((run / 'evidence' / f'{name}.json').read_bytes())
-                                  for name in ('baseline', 'fault', 'recovery')]
-    for sample in fault['samples']:
-        verify_core_sample('S03', baseline, sample['observation'], meta['identities'], sample['predicates'])
-    verify_core_recovery('S03', baseline, fault, recovered, result)
+    if scenario == 'S01':
+        verify_record(dict(runId=run.name, data=dict(artifacts=run)), commit, scenario, mode='manual')
+    else:
+        baseline, fault, recovered = [parse_json((run / 'evidence' / f'{name}.json').read_bytes())
+                                      for name in ('baseline', 'fault', 'recovery')]
+        for sample in fault['samples']:
+            verify_core_sample(scenario, baseline, sample['observation'], meta['identities'], sample['predicates'])
+        verify_core_recovery(scenario, baseline, fault, recovered, result)
     save_json(root / 'recovery-verified.json', dict(runId=run.name, verified=True))
-    print('S03 controller recovery verified.')
+    print(f'{scenario} controller recovery verified.')
 
 
 def main():
@@ -309,9 +332,12 @@ def main():
     parser.add_argument('--confirm', action='store_true', required=True)
     parser.add_argument('--source-manifest', type=Path)
     parser.add_argument('--image-id')
+    parser.add_argument('--image-ref', help='Deployed image reference verified against --image-id')
     parser.add_argument('--reader-sha256')
     parser.add_argument('--reader-kubeconfig', type=Path)
     parser.add_argument('--profile', choices=(PROFILE, SOL_PROFILE, SOL_20K_PROFILE), default=PROFILE)
+    parser.add_argument('--scenario', choices=('S01', 'S03'), default='S03')
+    parser.add_argument('--progress', action='store_true', help='Write live Reader progress to receipt directory stderr')
     args = parser.parse_args()
     if args.action == 'diagnose' and not all((args.source_manifest, args.image_id, args.reader_sha256, args.reader_kubeconfig)):
         parser.error('diagnose requires the approved source manifest, image and assembly identities and temporary scoped kubeconfig')

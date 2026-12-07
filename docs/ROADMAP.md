@@ -27,12 +27,16 @@ Day 1.12 verified the opt-in Sol 20k profile through a grounded live S03 diagnos
 
 Day 1.13 recovered the Planner contract and produced a policy-accepted, independently assessed recommendation on the preserved Day 1.12 evidence. The historical run remains distinct from an uninterrupted demonstration. Prioritize a separately authorized integrated exercise on another validated scenario and the prospective freeze. The deployment remains split between the in-cluster Reader and host Planner for the thesis milestone. [Day 1.13 verification](T05_2_VERIFICATION.md#day-113-planner-contract-recovery-and-historical-path-a) · [Operator workflow](OPERATOR_WORKFLOW.md)
 
+Day 1.14 passed the G3 supervised MVP and G4-R advisory delivery gates. S01 supplied a grounded diagnosis, genuine Path A, a semantically appropriate policy-accepted recommendation and a verified controller reset in the same live workflow. S03 supplies the second scenario and the prior model-selected abstention. The practical evaluation target is 7 December. G5 freeze and G6 trial collection and scoring remain open. [Day 1.14 verification](T05_2_VERIFICATION.md#day-114-integrated-live-acceptance)
+
 ## Evaluation planning targets
 
 - Protect the four validated core scenarios S01–S04. An independently validated additional mechanism is conditional.
 - Plan 16 live B1/C1 screening investigations across both Groq models, then 40 main RQ1/RQ2 trials (four scenarios × two treatments × five repetitions) on one frozen primary configuration.
 - Plan 16 RQ3 path-specific trials (four scenarios × two diagnosis paths × two repetitions). Score action, target, parameters, justification, policy outcome and proposed recovery and verification steps.
 - Freeze final counts at G5. B0 is historical exploratory evidence. Report the B1/C1 treatment bundle and scope of generalization.
+
+The Day 1.14 proposal retains all four mechanisms with 16 main diagnostic and eight recommendation slots. A separate two-slot matched Sol B1/C1 check would provide current deployment evidence for G5. The proposal pins cohort order, stop rules, denominators, staffing and costs. It requires prospective approval, a verified four-scenario lifecycle in both treatments and a trusted matched-context Path B collector before the applicable formal sessions. [Proposed G5/G6 protocol](research/FORMAL_EVALUATION_PROTOCOL.md)
 
 ## Capacity and scope protection
 

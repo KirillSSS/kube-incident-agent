@@ -15,6 +15,27 @@ supervisor = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/s
 
 
 class SupervisedS03Tests(unittest.TestCase):
+    def test_progress_preserves_reader_stdout_and_stderr(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            fake = root / 'dotnet'
+            fake.write_text(
+                '#!/bin/sh\n'
+                'test "$*" = "Reader.dll investigate gpt-6.2-sol --progress" || exit 2\n'
+                'cat\n'
+                'printf "[STATUS] finished\\n" >&2\n'
+            )
+            fake.chmod(0o700)
+            remote = supervisor['REMOTE'].replace('/evidence', work)
+            env = dict(os.environ, PATH=f'{work}:{os.environ["PATH"]}', INVESTIGATION_PROVIDER='openai',
+                       OPENAI_PROFILE=supervisor['SOL_20K_PROFILE'])
+            args = ['sh', '-ec', remote, 'sh', str(uuid4()), '0', '3s', supervisor['SOL_20K_PROFILE'], '--progress']
+            with patch.dict(os.environ, env):
+                result = supervisor['captured'](root, 'reader', args, 5, b'{}\n', live_stderr=True)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual((root / 'reader.stdout').read_bytes(), b'{}\n')
+            self.assertEqual((root / 'reader.stderr').read_text(), '[STATUS] finished\n')
+
     def test_watchdog_process_identity_and_duplicate_fence(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
