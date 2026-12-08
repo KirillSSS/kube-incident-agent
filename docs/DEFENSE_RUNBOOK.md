@@ -1,23 +1,58 @@
 # Thesis defense runbook
 
-## Dashboard rehearsal
+## Incident Console
 
-From the repository root on the custodian host, start the read-only dashboard.
+From the repository root on the custodian host, start the read-only console.
 
 ```bash
 python3 -B scripts/defense-dashboard.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:8765/). The default replay takes the original Day 1.19.1 diagnosis, staged Sol Planner result and controller receipts from `~/.local/state/kube-incident-agent/day119`. The server verifies the artifacts it displays, independently verifies the journal and rechecks the advisory policy. Recorded usage belongs to the original run. Launching and viewing the replay makes zero provider requests.
+Open [the console on loopback](http://127.0.0.1:8765/). The default **Offline replay** opens the sealed S01 Day 1.19.1 diagnosis, staged Sol Planner advisory and controller recovery receipt under `~/.local/state/kube-incident-agent/day119`. To use another custodian copy, pass `--state /absolute/path/to/day119`. Every session is verified when opened. Replay and page navigation make zero provider requests.
 
-1. Show **Offline replay**, the symptom and Sol Medium B1 profile. Open the recorded HTTP 502 and zero desired Backend replicas in the timeline.
-2. Show the terminal evidence and explain why the model localized the cause to `Deployment/backend`. Identify the evidence references and remaining uncertainty.
-3. Show the v4 advisory to scale to one, its historical precondition, pending checks and the separate controller recovery receipt. The original controller reset took place before the staged Planner call.
-4. Open **Historical evidence** if asked about repetitions. Use the v4 fixture below to demonstrate denial with zero provider requests.
+| View | Presentation sequence |
+| --- | --- |
+| Overview | Point out the **Offline replay** badge, observed HTTP 502, Sol Medium B1 profile and component statuses. Show `Deployment/backend` and the advisory to scale to one. The metric strip records the original Reader usage. |
+| Investigation | Open the HTTP probe and workload inventory. The probe collected an HTTP 502 successfully. The inventory observed zero desired Backend replicas. Follow the claim links to the terminal evidence and expand payloads only when needed. |
+| Recommendation | Show the observed and proposed replica counts, v4 verdict, risk and pending operator checks. The separate Experiment Controller receipt records restoration of the lab before the staged Planner call. Use browser print for the advisory view, or the original Markdown report in the sealed artifacts. |
+| Session History and Research | Select another sealed diagnostic export or return to **Open staged replay**. Research tables keep screening, formal results and Day 1.19–1.21 engineering outcomes in separate cohorts. Use the existing v4 fixture below to demonstrate denial with zero provider requests. |
 
-Use `--state /absolute/path/to/day119` for another custodian copy. If the sealed artifacts are unavailable, use the existing offline fixture and state its provenance. For a separately authorized supervisor session, start `python3 -B scripts/defense-dashboard.py --session "$session" --port 8766`. The viewer polls the Reader's sanitized progress emitted with `--progress`, the verified terminal export, and the Planner and controller receipts. Keep the viewer on loopback and use trusted custodian paths.
+### Authorized live demonstration
 
-The [Day 1.22 candidate and Day 1.23 plan](DAY_1_22_ENGINEERING.md) specify the candidate switches, image verification and proposed authorization limits.
+Keep the replay open in one tab. Follow the dedicated-lab preflight, prior evidence custody and candidate image pins in the [Day 1.22 plan](DAY_1_22_ENGINEERING.md#day-123-authorization-and-priorities). Verify the Day 1.22 Reader image and assemble a fresh host source manifest for this checkout, using the existing source-manifest command below. With the verified `tag`, `image`, `reader`, `work` and `session` variables already set by that preflight, and separate authorization for the lab and inference, use:
+
+```bash
+python3 -B scripts/defense-dashboard.py --session "$session" --port 8766
+```
+
+Open [the session monitor](http://127.0.0.1:8766/) and run the authorized supervisor in the other terminal.
+
+```bash
+python3 -B scripts/supervise-qwen-high-s03.py diagnose "$session" --confirm \
+  --engineering-candidate --scenario S01 --treatment B1 --progress \
+  --source-manifest "$work/host-source.sha256" --image-id "$image" --image-ref "$tag" \
+  --reader-sha256 "$reader" --reader-kubeconfig "$work/reader.kubeconfig"
+```
+
+The monitor reads sanitized progress, then opens the verified export. Independently corroborate the diagnosis and verify technical admission before a separately authorized Planner POST. Use the existing owner-only Sol key file.
+
+```bash
+jq -e '.status == "Admitted"' "$session/admission.json"
+python3 -B -m recommendation export --engineering-candidate \
+  --export "$session/export.json" --export-sha256 "$(cat "$session/export.sha256")" \
+  --planner-openai-key-file "$sol_key" --planner-dispatch-limit 1 --format json --progress \
+  --report-file "$session/operator-report.md" > "$session/recommendation.json"
+```
+
+Open **Recommendation** after the Planner exits. Use the guarded reset below and refresh the console to see the bound controller receipt.
+
+The browser controls are **Choose recorded session**, replay links, view navigation, evidence disclosure and **Refresh receipts**. Live scenario and provider settings belong to the supervisor. For validation, use the authorized S02, S03 and S04 procedures and the compatible C1 or alternative provider profiles documented for the CLI. Keep S09 out of live diagnosis until its separate controller pilot passes. The console does not start workflows, handle credentials or apply remediation.
+
+### Recovery and fallback
+
+Follow [Guarded reset](#guarded-reset) in the supervisor terminal. Confirm process quiescence, durable artifact custody and lab ownership before recovery. Use the existing [controller recovery procedure](CONTROLLER_OPERATIONS.md#interruption-and-recovery) for unresolved recovery. A missing receipt is displayed as unavailable and does not establish a safe cluster state.
+
+If artifact verification fails, check the selected custodian directory and manifests. Use **Session History** for the preserved diagnostic exports. If private custody is unavailable, use the CLI fixture and explain its fixture provenance. A host timeout, nonzero process exit or export that remains pending requires checking the supervisor terminal. The monitor polls before export verification and uses manual refresh after verification, so open evidence disclosures remain readable.
 
 ## Preserved demonstration procedures
 

@@ -31,7 +31,7 @@ class DefenseDashboardTests(unittest.TestCase):
             folder = Path(work)
             html = dashboard['render'](None, folder)
             self.assertIn(b'Terminal export pending', html)
-            self.assertNotIn(b'Offline replay', html)
+            self.assertIn(b'External session monitor', html)
             (folder / 'reader.stderr').write_text('[TOOL] probe_http(api) started\n'
                                                    '[RESULT] Unverified example\n'
                                                    '[TOOL] sk-exampleSecretToken\n')
@@ -47,10 +47,48 @@ class DefenseDashboardTests(unittest.TestCase):
                 dashboard['render'](None, folder)
 
     def test_history_contains_frozen_diagnostic_runs(self):
-        html = dashboard['historical']()
+        html = dashboard['historical'](dashboard['STATE'])
         self.assertIn('D1-S01-B1', html)
         self.assertIn('D2-S04-C1', html)
         self.assertEqual(html.count('<tr>'), 17)
+
+    def test_no_action_exposes_reason_and_no_operational_checklist(self):
+        packet, meta = inputs.load('diagnosed')
+        meta['exportSha256'] = 'fixture'
+        prepared = planner.replay(packet, ['{"intent":{"diagnosisRef":"' + packet['diagnosisRef']
+            + '","action":"NoAction","reason":"Missing observed precondition"}}'], policy_version=4)
+        receipt = dict(input=packet, admission=meta, planning=prepared)
+        html = dashboard['advisory'](packet, meta, receipt)
+        self.assertIn('NoAction', html)
+        self.assertIn('Missing observed precondition', html)
+        self.assertNotIn('Proposed verification', html)
+
+    def test_observed_http_error_is_distinct_from_tool_success(self):
+        view = dict(viewId='evidence/0', evidenceId='evidence', source={'tool':'probe_http', 'target':'api'},
+                    rows=[{'statusCode':502}], started='start', ended='end')
+        event = dict(view, callId='call', status='Success', durationMs=15.0)
+        html = dashboard['timeline']([{'type':'request', 'attempt':1, 'iteration':1}, event], [view])
+        for expected in ('Iteration 1', 'Success', 'Observed HTTP 502', 'href="#E01"', 'id="E01"', 'Call ID'):
+            self.assertIn(expected, html)
+
+    def test_incomplete_and_missing_states(self):
+        packet, meta = inputs.load('incomplete')
+        self.assertIn('Admitted diagnosis unavailable', dashboard['diagnosis_view'](packet, meta, ''))
+        self.assertTrue(all(value == 'Unavailable' for _, value in dashboard['accounting']({}, [])))
+        with tempfile.TemporaryDirectory() as work:
+            missing = Path(work)
+            self.assertNotIn('Open staged replay', dashboard['historical'](missing))
+            with self.assertRaises(FileNotFoundError):
+                dashboard['render'](missing, None)
+            (missing / 'reader-process.json').write_text('{"status":"HostTimeout"}')
+            self.assertIn(b'Reader host timeout', dashboard['render'](dashboard['STATE'], missing))
+
+    def test_only_fixed_views_and_allowlisted_slots_route(self):
+        self.assertEqual(dashboard['route']('/replay/D1-S01-B1/investigation'), ('investigation', 'D1-S01-B1'))
+        self.assertEqual(dashboard['route']('/replay/defense'), ('overview', 'defense'))
+        for path in ('/?path=kubeconfig', '/replay/S09', '/replay/../recommendation',
+                     '/replay/D1-S01-B1/../history', '/launch', '/recover'):
+            self.assertIsNone(dashboard['route'](path))
 
     def test_candidate_prompt_preserves_packet_and_schema(self):
         packet, _ = inputs.load('diagnosed')
