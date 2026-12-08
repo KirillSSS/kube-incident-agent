@@ -1,92 +1,79 @@
 # Kubernetes Incident Agent
 
-Diagnosing a Kubernetes incident often requires tracing an application symptom across HTTP responses, logs, and Kubernetes resource state. This master's thesis project evaluates whether a bounded LLM agent can gather that evidence, establish a root cause, and produce a remediation advisory that meets deterministic policy constraints. The repository provides a reproducible kind lab, a read-only investigator, an advisory pipeline, and a console for inspecting recorded decisions.
+A Kubernetes incident can surface as an HTTP error even when the fault lies in a Deployment, Service, or application configuration. This master's thesis project evaluates whether a bounded LLM agent can trace that symptom to a root cause using operational evidence and turn the diagnosis into a policy-checked remediation advisory.
+
+The engineering contribution is a reproducible kind lab and a pipeline that makes each decision traceable from observation to advisory. A recorded session lets reviewers inspect what the agent observed, how it justified the diagnosis, which preconditions supported the proposal, and why the policy accepted or withheld it.
 
 ## Capabilities
 
-- **Autonomous investigation after operator launch.** The in-cluster C# Reader starts from a neutral symptom and selects scoped Kubernetes reads and HTTP probes within request, time, and context limits.
-- **Evidence-grounded diagnosis.** A session journal records observations and the evidence cited by the diagnosis. The Reader can report insufficient evidence, and a host verifier checks the export before it can enter planning.
-- **Policy-checked advisories.** The host-side Python Planner proposes an intent from the admitted export. Deterministic preparation binds it to recorded target identity and preconditions, adds required verification checks, and passes the proposal to Policy Gate v4 for validation against the action catalogue and scope.
-- **Supervised operation.** Operators review evidence, policy verdicts, and pending checks in Markdown or the read-only Incident Console. The separate Experiment Controller owns fault injection and baseline restoration in the lab.
+- **Autonomous investigation within a supervised session.** An operator starts the C# Reader with a symptom and a namespace. The Reader selects scoped, read-only Kubernetes queries and HTTP probes within fixed resource limits.
+- **Evidence-grounded diagnosis.** The Reader cites recorded observations to support its findings and can report insufficient evidence. A host verifier checks the diagnosis and its evidence before planning can proceed.
+- **Policy-checked recommendations.** The Python Planner proposes an action from a predefined catalogue. Deterministic preparation binds the proposal to the recorded target and its preconditions. Policy Gate v4 checks the proposal and required verification steps, and the report presents the resulting advisory or reason for withholding it.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    subgraph cluster["Dedicated kind lab"]
+    subgraph cluster["Kubernetes lab"]
         reader["C# Reader and evidence journal"]
-        workload["Kubernetes API and lab workloads"]
-        reader -->|"Scoped reads and HTTP probes"| workload
+        workload["Kubernetes API and workloads"]
+        reader -->|"Read-only queries and probes"| workload
     end
 
     subgraph host["Trusted host"]
-        supervisor["Operator and supervisor"]
-        verifier["Export verifier"]
-        planner["Python Planner"]
-        gate["Deterministic preparation and Policy Gate v4"]
-        console["Markdown report and Incident Console"]
+        verifier["Diagnosis verifier"] --> planner["Python Planner"]
+        planner --> gate["Deterministic preparation and policy"]
+        gate --> report["Report and read-only console"]
         controller["Experiment Controller"]
-        verifier -->|"Admitted evidence"| planner
-        planner -->|"Structured intent"| gate
-        gate -->|"Advisory or refusal"| console
     end
 
     provider["External LLM provider"]
-    supervisor -->|"Neutral incident"| reader
-    reader -->|"Diagnosis and evidence export"| verifier
-    reader <-->|"Investigation decisions"| provider
-    planner <-->|"Planning request and intent"| provider
-    supervisor --> controller
-    controller -->|"Lab-only fault injection and restoration"| workload
-    controller -->|"Separate recovery receipt"| console
+    reader <-->|"Investigation"| provider
+    planner <-->|"Planning"| provider
+    reader -->|"Diagnosis and evidence"| verifier
+    controller -->|"Lab fault injection and restoration"| workload
+    controller -->|"Separate recovery receipt"| report
 ```
 
-[Architecture and evidence contracts](docs/ARCHITECTURE.md) · [Operator workflow](docs/OPERATOR_WORKFLOW.md)
+The diagnostic and planning stages call the external model separately. The host verifies the evidence handoff between them. The Experiment Controller manages lab trials under its own authority and keeps the expected fault outside the Reader's input. [Architecture](docs/ARCHITECTURE.md) · [Operator workflow](docs/OPERATOR_WORKFLOW.md)
 
-## Evaluation highlights
+## Evaluation
 
-| Cohort | Results |
-| --- | --- |
-| Frozen formal evaluation | Across four controlled incident mechanisms, 18/32 eligible diagnostic runs were grounded (56.25%). The tool-using baseline B1 achieved 14/16 versus 4/16 for C1, which added explicit hypothesis and evidence-sufficiency controls. Of 16 assigned advisory slots, 15 produced outputs, 5 passed Policy Gate v3, and 3 met the full semantic rubric. [Formal report](docs/research/formal-evaluation/FINAL_REPORT.md) |
-| Frozen post-evaluation engineering study | 11/16 diagnostics were grounded. In the matched v4 Planner study, 22/29 outputs passed policy and 14/30 eligible assignments met the full semantic rubric under primary blind scoring. [Post-evaluation report](docs/research/post-evaluation/REPORT.md) |
-| Final engineering acceptance | In two repetitions of five development-known mechanisms, engineering review corroborated 10/10 grounded B1 diagnoses. All 8 eligible handoffs produced suitable policy-accepted advisories, an overall yield of 8/10. The two other cases required an action outside the catalogue. The controller verified all 10 lab restorations. These judgments were unblinded. [Acceptance record](docs/DAY_1_26_ACCEPTANCE.md) |
-| Exploratory experiments | The initial eight-candidate screen ran zero trials. A separate continuation ran two challenges with the frozen agent. Both localized the failure to the affected layer and were technically admitted, with 0/2 fully grounded diagnoses of the injected root cause. Neither challenge had a supported advisory action. [Exploratory report](docs/research/EXPLORATORY_SCENARIO_EVALUATION.md) |
+The formal and follow-up studies use independent blinded AI assessments for semantic quality. Final acceptance and the exploratory challenges use unblinded engineering review. A grounded diagnosis requires the correct responsible resource and mechanism, supported by sufficient evidence. The advisory results distinguish policy acceptance from meeting the full semantic rubric.
 
-## Quick start and demonstration
+| Study | Diagnosis | Advisories |
+| --- | --- | --- |
+| [Formal evaluation](docs/research/formal-evaluation/FINAL_REPORT.md) | 18/32 grounded across four fault mechanisms. The tool-using baseline (B1) achieved 14/16 versus 4/16 with added hypothesis and sufficiency controls (C1), which had 12 technical noncompletions. | 5/15 outputs passed v3 policy. 3/16 assigned cases met the full rubric. Two accepted outputs fell short. |
+| [Follow-up evaluation](docs/research/post-evaluation/REPORT.md) | 11/16 grounded. | 22/29 outputs passed v4 policy. 14/30 eligible cases met the full rubric. Risk assessment remained a source of incomplete advisories. |
+| [Final engineering acceptance](docs/DAY_1_26_ACCEPTANCE.md) | 10/10 grounded across two repetitions of five previously exercised mechanisms. Controller restoration verified in 10/10. | 8/8 eligible advisories were suitable and policy-accepted (8/10 overall). The other two cases required an unsupported action. |
+| [Exploratory challenges](docs/research/EXPLORATORY_SCENARIO_EVALUATION.md) | 2/2 partial diagnoses and 0/2 fully grounded on the injected root cause. | Both cases required actions outside the catalogue. |
 
-The recorded S01 demonstration shows an HTTP 502 traced to zero Backend replicas, a policy-accepted scale advisory, and a separate controller recovery receipt. Replay requires the repository checkout, Bash, Python 3, GNU `sha256sum`, a browser, and access to the private Day 1.26 recording. It runs locally with zero provider requests.
+## Try it
 
-From the repository root on the custodian host, verify the recording and launch the dashboard.
+**From the checkout.** With Python 3, run the included fixture from the repository root to inspect how the CLI renders an advisory. This example replays a stored reply through the earlier v3 policy and needs neither a cluster nor provider credentials.
 
 ```bash
-root="$HOME/projects/auk-thesis-agent/thesis-handoff-private/day126"
-record="$root/R1-S01-B1"
-(cd "$root" && sha256sum --strict -c --quiet resume/final.sha256) &&
-  (cd "$record" && sha256sum --strict -c --quiet slot.sha256) &&
-  python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --port 8766
+python3 -B -m recommendation diagnosed --reply tests/fixtures/recommendation/diagnosed-reply.json --format markdown
 ```
 
-Open [the Incident Console](http://127.0.0.1:8766/) and follow **Overview → Investigation → Recommendation**. If the private recording is unavailable, the defense runbook provides a repository-only CLI fixture for inspecting report behavior. [Defense runbook](docs/DEFENSE_RUNBOOK.md)
+**Recorded dashboard demonstration.** With access to the private session artifacts, follow the Defense Runbook to launch the local Incident Console. The primary replay shows an HTTP 502 traced to zero Backend replicas, a scale advisory, and a separate restoration receipt. Replay makes zero provider requests. [Defense Runbook](docs/DEFENSE_RUNBOOK.md)
 
-Lab setup uses Docker, kind, kubectl, and Bash on Ubuntu/WSL2. The workload and controller guides cover the remaining prerequisites and operating procedures. [Cluster setup](infra/kind/README.md) · [Workload setup](workloads/README.md) · [Controller operations](docs/CONTROLLER_OPERATIONS.md)
+**Lab setup.** The documented Ubuntu/WSL setup uses Docker, kind, kubectl, and Bash. The setup guides cover cluster creation, test workloads, and controller operation. [Cluster setup](infra/kind/README.md) · [Workloads](workloads/README.md) · [Controller operations](docs/CONTROLLER_OPERATIONS.md)
 
 ## Repository structure
 
-| Directory | Contents |
+| Path | Contents |
 | --- | --- |
-| [`agent/`](agent/) | .NET Reader, investigation loop, evidence collection, and tests |
-| [`recommendation/`](recommendation/) | Export intake, Planner, deterministic preparation, policy, and report rendering |
-| [`experiment_controller/`](experiment_controller/) and [`scripts/`](scripts/) | Lab controller, supervisor, and defense dashboard |
+| [`agent/`](agent/) | C# Reader and investigation tests |
+| [`recommendation/`](recommendation/) | Diagnosis intake, planning, policy, and reporting |
+| [`experiment_controller/`](experiment_controller/) and [`scripts/`](scripts/) | Lab control, supervision, and the Incident Console |
 | [`infra/`](infra/) and [`workloads/`](workloads/) | kind configuration, Kubernetes manifests, and test applications |
-| [`tests/`](tests/) and [`docs/`](docs/) | Verification tools, fixtures, runbooks, and research records |
+| [`tests/`](tests/) and [`docs/`](docs/) | Verification, fixtures, runbooks, and research records |
 
-## Research documentation
-
-- [Research framing and questions](docs/PROJECT_FRAMING.md) · [Formal evaluation protocol](docs/research/FORMAL_EVALUATION_PROTOCOL.md) · [Semantic scoring rubric](docs/research/formal-evaluation/SEMANTIC_EVALUATION_GUIDE.md)
-- [Thesis writing guide](docs/research/THESIS_WRITING_GUIDE.md) · [Thesis evidence and reproducibility index](docs/research/THESIS_EVIDENCE_INDEX.md) · [Scenario-independence audit](docs/research/DAY_1_26_SCENARIO_INDEPENDENCE.md)
+The project framing describes the research questions. The evaluation protocol and rubric define the comparisons and scoring, and the evidence index locates the reports and reproducibility artifacts. [Research framing](docs/PROJECT_FRAMING.md) · [Evaluation protocol](docs/research/FORMAL_EVALUATION_PROTOCOL.md) · [Scoring rubric](docs/research/formal-evaluation/SEMANTIC_EVALUATION_GUIDE.md) · [Evidence index](docs/research/THESIS_EVIDENCE_INDEX.md)
 
 ## Scope and limitations
 
-Investigation is autonomous within a supervised session. Remediation is advisory and has no execution path in the agent. Policy acceptance applies to a proposal and its historical evidence. Any change requires an operator to check fresh cluster state and authorize it separately. The controller's verified restorations are lab operations.
+The agent investigates autonomously after launch and has no remediation execution path. Policy validates a proposed action against recorded state and allowed operations. An operator must check fresh cluster state and separately authorize any change. The controller's verified restorations apply only to experimental faults in the dedicated lab.
 
-The studies use one fixed application topology, a small set of repeated fault mechanisms, scoped evidence, and a limited action catalogue. The results characterize the evaluated configurations and lab conditions. Production reliability, remediation safety, and accuracy on unseen incidents remain unestablished.
+The studies use one application topology, a small set of repeated fault mechanisms, and a limited action catalogue. The results characterize the tested configurations under lab conditions. Production reliability, execution safety, and accuracy on unseen incidents remain unestablished.
