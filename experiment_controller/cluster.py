@@ -15,6 +15,8 @@ NS = 'incident-lab'
 UPSTREAM = 'BACKEND_BASE_URL'
 PROBE_PATH = '/spec/template/spec/containers/0/readinessProbe/httpGet/path'
 API_ENV = '/spec/template/spec/containers/0/env/0'
+BACKEND_COMMAND = '/spec/template/spec/containers/0/command'
+BACKEND_HOSTNAME = '/spec/template/spec/nodeSelector/kubernetes.io~1hostname'
 K = ['kubectl', '--kubeconfig', str(STATE / 'kubeconfig'), '--context', CONTEXT,
      '--request-timeout=30s', '-n', NS]
 
@@ -214,16 +216,21 @@ class Cluster:
 
     def change_fields(self, resource, uid, version, changes, guards):
         allowed = {
-            'deployment/backend': {'/spec/replicas', PROBE_PATH},
+            'deployment/backend': {'/spec/replicas', PROBE_PATH, BACKEND_COMMAND, BACKEND_HOSTNAME},
             'service/backend': {'/spec/selector', '/spec/ports/0/targetPort'},
             'deployment/api': {API_ENV},
         }
         if not changes or any(path not in allowed.get(resource, ()) for path, _, _ in changes):
             raise ValueError('Unexpected mutation target')
         tests = [('/metadata/uid', uid), ('/metadata/resourceVersion', version), *guards]
-        tests += [(path, old) for path, old, _ in changes]
+        tests += [(path, old) for path, old, _ in changes if path != BACKEND_COMMAND or old is not None]
         patch = [dict(op='test', path=path, value=value) for path, value in tests]
-        patch.extend(dict(op='replace', path=path, value=new) for path, _, new in changes)
+        for path, old, new in changes:
+            if path == BACKEND_COMMAND and new is None:
+                patch.append(dict(op='remove', path=path))
+            else:
+                op = 'add' if path == BACKEND_COMMAND and old is None else 'replace'
+                patch.append(dict(op=op, path=path, value=new))
         self.run(K + ['patch', resource, '--type=json', '-p', json.dumps(patch)])
 
     def patch(self, uid, old, new, version):

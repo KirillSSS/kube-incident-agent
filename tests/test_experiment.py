@@ -157,7 +157,7 @@ class ControllerTests(unittest.TestCase):
             clean(self.root,'../bad',None)
 
     def test_invalid_arguments_and_settings(self):
-        self.assertEqual(self.invoke('inject','S05')['exitCode'],2)
+        self.assertEqual(self.invoke('inject','S06')['exitCode'],2)
         with self.assertRaises(ValueError):
             register([s01,s01])
         for value in ({'force':True},{'verify_timeout_seconds':True},{'reset_timeout_seconds':12}):

@@ -57,3 +57,9 @@ Day 1.24.1 reconciled all 24 core assignments, then completed the S09 pilot and 
 The presentation revision added a display-only summary for rejected v4 change intents. The corrected verifier was checked against the sealed S09 false-refusal reproducer and all 27 Day 1.24 journals. The revision was frozen independently for a two-round final engineering roster. See the [acceptance report](../DAY_1_26_ACCEPTANCE.md) for execution status and release gates. The 31-record blind input package verified and its independent ratings remain pending. The [thesis guide](THESIS_WRITING_GUIDE.md) and [canonical index](THESIS_EVIDENCE_INDEX.md) consolidate the frozen evidence and defense procedures.
 
 Day 1.26.1 completed both frozen B1 rounds. Day 1.26.2 recovered the final sealed S09 execution, verified all ten slots and audited the final provider requests and bounded action catalogue. The scoped candidate passed final acceptance with documented limitations. [Acceptance](../DAY_1_26_ACCEPTANCE.md) · [Integrity audit](DAY_1_26_SCENARIO_INDEPENDENCE.md)
+
+## Day 1.27 exploratory eligibility screen
+
+Eight original mechanisms outside Day 1.26 were screened. S05, S06 and S08 formed the ranked shortlist. None had the required guarded controller and verifier implementations. No live assignment or inference was started. [Exploratory screen](EXPLORATORY_SCENARIO_EVALUATION.md)
+
+Day 1.27.1 added guarded experimental support for S05 and S08 while preserving the accepted runtime. Two zero-inference pilots and two live investigations recovered. Both live results were admitted and partially correct. Neither established the hidden configuration root cause. Planner dispatches remained zero. [Continuation and separate ledger](EXPLORATORY_SCENARIO_EVALUATION.md#day-1271-continuation--frozen-agent-challenges)

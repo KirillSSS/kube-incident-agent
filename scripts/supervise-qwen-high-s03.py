@@ -24,7 +24,7 @@ from foundation_trace import (ALTERNATIVE, C1_TRANSPORT_SUFFIX, QWEN_HIGH_PREFIX
 from verify_first_investigation import parse_json, require, timestamp, trace
 from verify_s01 import verify_record
 
-SCENARIOS = {'S01': 2, 'S02': 1, 'S03': 1, 'S04': 1, 'S09': 1}
+SCENARIOS = {'S01': 2, 'S02': 1, 'S03': 1, 'S04': 1, 'S05': 1, 'S08': 1, 'S09': 1}
 SYMPTOM = 'Item lookup request failed'
 
 STATE = Path.home() / '.local/state/kube-incident-agent'

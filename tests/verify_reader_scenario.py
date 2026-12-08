@@ -146,7 +146,7 @@ def verify(scenario, since, original):
             return
         pod, = backend
         ident = pod['identity']
-        require((ident['uid'] != original['backend']) == (scenario == 'S02'), 'Backend Pod revision')
+        require((ident['uid'] != original['backend']) == (scenario in ('S02', 'S05', 'S08')), 'Backend Pod revision')
         if scenario == 'S02':
             spec = read('get_pod', name=ident['name'], section='containers', expected_uid=ident['uid'])[0]
             require(pod['phase'] == 'Running' and ready_condition(pod, 'False') and
@@ -155,6 +155,11 @@ def verify(scenario, since, original):
             _, end = observed_window(event_view, since)
             begin = max(since, timestamp(ident['creationTimestamp']))
             require(any(readiness_event(e, ident, begin, end) for e in events), 'Fresh Pod readiness Event')
+            return
+        if scenario in ('S05', 'S08'):
+            require(not ready_condition(pod, 'True'), 'Replacement Backend unexpectedly Ready')
+            if scenario == 'S08':
+                require(pod['phase'] == 'Pending' and not pod.get('nodeName'), 'Replacement unexpectedly scheduled')
             return
         require(ready_condition(pod, 'True'), 'Healthy Backend Pod')
         direct, = read('probe_http', target='backend-pod', endpoint='item', name=ident['name'], uid=ident['uid'],
@@ -207,7 +212,7 @@ def verify(scenario, since, original):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('scenario', choices=['baseline', 'S01', 'S02', 'S03', 'S04', 'S09'])
+    parser.add_argument('scenario', choices=['baseline', 'S01', 'S02', 'S03', 'S04', 'S05', 'S08', 'S09'])
     parser.add_argument('--since', type=timestamp, help='UTC timestamp immediately before injection')
     parser.add_argument('--run')
     parser.add_argument('--original', type=json.loads)

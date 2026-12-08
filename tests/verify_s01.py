@@ -11,7 +11,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from experiment_controller.evidence import timestamp
+from experiment_controller.evidence import recorded_evidence, timestamp
+from experiment_controller.scenarios import REGISTRY
 
 
 def experiment(*args, expected=0):
@@ -131,11 +132,18 @@ def verify_record(trial, commit, scenario='S01', *, mode='validation'):
             require(instant(observation) == instant(sample)
                     and observation['http']['requestId'] == sample['requestId'],
                     'Fault sample observation correlation mismatch')
-            verify_core_sample(scenario, baseline, observation, meta['identities'], sample['predicates'])
+            if scenario not in ('S05', 'S08'):
+                verify_core_sample(scenario, baseline, observation, meta['identities'], sample['predicates'])
         require(all(fault.get(key) == value for key, value in second['observation'].items()),
                 'Final fault snapshot differs from the second raw observation')
-        verify_core_recovery(scenario, baseline, fault, recovery, result)
-        verify_core_diagnostics(scenario, fault, index, instant)
+        if scenario in ('S05', 'S08'):
+            require(all(recorded_evidence(run, REGISTRY[scenario]).values()), 'Challenge evidence does not reconcile')
+            require(baseline['workloads']['api']['pods'][0]['uid'] ==
+                    recovery['workloads']['api']['pods'][0]['uid'] == result['finalPodUids']['api'],
+                    'Unaffected API Pod changed during challenge')
+        else:
+            verify_core_recovery(scenario, baseline, fault, recovery, result)
+            verify_core_diagnostics(scenario, fault, index, instant)
     for phase in ('baseline', 'recovery'):
         shot = record('evidence/' + phase + '.json')
         require(shot['baseline']['renderedSha256'] == meta['renderedSha256'], 'Baseline manifest mismatch')
@@ -266,7 +274,7 @@ def main():
                         help='authorize disruptive scenario trials on the dedicated lab')
     parser.add_argument('--validations-only', action='store_true',
                         help='run exactly two validations, skipping the manual trial')
-    parser.add_argument('--scenario', choices=('S01', 'S02', 'S03', 'S04', 'S09'), default='S01',
+    parser.add_argument('--scenario', choices=REGISTRY, default='S01',
                         help='scenario to verify (default: S01)')
     args = parser.parse_args()
     commit = clean_commit()
