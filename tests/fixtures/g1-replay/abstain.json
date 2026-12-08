@@ -1,0 +1,10 @@
+{
+  "incident": {
+    "schemaVersion": 1,
+    "incidentId": "23fd6e02-5593-4bec-93c0-269687f65397",
+    "namespace": "incident-lab",
+    "symptom": "A monitoring report observed an intermittent slowdown."
+  },
+  "profile": "free",
+  "reads": []
+}

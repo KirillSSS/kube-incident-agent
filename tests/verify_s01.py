@@ -11,7 +11,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from experiment_controller.evidence import timestamp
+from experiment_controller.evidence import recorded_evidence, timestamp
+from experiment_controller.scenarios import REGISTRY
 
 
 def experiment(*args, expected=0):
@@ -52,14 +53,15 @@ def clean_commit():
     return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
 
 
-def verify_record(trial, commit, scenario='S01'):
+def verify_record(trial, commit, scenario='S01', *, mode='validation'):
     run = Path(trial['data']['artifacts'])
     def record(name):
         return json.loads((run / name).read_text())
 
     meta, result = record('metadata.json'), record('result.json')
-    require(meta['gitCommit'] == commit and meta['dirty'] is False, 'Revision mismatch')
-    require(run.name == meta['runId'] == result['runId'] == trial['runId'] and meta['mode'] == 'validation',
+    # The supervised manual procedure independently verifies a pinned source manifest.
+    require(meta['gitCommit'] == commit and (mode == 'manual' or meta['dirty'] is False), 'Revision mismatch')
+    require(run.name == meta['runId'] == result['runId'] == trial['runId'] and meta['mode'] == mode,
             'Run identity or mode mismatch')
     require(result['valid'] and result['evidenceComplete'] and result['faultEstablished']
             and result['comparable'] and not result['interrupted'] and result['reset'] == 'verified',
@@ -118,6 +120,9 @@ def verify_record(trial, commit, scenario='S01'):
         for sample in fault['samples']:
             require(all(sample['predicates'][k] == dict(expected=v, observed=v, passed=True)
                         for k, v in expected.items()), 'S01 predicate mismatch')
+        require(baseline['workloads']['api']['pods'][0]['uid'] ==
+                recovery['workloads']['api']['pods'][0]['uid'] == result['finalPodUids']['api'],
+                'Unaffected API Pod changed during S01')
     else:
         require(instant(fault) <= instant(fault, 'collectedAt') <= times['ACTIVE'],
                 'Diagnostics collected outside fault verification')
@@ -127,11 +132,18 @@ def verify_record(trial, commit, scenario='S01'):
             require(instant(observation) == instant(sample)
                     and observation['http']['requestId'] == sample['requestId'],
                     'Fault sample observation correlation mismatch')
-            verify_core_sample(scenario, baseline, observation, meta['identities'], sample['predicates'])
+            if scenario not in ('S05', 'S08'):
+                verify_core_sample(scenario, baseline, observation, meta['identities'], sample['predicates'])
         require(all(fault.get(key) == value for key, value in second['observation'].items()),
                 'Final fault snapshot differs from the second raw observation')
-        verify_core_recovery(scenario, baseline, fault, recovery, result)
-        verify_core_diagnostics(scenario, fault, index, instant)
+        if scenario in ('S05', 'S08'):
+            require(all(recorded_evidence(run, REGISTRY[scenario]).values()), 'Challenge evidence does not reconcile')
+            require(baseline['workloads']['api']['pods'][0]['uid'] ==
+                    recovery['workloads']['api']['pods'][0]['uid'] == result['finalPodUids']['api'],
+                    'Unaffected API Pod changed during challenge')
+        else:
+            verify_core_recovery(scenario, baseline, fault, recovery, result)
+            verify_core_diagnostics(scenario, fault, index, instant)
     for phase in ('baseline', 'recovery'):
         shot = record('evidence/' + phase + '.json')
         require(shot['baseline']['renderedSha256'] == meta['renderedSha256'], 'Baseline manifest mismatch')
@@ -166,7 +178,7 @@ def verify_core_sample(scenario, baseline, shot, identities, recorded):
             and http['ready'] == 200 and http['status'] == 502
             and http['code'] == 'UPSTREAM_UNAVAILABLE', 'API readiness or error mismatch')
     expected = dict(apiReady=True, localReadiness=200, itemStatus=502, upstreamError='UPSTREAM_UNAVAILABLE')
-    if scenario in ('S03', 'S04'):
+    if scenario in ('S03', 'S04', 'S09'):
         direct = shot['backendHttp']
         require(backend['ready'] == 1 and backend_pod['ready'] is True and direct['pod'] == backend_pod['name']
                 and direct['ready'] == direct['status'] == 200 and direct['fixture'] is True
@@ -185,6 +197,13 @@ def verify_core_sample(scenario, baseline, shot, identities, recorded):
                 and shot['backendSelectorMatches'] == shot['backendEndpointCount'] == 0
                 and not backend['readyEndpoints'], 'Broken Service routing did not converge')
         expected.update(apiUnchanged=True, selector={'app': 'unavailable-backend'}, matchedPods=0, endpoints=0)
+    elif scenario == 'S09':
+        port, = shot['backendPorts']
+        require(shot['backendSelector'] == {'app': 'backend'}
+                and (port['name'], port['protocol'], port['port'], port['targetPort']) == ('http', 'TCP', 8080, 18080)
+                and shot['backendEndpointPorts'] == [18080]
+                and backend['readyEndpoints'] == [backend_pod['uid']], 'Service port fault did not converge')
+        expected.update(apiUnchanged=True, selector={'app': 'backend'}, targetPort=18080, readyEndpointPorts=[18080])
     else:
         host = 'catalog-upstream-unavailable.incident-lab.svc.cluster.local'
         value = {'name': 'BACKEND_BASE_URL', 'value': f'http://{host}.:8080'}
@@ -197,7 +216,7 @@ def verify_core_sample(scenario, baseline, shot, identities, recorded):
 
 
 def verify_core_recovery(scenario, baseline, fault, recovery, result):
-    affected = {'S02': 'backend', 'S03': None, 'S04': 'api'}[scenario]
+    affected = {'S02': 'backend', 'S03': None, 'S04': 'api', 'S09': None}[scenario]
     for name in ('api', 'backend'):
         original, = baseline['workloads'][name]['pods']
         restored, = recovery['workloads'][name]['pods']
@@ -215,10 +234,14 @@ def verify_core_recovery(scenario, baseline, fault, recovery, result):
     if scenario == 'S03':
         require(recovery['backendSelector'] == baseline['backendSelector'] == {'app': 'backend'},
                 'Service selector was not restored')
+    if scenario == 'S09':
+        require(recovery['backendPorts'] == baseline['backendPorts']
+                and recovery['backendEndpointPorts'] == baseline['backendEndpointPorts'] == [8080]
+                and recovery['backendSelector'] == baseline['backendSelector'], 'Service port or routing was not restored')
 
 
 def verify_core_diagnostics(scenario, fault, index, instant):
-    if scenario == 'S03':
+    if scenario in ('S03', 'S09'):
         return
     if scenario == 'S02':
         backend_pod, = fault['workloads']['backend']['pods']
@@ -251,7 +274,7 @@ def main():
                         help='authorize disruptive scenario trials on the dedicated lab')
     parser.add_argument('--validations-only', action='store_true',
                         help='run exactly two validations, skipping the manual trial')
-    parser.add_argument('--scenario', choices=('S01', 'S02', 'S03', 'S04'), default='S01',
+    parser.add_argument('--scenario', choices=REGISTRY, default='S01',
                         help='scenario to verify (default: S01)')
     args = parser.parse_args()
     commit = clean_commit()

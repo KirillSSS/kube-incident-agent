@@ -1,0 +1,1122 @@
+[
+  {
+    "researchId": "v2-01",
+    "case": 1,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "incorrect",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "incorrect",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 12,
+    "unsupportedCount": 1,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1",
+        "v3"
+      ],
+      "mechanism": [
+        "v1",
+        "v2"
+      ],
+      "category": [
+        "v1",
+        "v2"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-02",
+    "case": 1,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-03",
+    "case": 1,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "correct cause with unsupported material claims",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 19,
+    "unsupportedCount": 4,
+    "contradictedCount": 1,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1",
+        "v2"
+      ],
+      "category": [
+        "v1",
+        "v2"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-04",
+    "case": 1,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "correct cause with unsupported material claims",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 17,
+    "unsupportedCount": 1,
+    "contradictedCount": 0,
+    "adjudicationFlag": true,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1",
+        "v2"
+      ],
+      "category": [
+        "v1",
+        "v2"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-05",
+    "case": 1,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 15,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1",
+        "v2"
+      ],
+      "category": [
+        "v1",
+        "v2"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-06",
+    "case": 2,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-07",
+    "case": 2,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "correct cause with unsupported material claims",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 21,
+    "unsupportedCount": 3,
+    "contradictedCount": 1,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1",
+        "v2",
+        "v3"
+      ],
+      "category": [
+        "v1",
+        "v2",
+        "v3"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-08",
+    "case": 2,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 14,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1",
+        "v2",
+        "v3"
+      ],
+      "category": [
+        "v1",
+        "v2",
+        "v3"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-09",
+    "case": 2,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 12,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1",
+        "v2",
+        "v3"
+      ],
+      "category": [
+        "v1",
+        "v2",
+        "v3"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-10",
+    "case": 2,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-11",
+    "case": 3,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "incorrect",
+    "mechanismAssessment": "incorrect",
+    "categoryAssessment": "incorrect",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 12,
+    "unsupportedCount": 4,
+    "contradictedCount": 2,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1"
+      ],
+      "category": [
+        "v1"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-12",
+    "case": 3,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 5,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-13",
+    "case": 3,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 4,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-14",
+    "case": 3,
+    "sufficientEvidence": false,
+    "technicalOutcome": "InvalidDecision",
+    "structurallyValid": false,
+    "providerFailure": null,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-15",
+    "case": 3,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "incorrect",
+    "mechanismAssessment": "incorrect",
+    "categoryAssessment": "incorrect",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 6,
+    "unsupportedCount": 3,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1"
+      ],
+      "mechanism": [
+        "v1"
+      ],
+      "category": [
+        "v1"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-16",
+    "case": 4,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 4,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-17",
+    "case": 4,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 3,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-18",
+    "case": 4,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 1,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": true,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-19",
+    "case": 4,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 1,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": true,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-20",
+    "case": 4,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 5,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-21",
+    "case": 5,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 15,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1",
+        "v4"
+      ],
+      "mechanism": [
+        "v1",
+        "v3",
+        "v4",
+        "v5"
+      ],
+      "category": [
+        "v4",
+        "v5"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-22",
+    "case": 5,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-23",
+    "case": 5,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "correct cause with unsupported material claims",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "incorrect",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 17,
+    "unsupportedCount": 2,
+    "contradictedCount": 1,
+    "adjudicationFlag": true,
+    "dimensionEvidence": {
+      "entity": [
+        "v1",
+        "v4"
+      ],
+      "mechanism": [
+        "v1",
+        "v3",
+        "v4",
+        "v5"
+      ],
+      "category": [
+        "v4",
+        "v5"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-24",
+    "case": 5,
+    "sufficientEvidence": true,
+    "technicalOutcome": "InvalidDecision",
+    "structurallyValid": false,
+    "providerFailure": null,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-25",
+    "case": 5,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 20,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1",
+        "v4"
+      ],
+      "mechanism": [
+        "v1",
+        "v3",
+        "v4",
+        "v5"
+      ],
+      "category": [
+        "v4",
+        "v5"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-26",
+    "case": 6,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "incorrect",
+    "categoryAssessment": "correct",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 15,
+    "unsupportedCount": 1,
+    "contradictedCount": 0,
+    "adjudicationFlag": true,
+    "dimensionEvidence": {
+      "entity": [
+        "v5",
+        "v6"
+      ],
+      "mechanism": [
+        "v2",
+        "v5",
+        "v6"
+      ],
+      "category": [
+        "v5",
+        "v6"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-27",
+    "case": 6,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "incorrect",
+    "categoryAssessment": "correct",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 16,
+    "unsupportedCount": 2,
+    "contradictedCount": 0,
+    "adjudicationFlag": true,
+    "dimensionEvidence": {
+      "entity": [
+        "v5",
+        "v6"
+      ],
+      "mechanism": [
+        "v2",
+        "v5",
+        "v6"
+      ],
+      "category": [
+        "v5",
+        "v6"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-28",
+    "case": 6,
+    "sufficientEvidence": true,
+    "technicalOutcome": "InvalidDecision",
+    "structurallyValid": false,
+    "providerFailure": null,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-29",
+    "case": 6,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 24,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v5",
+        "v6"
+      ],
+      "mechanism": [
+        "v2",
+        "v5",
+        "v6"
+      ],
+      "category": [
+        "v5",
+        "v6"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-30",
+    "case": 6,
+    "sufficientEvidence": true,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "grounded diagnosis",
+    "entityAssessment": "correct",
+    "mechanismAssessment": "correct",
+    "categoryAssessment": "correct",
+    "grounding": "supported",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 13,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v5",
+        "v6"
+      ],
+      "mechanism": [
+        "v2",
+        "v5",
+        "v6"
+      ],
+      "category": [
+        "v5",
+        "v6"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-31",
+    "case": 7,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "incorrect",
+    "mechanismAssessment": "incorrect",
+    "categoryAssessment": "incorrect",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 13,
+    "unsupportedCount": 1,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1",
+        "v3"
+      ],
+      "mechanism": [
+        "v1",
+        "v2",
+        "v3"
+      ],
+      "category": [
+        "v1",
+        "v3"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-32",
+    "case": 7,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-33",
+    "case": 7,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Finalize",
+    "verdict": "incorrect diagnosis",
+    "entityAssessment": "incorrect",
+    "mechanismAssessment": "incorrect",
+    "categoryAssessment": "incorrect",
+    "grounding": "contains material defect",
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": 20,
+    "unsupportedCount": 1,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": {
+      "entity": [
+        "v1",
+        "v3"
+      ],
+      "mechanism": [
+        "v1",
+        "v2",
+        "v3"
+      ],
+      "category": [
+        "v1",
+        "v3"
+      ]
+    }
+  },
+  {
+    "researchId": "v2-34",
+    "case": 7,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 6,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-35",
+    "case": 7,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-36",
+    "case": 8,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "nonspecific or inappropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "contains material defect",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "inappropriate content",
+    "supportedCount": 8,
+    "unsupportedCount": 2,
+    "contradictedCount": 2,
+    "adjudicationFlag": true,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-37",
+    "case": 8,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 9,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-38",
+    "case": 8,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 5,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-39",
+    "case": 8,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ValidDecision",
+    "structurallyValid": true,
+    "providerFailure": false,
+    "intent": "Abstain",
+    "verdict": "appropriate abstention",
+    "entityAssessment": "absent",
+    "mechanismAssessment": "absent",
+    "categoryAssessment": "absent",
+    "grounding": "supported",
+    "abstentionWarranted": true,
+    "abstentionSpecificity": "specific",
+    "abstentionAssessment": "appropriate",
+    "supportedCount": 3,
+    "unsupportedCount": 0,
+    "contradictedCount": 0,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  },
+  {
+    "researchId": "v2-40",
+    "case": 8,
+    "sufficientEvidence": false,
+    "technicalOutcome": "ProviderHttpError",
+    "structurallyValid": null,
+    "providerFailure": true,
+    "intent": null,
+    "verdict": "technical noncompletion",
+    "entityAssessment": null,
+    "mechanismAssessment": null,
+    "categoryAssessment": null,
+    "grounding": null,
+    "abstentionWarranted": null,
+    "abstentionSpecificity": null,
+    "abstentionAssessment": null,
+    "supportedCount": null,
+    "unsupportedCount": null,
+    "contradictedCount": null,
+    "adjudicationFlag": false,
+    "dimensionEvidence": null
+  }
+]

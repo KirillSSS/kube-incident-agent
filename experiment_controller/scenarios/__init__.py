@@ -1,4 +1,4 @@
-from . import s01, s02, s03, s04
+from . import s01, s02, s03, s04, s05, s08, s09
 
 
 def register(modules):
@@ -16,4 +16,4 @@ def register(modules):
     return result
 
 
-REGISTRY = register([s01, s02, s03, s04])
+REGISTRY = register([s01, s02, s03, s04, s05, s08, s09])

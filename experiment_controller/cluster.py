@@ -15,6 +15,8 @@ NS = 'incident-lab'
 UPSTREAM = 'BACKEND_BASE_URL'
 PROBE_PATH = '/spec/template/spec/containers/0/readinessProbe/httpGet/path'
 API_ENV = '/spec/template/spec/containers/0/env/0'
+BACKEND_COMMAND = '/spec/template/spec/containers/0/command'
+BACKEND_HOSTNAME = '/spec/template/spec/nodeSelector/kubernetes.io~1hostname'
 K = ['kubectl', '--kubeconfig', str(STATE / 'kubeconfig'), '--context', CONTEXT,
      '--request-timeout=30s', '-n', NS]
 
@@ -193,6 +195,12 @@ class Cluster:
         backend = next((svc for svc in services if svc['metadata']['name'] == 'backend'), {})
         return dict(time=now(), workloads=records, backendServiceUid=backend.get('metadata', {}).get('uid'),
                     backendSelector=backend.get('spec', {}).get('selector'),
+                    backendPorts=backend.get('spec', {}).get('ports'),
+                    backendEndpointPorts=[port.get('port') for s in slices
+                        if s['metadata']['labels'].get('kubernetes.io/service-name') == 'backend'
+                        and any((ep.get('conditions') or {}).get('ready') is True
+                                for ep in s.get('endpoints') or [])
+                        for port in s.get('ports') or [] if port.get('name') == 'http'],
                     serviceNames=[svc['metadata']['name'] for svc in services],
                     podAppLabels=[p['metadata'].get('labels', {}).get('app') for p in pods],
                     backendEndpointCount=sum(len(s.get('endpoints') or []) for s in slices
@@ -208,16 +216,21 @@ class Cluster:
 
     def change_fields(self, resource, uid, version, changes, guards):
         allowed = {
-            'deployment/backend': {'/spec/replicas', PROBE_PATH},
-            'service/backend': {'/spec/selector'},
+            'deployment/backend': {'/spec/replicas', PROBE_PATH, BACKEND_COMMAND, BACKEND_HOSTNAME},
+            'service/backend': {'/spec/selector', '/spec/ports/0/targetPort'},
             'deployment/api': {API_ENV},
         }
         if not changes or any(path not in allowed.get(resource, ()) for path, _, _ in changes):
             raise ValueError('Unexpected mutation target')
         tests = [('/metadata/uid', uid), ('/metadata/resourceVersion', version), *guards]
-        tests += [(path, old) for path, old, _ in changes]
+        tests += [(path, old) for path, old, _ in changes if path != BACKEND_COMMAND or old is not None]
         patch = [dict(op='test', path=path, value=value) for path, value in tests]
-        patch.extend(dict(op='replace', path=path, value=new) for path, _, new in changes)
+        for path, old, new in changes:
+            if path == BACKEND_COMMAND and new is None:
+                patch.append(dict(op='remove', path=path))
+            else:
+                op = 'add' if path == BACKEND_COMMAND and old is None else 'replace'
+                patch.append(dict(op=op, path=path, value=new))
         self.run(K + ['patch', resource, '--type=json', '-p', json.dumps(patch)])
 
     def patch(self, uid, old, new, version):

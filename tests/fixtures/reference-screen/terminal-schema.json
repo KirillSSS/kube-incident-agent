@@ -1,0 +1,200 @@
+{
+  "type": "object",
+  "properties": {
+    "decision": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "integer"
+            },
+            "intent": {
+              "type": "string",
+              "enum": [
+                "Finalize"
+              ]
+            },
+            "toolRequests": {
+              "type": "array",
+              "items": {
+                "type": "null"
+              },
+              "maxItems": 0
+            },
+            "diagnosis": {
+              "type": "object",
+              "properties": {
+                "observedSymptom": {
+                  "type": "string"
+                },
+                "rootCauseEntity": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "Deployment",
+                        "Service",
+                        "Pod",
+                        "ConfigMap",
+                        "ReplicaSet",
+                        "EndpointSlice"
+                      ]
+                    },
+                    "namespace": {
+                      "type": "string",
+                      "enum": [
+                        "incident-lab"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "uid": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "namespace",
+                    "name",
+                    "uid"
+                  ],
+                  "additionalProperties": false
+                },
+                "faultCategory": {
+                  "type": "string",
+                  "enum": [
+                    "WorkloadAvailability",
+                    "ContainerLifecycle",
+                    "Configuration",
+                    "ServiceRouting",
+                    "Scheduling",
+                    "ResourceExhaustion",
+                    "Storage",
+                    "DependencyFailure",
+                    "Unknown"
+                  ]
+                },
+                "causalMechanism": {
+                  "type": "string"
+                },
+                "factualClaims": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "statement": {
+                        "type": "string"
+                      },
+                      "evidenceViews": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 16
+                      }
+                    },
+                    "required": [
+                      "statement",
+                      "evidenceViews"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 16
+                },
+                "alternativeHypotheses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 12
+                },
+                "limitations": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 12
+                }
+              },
+              "required": [
+                "observedSymptom",
+                "rootCauseEntity",
+                "faultCategory",
+                "causalMechanism",
+                "factualClaims",
+                "alternativeHypotheses",
+                "limitations"
+              ],
+              "additionalProperties": false
+            },
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 12
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "intent",
+            "toolRequests",
+            "diagnosis",
+            "limitations"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "schemaVersion": {
+              "type": "integer"
+            },
+            "intent": {
+              "type": "string",
+              "enum": [
+                "Abstain"
+              ]
+            },
+            "toolRequests": {
+              "type": "array",
+              "items": {
+                "type": "null"
+              },
+              "maxItems": 0
+            },
+            "diagnosis": {
+              "type": "null"
+            },
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 12,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "schemaVersion",
+            "intent",
+            "toolRequests",
+            "diagnosis",
+            "limitations"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "additionalProperties": false
+}

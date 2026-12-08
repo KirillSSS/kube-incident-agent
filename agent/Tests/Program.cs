@@ -4,15 +4,93 @@ using System.Text.Json;
 using IncidentAgent;
 using k8s;
 
+// Exercise the CLI's cold-start order before any other serializer has initialized options.
+using (var coldClient = new HttpClient(new StubHandler()))
+    _ = new ChatCompletions(coldClient, ChatCompletions.Primary).Request("Synthetic cold start");
 var temp = Directory.CreateTempSubdirectory();
 try
 {
+    if (args is ["--decision-probe", var arm, var cap, var probeMode])
+        return await DecisionProbe.Run(arm, cap, probeMode);
+    if (args.FirstOrDefault() == "--provider-replay")
+        return args is [_, var model, var mode, var inputLimit, var dispatchLimit]
+            ? await ProviderReplay.Run(temp.FullName, model, mode, inputLimit, dispatchLimit) : 2;
+    if (args is ["--reliability-review-fixture"])
+    {
+        await ReliabilityReviewContracts.Export(temp.FullName);
+        return 0;
+    }
+    if (args is ["--tool-binding-fixture"])
+    {
+        await ToolBindingContracts.Export(temp.FullName);
+        return 0;
+    }
+    if (args is ["--transport-observation-fixture"])
+    {
+        await TransportObservationContracts.Run(temp.FullName, true);
+        return 0;
+    }
+    if (args is ["--development-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, development: true);
+        return 0;
+    }
+    if (args is ["--qwen-final-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true, qwenFinal: true);
+        return 0;
+    }
+    if (args is ["--qwen-high-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, qwenHigh: true);
+        return 0;
+    }
+    if (args is ["--sol-20k-fixture"] or ["--sol-20k-fixture", "--progress"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, sol: true, sol20k: true, showProgress: args.Length == 2);
+        return 0;
+    }
+    if (args is ["--sol-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true, sol: true);
+        return 0;
+    }
+    if (args is ["--treatment-fixture"])
+    {
+        await TreatmentContracts.Run(temp.FullName, true);
+        return 0;
+    }
+    if (args is ["--shared-fixture"])
+    {
+        await SharedReliabilityContracts.Run(temp.FullName, true);
+        return 0;
+    }
+    if (args is ["--trace-fixture"])
+    {
+        await InvestigationContracts.TypedEvidenceRoundTrip(temp.FullName, export: true);
+        return 0;
+    }
+    if (args is ["--foundation-fixture"])
+    {
+        await FoundationContracts.Export(temp.FullName);
+        return 0;
+    }
     await FailureDiagnostics(temp.FullName);
     await Contracts(temp.FullName);
     await Provider(temp.FullName);
+    await ProviderSelection();
     await ResourceContracts(temp.FullName);
     await ConfigurationProjectionContracts(temp.FullName);
     await ReviewContracts.Run(temp.FullName);
+    await EvidenceAssertionContracts.Run(temp.FullName);
+    await FoundationContracts.Run(temp.FullName);
+    await InvestigationContracts.Run(temp.FullName);
+    await SharedReliabilityContracts.Run(temp.FullName, false);
+    await TreatmentContracts.Run(temp.FullName, false);
+    await TreatmentContracts.Run(temp.FullName, false, sol: true);
+    await TransportObservationContracts.Run(temp.FullName, false);
+    await ReplayTransportContracts.Run();
+    Console.WriteLine("T05.1 offline investigation contracts passed.");
     Console.WriteLine("T04 contract and typed-client boundary tests passed.");
     return 0;
 }
@@ -21,6 +99,33 @@ finally { temp.Delete(true); }
 static void Check(bool condition, string message)
 {
     if (!condition) throw new Exception(message);
+}
+
+static async Task ProviderSelection()
+{
+    Check(InvestigationCli.SelectProvider(null, "development-qwen-high", null) == (false, "development-qwen-high") &&
+        InvestigationCli.SelectProvider("groq", null, null) == (false, null) &&
+        InvestigationCli.SelectProvider("openai", null, "development-sol-medium") == (true, "development-sol-medium") &&
+        InvestigationCli.SelectProvider("openai", null, "development-sol-medium-20k") == (true, "development-sol-medium-20k"),
+        "Unexpected provider selection");
+    foreach (var selection in new (string?, string?, string?)[] {
+        (null, null, "development-sol-medium"), ("openai", null, null),
+        ("openai", "free", "development-sol-medium"), ("groq", null, "development-sol-medium"),
+        ("unknown", null, null) })
+    {
+        try { InvestigationCli.SelectProvider(selection.Item1, selection.Item2, selection.Item3); }
+        catch (InvalidDataException) { continue; }
+        throw new Exception("Incompatible provider settings fell back");
+    }
+    foreach (var (endpoint, other) in new[] {
+        (ChatCompletions.GroqEndpoint, ChatCompletions.OpenAiEndpoint),
+        (ChatCompletions.OpenAiEndpoint, ChatCompletions.GroqEndpoint) })
+    {
+        using var http = new HttpClient(new SingleRequest(endpoint));
+        try { await http.PostAsync(other, new StringContent("{}")); }
+        catch (HttpRequestException error) when (error.Message.Contains("forbids", StringComparison.Ordinal)) { continue; }
+        throw new Exception("Credential transport allowed a cross-provider request");
+    }
 }
 
 static async Task FailureDiagnostics(string dir)
@@ -101,7 +206,7 @@ static async Task Provider(string dir)
     var session = new EvidenceSession(dir, new KubernetesEvidence(k, probes));
     async Task<EvidenceView> Run(Tool tool) => (await session.Execute([tool], default))[0];
 
-    api.Body = """{"metadata":{"name":"api-config","uid":"a","resourceVersion":"opaque"},"data":{"password":"CANARY","BACKEND_BASE_URL":"http://alice:CANARY@host/","UPSTREAM_TIMEOUT_MS":"2000"}}""";
+    api.Body = """{"metadata":{"namespace":"incident-lab","name":"api-config","uid":"a","resourceVersion":"opaque"},"data":{"password":"CANARY","BACKEND_BASE_URL":"http://alice:CANARY@host/","UPSTREAM_TIMEOUT_MS":"2000"}}""";
     var config = await Run(new Config("api-config"));
     var json = JsonSerializer.Serialize(config);
     Check(config.ResourceVersion == "opaque" && json.Contains("2000") && !json.Contains("CANARY"), "Unsafe ConfigMap");
@@ -110,7 +215,7 @@ static async Task Provider(string dir)
     api.Code = HttpStatusCode.NotFound;
     Check((await Run(new Deployment("backend"))).Status == "NotFound", "Missing resource status lost");
     api.Code = HttpStatusCode.OK;
-    api.Body = """{"metadata":{"name":"backend","uid":"b"},"spec":{"type":"ClusterIP","clusterIP":"169.254.169.254","ports":[{"port":8080,"protocol":"TCP"}]}}""";
+    api.Body = """{"metadata":{"namespace":"incident-lab","name":"backend","uid":"b"},"spec":{"type":"ClusterIP","clusterIP":"169.254.169.254","ports":[{"port":8080,"protocol":"TCP"}]}}""";
     Check((await Run(new Probe("backend","item"))).Status == "Forbidden" && http.Calls == 0, "Unsafe destination");
     api.Body = api.Body.Replace("169.254.169.254", "10.96.1.1");
     http.Body = """{"id":"item-1","name":"Item One","priceCents":1250,"available":true,"debug":"CANARY"}""";
@@ -175,7 +280,7 @@ static async Task ResourceContracts(string dir)
     using var probes = KubernetesEvidence.CreateProbeClient();
     var session = new EvidenceSession(dir, new KubernetesEvidence(client, probes));
     const string deployment = """
-        {"metadata":{"name":"backend","uid":"dep","resourceVersion":"rv1"},
+        {"metadata":{"namespace":"incident-lab","name":"backend","uid":"dep","resourceVersion":"rv1"},
         "spec":{"replicas":0,"template":{"spec":{"containers":[{"name":"backend",
         "readinessProbe":{"httpGet":{"path":"/health/missing","port":8080}},
         "env":[{"name":"PASSWORD","value":"CANARY"},{"name":"BACKEND_BASE_URL","value":"http://absent.incident-lab.svc.cluster.local.:8080"}]}]}}},
@@ -193,10 +298,10 @@ static async Task ResourceContracts(string dir)
     api.Body = """{"metadata":{"resourceVersion":"rv"},"items":[]}""";
     foreach (var tool in new Tool[] {new Pods(), new Endpoints("backend")})
         Check((await session.Execute([tool], default))[0] is {Status: "Success", Rows.Count: 0}, "Empty scoped page");
-    api.Body = """{"metadata":{"name":"backend"},"spec":{"selector":{"app":"unavailable-backend"},"ports":[{"port":8080,"targetPort":8080}]}}""";
+    api.Body = """{"metadata":{"namespace":"incident-lab","name":"backend"},"spec":{"selector":{"app":"unavailable-backend"},"ports":[{"port":8080,"targetPort":8080}]}}""";
     var service = (await session.Execute([new Service("backend")], default))[0];
     Check(service.Rows.Single().GetProperty("appSelector").GetString() == "unavailable-backend", "Service selector lost");
-    api.Body = """{"metadata":{"name":"api"}}""";
+    api.Body = """{"metadata":{"namespace":"incident-lab","name":"api"}}""";
     var incomplete = (await session.Execute([new Deployment("api")], default))[0];
     Check(incomplete.Status == "Partial" && incomplete.Rows.Count == 0, "Malformed Kubernetes object treated as complete");
     api.Body = """{"status":{"userInfo":{"username":"system:admin"}}}""";
@@ -223,7 +328,7 @@ static async Task ConfigurationProjectionContracts(string dir)
     var session = new EvidenceSession(dir, new KubernetesEvidence(client, probes));
     async Task<EvidenceView> Read(Tool tool) => (await session.Execute([tool], default)).Single();
 
-    api.Body = $$$"""{"metadata":{"name":"api-config"},"data":{"BACKEND_BASE_URL":"{{{allowedOrigin}}}","UPSTREAM_TIMEOUT_MS":"2000"}}""";
+    api.Body = $$$"""{"metadata":{"namespace":"incident-lab","name":"api-config"},"data":{"BACKEND_BASE_URL":"{{{allowedOrigin}}}","UPSTREAM_TIMEOUT_MS":"2000"}}""";
     var config = await Read(new Config("api-config"));
     var row = config.Rows.Single();
     Check(config.Status == "Success" && row.GetProperty("restrictedSettings").GetArrayLength() == 0 &&
@@ -237,13 +342,13 @@ static async Task ConfigurationProjectionContracts(string dir)
         restricted.SetEquals(["BACKEND_BASE_URL", "UPSTREAM_TIMEOUT_MS"]) &&
         row.GetProperty("settings").EnumerateObject().All(e => e.Value.ValueKind == JsonValueKind.Null),
         "Restricted ConfigMap values must be identified");
-    api.Body = """{"metadata":{"name":"api-config"},"data":{}}""";
+    api.Body = """{"metadata":{"namespace":"incident-lab","name":"api-config"},"data":{}}""";
     config = await Read(new Config("api-config"));
     Check(config.Status == "Success" && !config.Rows.Single().GetProperty("settings").EnumerateObject().Any() &&
         config.Rows.Single().GetProperty("restrictedSettings").GetArrayLength() == 0, "Absent ConfigMap values");
 
     var environment = $$$"""
-        {"metadata":{"name":"api"},"spec":{"template":{"spec":{"containers":[{"name":"api","env":[
+        {"metadata":{"namespace":"incident-lab","name":"api"},"spec":{"template":{"spec":{"containers":[{"name":"api","env":[
             {"name":"BACKEND_BASE_URL","value":"{{{allowedOrigin}}}"},
             {"name":"UPSTREAM_TIMEOUT_MS","value":"2000"}
         ]}]}} }}
@@ -263,7 +368,7 @@ static async Task ConfigurationProjectionContracts(string dir)
         row.GetProperty("environment").EnumerateArray().All(e => e.GetProperty("valueStatus").GetString() == "restricted" &&
             e.GetProperty("value").ValueKind == JsonValueKind.Null), "Restricted literal environment values");
     api.Body = """
-        {"metadata":{"name":"api"},"spec":{"template":{"spec":{"containers":[{"name":"api","env":[
+        {"metadata":{"namespace":"incident-lab","name":"api"},"spec":{"template":{"spec":{"containers":[{"name":"api","env":[
             {"name":"BACKEND_BASE_URL","valueFrom":{"configMapKeyRef":{"name":"api-config","key":"BACKEND_BASE_URL"}}},
             {"name":"UPSTREAM_TIMEOUT_MS"}
         ]}]}}}}

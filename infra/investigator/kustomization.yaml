@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../agent
+images:
+  - name: kube-incident-reader
+    newName: kube-incident-investigator
+    newTag: t05-1
+patches:
+  - path: provider.yaml

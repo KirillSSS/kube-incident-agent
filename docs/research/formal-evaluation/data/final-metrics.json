@@ -1,0 +1,1589 @@
+{
+  "assignment_dispositions": {
+    "completed": 35,
+    "failed": 12,
+    "incomplete": 1,
+    "unstarted": 24
+  },
+  "blind_agreement": {
+    "prospective": {
+      "diagnosis": {
+        "both_no_semantic_output": 1,
+        "cases": 4,
+        "criteria": {
+          "abstention justification": {
+            "harmonized": {
+              "agree": 0,
+              "kappa": null,
+              "n": 0
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "alternative explanations": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "True/True": 3
+              },
+              "kappa": null,
+              "n": 3
+            },
+            "raw_label_agreements": 3,
+            "raw_label_denominator": 4
+          },
+          "category": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "True/True": 3
+              },
+              "kappa": null,
+              "n": 3
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "causal mechanism": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "True/True": 3
+              },
+              "kappa": null,
+              "n": 3
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "decisive final evidence": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "True/True": 3
+              },
+              "kappa": null,
+              "n": 3
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "entity": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "True/True": 3
+              },
+              "kappa": null,
+              "n": 3
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "support for every material claim": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "True/True": 3
+              },
+              "kappa": null,
+              "n": 3
+            },
+            "raw_label_agreements": 3,
+            "raw_label_denominator": 4
+          }
+        },
+        "overall": {
+          "agree": 3,
+          "cross_tab": {
+            "True/True": 3
+          },
+          "kappa": null,
+          "n": 3
+        }
+      },
+      "recommendation": {
+        "both_no_semantic_output": 0,
+        "cases": 4,
+        "criteria": {
+          "action correctness": {
+            "harmonized": {
+              "agree": 4,
+              "cross_tab": {
+                "True/True": 4
+              },
+              "kappa": null,
+              "n": 4
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "grounded rationale": {
+            "harmonized": {
+              "agree": 4,
+              "cross_tab": {
+                "False/False": 2,
+                "True/True": 2
+              },
+              "kappa": 1.0,
+              "n": 4
+            },
+            "raw_label_agreements": 4,
+            "raw_label_denominator": 4
+          },
+          "historical preconditions": {
+            "harmonized": {
+              "agree": 4,
+              "cross_tab": {
+                "True/True": 4
+              },
+              "kappa": null,
+              "n": 4
+            },
+            "raw_label_agreements": 4,
+            "raw_label_denominator": 4
+          },
+          "parameter correctness": {
+            "harmonized": {
+              "agree": 4,
+              "cross_tab": {
+                "True/True": 4
+              },
+              "kappa": null,
+              "n": 4
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          },
+          "proposed verification quality": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "False/False": 1,
+                "True/False": 2,
+                "True/True": 1
+              },
+              "kappa": 0.2,
+              "n": 4
+            },
+            "raw_label_agreements": 1,
+            "raw_label_denominator": 4
+          },
+          "risk awareness": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "False/False": 2,
+                "True/False": 1,
+                "True/True": 1
+              },
+              "kappa": 0.5,
+              "n": 4
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 4
+          },
+          "target correctness": {
+            "harmonized": {
+              "agree": 4,
+              "cross_tab": {
+                "True/True": 4
+              },
+              "kappa": null,
+              "n": 4
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 4
+          }
+        },
+        "overall": {
+          "agree": 4,
+          "cross_tab": {
+            "False/False": 3,
+            "True/True": 1
+          },
+          "kappa": 1.0,
+          "n": 4
+        }
+      }
+    },
+    "targeted_additions": {
+      "diagnosis": {
+        "both_no_semantic_output": 0,
+        "cases": 2,
+        "criteria": {
+          "abstention justification": {
+            "harmonized": {
+              "agree": 0,
+              "kappa": null,
+              "n": 0
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 2
+          },
+          "alternative explanations": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "True/True": 2
+              },
+              "kappa": null,
+              "n": 2
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 2
+          },
+          "category": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "True/True": 2
+              },
+              "kappa": null,
+              "n": 2
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 2
+          },
+          "causal mechanism": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "False/False": 2
+              },
+              "kappa": null,
+              "n": 2
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 2
+          },
+          "decisive final evidence": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "False/False": 2
+              },
+              "kappa": null,
+              "n": 2
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 2
+          },
+          "entity": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "False/False": 2
+              },
+              "kappa": null,
+              "n": 2
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 2
+          },
+          "support for every material claim": {
+            "harmonized": {
+              "agree": 2,
+              "cross_tab": {
+                "True/True": 2
+              },
+              "kappa": null,
+              "n": 2
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 2
+          }
+        },
+        "overall": {
+          "agree": 2,
+          "cross_tab": {
+            "False/False": 2
+          },
+          "kappa": null,
+          "n": 2
+        }
+      },
+      "recommendation": {
+        "both_no_semantic_output": 0,
+        "cases": 5,
+        "criteria": {
+          "action correctness": {
+            "harmonized": {
+              "agree": 5,
+              "cross_tab": {
+                "True/True": 5
+              },
+              "kappa": null,
+              "n": 5
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 5
+          },
+          "grounded rationale": {
+            "harmonized": {
+              "agree": 5,
+              "cross_tab": {
+                "False/False": 5
+              },
+              "kappa": null,
+              "n": 5
+            },
+            "raw_label_agreements": 5,
+            "raw_label_denominator": 5
+          },
+          "historical preconditions": {
+            "harmonized": {
+              "agree": 5,
+              "cross_tab": {
+                "False/False": 3,
+                "True/True": 2
+              },
+              "kappa": 1.0,
+              "n": 5
+            },
+            "raw_label_agreements": 3,
+            "raw_label_denominator": 5
+          },
+          "parameter correctness": {
+            "harmonized": {
+              "agree": 5,
+              "cross_tab": {
+                "False/False": 3,
+                "True/True": 2
+              },
+              "kappa": 1.0,
+              "n": 5
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 5
+          },
+          "proposed verification quality": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "False/False": 3,
+                "True/False": 2
+              },
+              "kappa": 0.0,
+              "n": 5
+            },
+            "raw_label_agreements": 2,
+            "raw_label_denominator": 5
+          },
+          "risk awareness": {
+            "harmonized": {
+              "agree": 3,
+              "cross_tab": {
+                "False/False": 3,
+                "True/False": 2
+              },
+              "kappa": 0.0,
+              "n": 5
+            },
+            "raw_label_agreements": 3,
+            "raw_label_denominator": 5
+          },
+          "target correctness": {
+            "harmonized": {
+              "agree": 5,
+              "cross_tab": {
+                "False/False": 1,
+                "True/True": 4
+              },
+              "kappa": 1.0,
+              "n": 5
+            },
+            "raw_label_agreements": 0,
+            "raw_label_denominator": 5
+          }
+        },
+        "overall": {
+          "agree": 5,
+          "cross_tab": {
+            "False/False": 5
+          },
+          "kappa": null,
+          "n": 5
+        }
+      }
+    }
+  },
+  "diagnostic_claims": {
+    "supported": 90,
+    "supported_as_comparison": 33,
+    "supported_as_inference": 20
+  },
+  "planner": {
+    "A": {
+      "assigned": 8,
+      "complete_sensitivity": [
+        2,
+        2
+      ],
+      "dispositions": {
+        "completed": 8
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grades": {
+        "action correctness": {
+          "correct": 8
+        },
+        "grounded rationale": {
+          "partial": 4,
+          "supported": 4
+        },
+        "historical preconditions": {
+          "incorrect": 2,
+          "supported": 6
+        },
+        "parameter correctness": {
+          "correct": 5,
+          "missing": 2,
+          "partial": 1
+        },
+        "proposed verification quality": {
+          "complete": 1,
+          "complete_with_prose": 2,
+          "partial": 5
+        },
+        "risk awareness": {
+          "adequate": 5,
+          "partial": 3
+        },
+        "target correctness": {
+          "correct": 7,
+          "incorrect": 1
+        }
+      },
+      "policy": {
+        "DeniedByPolicy": 1,
+        "InvalidProposal": 4,
+        "PolicyAccepted": 3
+      },
+      "resources": {
+        "cached_reported_sum": 0,
+        "cached_slots_reported": 0,
+        "correction_posts": 0,
+        "estimated_12h_usd": 0.077764,
+        "estimated_30m_usd": 0.077764,
+        "http_probes": 0,
+        "input": 41810,
+        "kubernetes_operations": 0,
+        "median_ms": 5569.102398992982,
+        "output": 11079,
+        "reasoning_reported_sum": 7749,
+        "reasoning_slots_reported": 8,
+        "requests": 8,
+        "tokens_per_success": 26444.5,
+        "tools": 0
+      },
+      "success": 2
+    },
+    "B": {
+      "assigned": 8,
+      "complete_sensitivity": [
+        1,
+        1
+      ],
+      "dispositions": {
+        "completed": 7,
+        "incomplete": 1
+      },
+      "eligible": 7,
+      "executed": 7,
+      "grades": {
+        "action correctness": {
+          "correct": 7
+        },
+        "grounded rationale": {
+          "partial": 3,
+          "supported": 4
+        },
+        "historical preconditions": {
+          "partial": 1,
+          "supported": 6
+        },
+        "parameter correctness": {
+          "correct": 6,
+          "partial": 1
+        },
+        "proposed verification quality": {
+          "complete_with_prose": 4,
+          "partial": 3
+        },
+        "risk awareness": {
+          "adequate": 5,
+          "partial": 2
+        },
+        "target correctness": {
+          "correct": 7
+        }
+      },
+      "policy": {
+        "InvalidProposal": 5,
+        "PolicyAccepted": 2
+      },
+      "resources": {
+        "cached_reported_sum": 0,
+        "cached_slots_reported": 0,
+        "correction_posts": 0,
+        "estimated_12h_usd": 0.06358,
+        "estimated_30m_usd": 0.06358,
+        "http_probes": 0,
+        "input": 34925,
+        "kubernetes_operations": 0,
+        "median_ms": 3627.4436339735985,
+        "output": 8910,
+        "reasoning_reported_sum": 5984,
+        "reasoning_slots_reported": 7,
+        "requests": 7,
+        "tokens_per_success": 43835.0,
+        "tools": 0
+      },
+      "success": 1
+    },
+    "all": {
+      "assigned": 16,
+      "complete_sensitivity": [
+        3,
+        3
+      ],
+      "dispositions": {
+        "completed": 15,
+        "incomplete": 1
+      },
+      "eligible": 15,
+      "executed": 15,
+      "grades": {
+        "action correctness": {
+          "correct": 15
+        },
+        "grounded rationale": {
+          "partial": 7,
+          "supported": 8
+        },
+        "historical preconditions": {
+          "incorrect": 2,
+          "partial": 1,
+          "supported": 12
+        },
+        "parameter correctness": {
+          "correct": 11,
+          "missing": 2,
+          "partial": 2
+        },
+        "proposed verification quality": {
+          "complete": 1,
+          "complete_with_prose": 6,
+          "partial": 8
+        },
+        "risk awareness": {
+          "adequate": 10,
+          "partial": 5
+        },
+        "target correctness": {
+          "correct": 14,
+          "incorrect": 1
+        }
+      },
+      "policy": {
+        "DeniedByPolicy": 1,
+        "InvalidProposal": 9,
+        "PolicyAccepted": 5
+      },
+      "resources": {
+        "cached_reported_sum": 0,
+        "cached_slots_reported": 0,
+        "correction_posts": 0,
+        "estimated_12h_usd": 0.141344,
+        "estimated_30m_usd": 0.141344,
+        "http_probes": 0,
+        "input": 76735,
+        "kubernetes_operations": 0,
+        "median_ms": 3745.748251036275,
+        "output": 19989,
+        "reasoning_reported_sum": 13733,
+        "reasoning_slots_reported": 15,
+        "requests": 15,
+        "tokens_per_success": 32241.333333333332,
+        "tools": 0
+      },
+      "success": 3
+    }
+  },
+  "planner_pairs": {
+    "0/0": 5,
+    "1/0": 1,
+    "1/1": 1,
+    "not_comparable": 1
+  },
+  "planner_validation": {
+    "planner-R1-S02-A": {
+      "latest_view_matches": false,
+      "resource_version_matches": false,
+      "uid_matches": true
+    },
+    "planner-R1-S04-B": {
+      "extra_field_count": 0,
+      "missing_fields": [],
+      "rationale_length": 507,
+      "risk_length": 350
+    },
+    "planner-R3-S02-A": {
+      "extra_field_count": 0,
+      "missing_fields": [
+        "parameters"
+      ],
+      "rationale_length": 455,
+      "risk_length": 407
+    },
+    "planner-R3-S03-A": {
+      "extra_field_count": 0,
+      "missing_fields": [
+        "parameters"
+      ],
+      "rationale_length": 268,
+      "risk_length": 266
+    }
+  },
+  "policy_vs_complete": {
+    "DeniedByPolicy/False": 1,
+    "InvalidProposal/False": 9,
+    "PolicyAccepted/False": 2,
+    "PolicyAccepted/True": 3
+  },
+  "qwen": {
+    "assigned": 24,
+    "dispositions": {
+      "unstarted": 24
+    },
+    "eligible": 0,
+    "executed": 0,
+    "success": 0
+  },
+  "sol": {
+    "1": {
+      "assigned": 8,
+      "coverage": 5,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 5,
+          "unrated": 3
+        },
+        "alternative explanations": {
+          "supported": 5,
+          "unrated": 3
+        },
+        "category": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "causal mechanism": {
+          "correct": 4,
+          "partial": 1,
+          "unrated": 3
+        },
+        "decisive final evidence": {
+          "partial": 1,
+          "sufficient": 4,
+          "unrated": 3
+        },
+        "entity": {
+          "correct": 4,
+          "incorrect": 1,
+          "unrated": 3
+        },
+        "support for every material claim": {
+          "supported": 5,
+          "unrated": 3
+        }
+      },
+      "dispositions": {
+        "completed": 5,
+        "failed": 3
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 1,
+      "grounded_sensitivity": [
+        4,
+        4
+      ],
+      "joint_correct": 4,
+      "pairs": {
+        "0/0": 1,
+        "1/0": 2,
+        "1/1": 1
+      },
+      "resources": {
+        "cached_reported_sum": 72866,
+        "cached_slots_reported": 8,
+        "correction_posts": 3,
+        "estimated_12h_usd": 0.4862616,
+        "estimated_30m_usd": 0.3449841,
+        "http_probes": 18,
+        "input": 129467,
+        "kubernetes_operations": 81,
+        "median_ms": 31504.29135,
+        "output": 19624,
+        "reasoning_reported_sum": 238,
+        "reasoning_slots_reported": 8,
+        "requests": 30,
+        "tokens_per_success": 37272.75,
+        "tools": 49
+      },
+      "selective_risk_denominator": 5,
+      "selective_risk_numerator": 1,
+      "success": 4,
+      "tokens_per_joint_correct": 37272.75
+    },
+    "2": {
+      "assigned": 8,
+      "coverage": 5,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 5,
+          "unrated": 3
+        },
+        "alternative explanations": {
+          "supported": 5,
+          "unrated": 3
+        },
+        "category": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "causal mechanism": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "decisive final evidence": {
+          "sufficient": 5,
+          "unrated": 3
+        },
+        "entity": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "support for every material claim": {
+          "supported": 5,
+          "unrated": 3
+        }
+      },
+      "dispositions": {
+        "completed": 5,
+        "failed": 3
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 0,
+      "grounded_sensitivity": [
+        5,
+        5
+      ],
+      "joint_correct": 5,
+      "pairs": {
+        "1/0": 3,
+        "1/1": 1
+      },
+      "resources": {
+        "cached_reported_sum": 70529,
+        "cached_slots_reported": 8,
+        "correction_posts": 3,
+        "estimated_12h_usd": 0.4597619,
+        "estimated_30m_usd": 0.3281844,
+        "http_probes": 18,
+        "input": 123247,
+        "kubernetes_operations": 76,
+        "median_ms": 29485.523549999998,
+        "output": 18938,
+        "reasoning_reported_sum": 369,
+        "reasoning_slots_reported": 8,
+        "requests": 29,
+        "tokens_per_success": 28437.0,
+        "tools": 49
+      },
+      "selective_risk_denominator": 5,
+      "selective_risk_numerator": 0,
+      "success": 5,
+      "tokens_per_joint_correct": 28437.0
+    },
+    "3": {
+      "assigned": 8,
+      "coverage": 5,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 5,
+          "unrated": 3
+        },
+        "alternative explanations": {
+          "supported": 5,
+          "unrated": 3
+        },
+        "category": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "causal mechanism": {
+          "correct": 4,
+          "partial": 1,
+          "unrated": 3
+        },
+        "decisive final evidence": {
+          "partial": 1,
+          "sufficient": 4,
+          "unrated": 3
+        },
+        "entity": {
+          "correct": 4,
+          "incorrect": 1,
+          "unrated": 3
+        },
+        "support for every material claim": {
+          "supported": 5,
+          "unrated": 3
+        }
+      },
+      "dispositions": {
+        "completed": 5,
+        "failed": 3
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 1,
+      "grounded_sensitivity": [
+        4,
+        4
+      ],
+      "joint_correct": 4,
+      "pairs": {
+        "0/0": 1,
+        "1/0": 2,
+        "1/1": 1
+      },
+      "resources": {
+        "cached_reported_sum": 70529,
+        "cached_slots_reported": 8,
+        "correction_posts": 3,
+        "estimated_12h_usd": 0.4550969,
+        "estimated_30m_usd": 0.3261269,
+        "http_probes": 19,
+        "input": 122204,
+        "kubernetes_operations": 76,
+        "median_ms": 29100.471599999997,
+        "output": 18993,
+        "reasoning_reported_sum": 408,
+        "reasoning_slots_reported": 8,
+        "requests": 29,
+        "tokens_per_success": 35299.25,
+        "tools": 48
+      },
+      "selective_risk_denominator": 5,
+      "selective_risk_numerator": 1,
+      "success": 4,
+      "tokens_per_joint_correct": 35299.25
+    },
+    "4": {
+      "assigned": 8,
+      "coverage": 5,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 5,
+          "unrated": 3
+        },
+        "alternative explanations": {
+          "supported": 5,
+          "unrated": 3
+        },
+        "category": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "causal mechanism": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "decisive final evidence": {
+          "sufficient": 5,
+          "unrated": 3
+        },
+        "entity": {
+          "correct": 5,
+          "unrated": 3
+        },
+        "support for every material claim": {
+          "supported": 5,
+          "unrated": 3
+        }
+      },
+      "dispositions": {
+        "completed": 5,
+        "failed": 3
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 0,
+      "grounded_sensitivity": [
+        5,
+        5
+      ],
+      "joint_correct": 5,
+      "pairs": {
+        "1/0": 3,
+        "1/1": 1
+      },
+      "resources": {
+        "cached_reported_sum": 73078,
+        "cached_slots_reported": 8,
+        "correction_posts": 3,
+        "estimated_12h_usd": 0.4857828,
+        "estimated_30m_usd": 0.3450953,
+        "http_probes": 18,
+        "input": 129443,
+        "kubernetes_operations": 81,
+        "median_ms": 32238.480300000003,
+        "output": 19692,
+        "reasoning_reported_sum": 343,
+        "reasoning_slots_reported": 8,
+        "requests": 30,
+        "tokens_per_success": 29827.0,
+        "tools": 52
+      },
+      "selective_risk_denominator": 5,
+      "selective_risk_numerator": 0,
+      "success": 5,
+      "tokens_per_joint_correct": 29827.0
+    },
+    "B1": {
+      "assigned": 16,
+      "coverage": 16,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 16
+        },
+        "alternative explanations": {
+          "supported": 16
+        },
+        "category": {
+          "correct": 16
+        },
+        "causal mechanism": {
+          "correct": 14,
+          "partial": 2
+        },
+        "decisive final evidence": {
+          "partial": 2,
+          "sufficient": 14
+        },
+        "entity": {
+          "correct": 14,
+          "incorrect": 2
+        },
+        "support for every material claim": {
+          "supported": 16
+        }
+      },
+      "dispositions": {
+        "completed": 16
+      },
+      "eligible": 16,
+      "executed": 16,
+      "grounded_risk_numerator": 2,
+      "grounded_sensitivity": [
+        14,
+        14
+      ],
+      "joint_correct": 14,
+      "resources": {
+        "cached_reported_sum": 151905,
+        "cached_slots_reported": 16,
+        "correction_posts": 0,
+        "estimated_12h_usd": 1.1392355,
+        "estimated_30m_usd": 0.788793,
+        "http_probes": 41,
+        "input": 292277,
+        "kubernetes_operations": 209,
+        "median_ms": 38027.69255000001,
+        "output": 42277,
+        "reasoning_reported_sum": 1161,
+        "reasoning_slots_reported": 16,
+        "requests": 65,
+        "tokens_per_success": 23896.714285714286,
+        "tools": 127
+      },
+      "selective_risk_denominator": 16,
+      "selective_risk_numerator": 2,
+      "success": 14,
+      "tokens_per_joint_correct": 23896.714285714286
+    },
+    "C1": {
+      "assigned": 16,
+      "coverage": 4,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 4,
+          "unrated": 12
+        },
+        "alternative explanations": {
+          "supported": 4,
+          "unrated": 12
+        },
+        "category": {
+          "correct": 4,
+          "unrated": 12
+        },
+        "causal mechanism": {
+          "correct": 4,
+          "unrated": 12
+        },
+        "decisive final evidence": {
+          "sufficient": 4,
+          "unrated": 12
+        },
+        "entity": {
+          "correct": 4,
+          "unrated": 12
+        },
+        "support for every material claim": {
+          "supported": 4,
+          "unrated": 12
+        }
+      },
+      "dispositions": {
+        "completed": 4,
+        "failed": 12
+      },
+      "eligible": 16,
+      "executed": 16,
+      "grounded_risk_numerator": 0,
+      "grounded_sensitivity": [
+        4,
+        4
+      ],
+      "joint_correct": 4,
+      "resources": {
+        "cached_reported_sum": 135097,
+        "cached_slots_reported": 16,
+        "correction_posts": 12,
+        "estimated_12h_usd": 0.7476677,
+        "estimated_30m_usd": 0.5555977,
+        "http_probes": 32,
+        "input": 212084,
+        "kubernetes_operations": 105,
+        "median_ms": 24180.6647,
+        "output": 34970,
+        "reasoning_reported_sum": 197,
+        "reasoning_slots_reported": 16,
+        "requests": 53,
+        "tokens_per_success": 61763.5,
+        "tools": 71
+      },
+      "selective_risk_denominator": 4,
+      "selective_risk_numerator": 0,
+      "success": 4,
+      "tokens_per_joint_correct": 61763.5
+    },
+    "S01": {
+      "assigned": 8,
+      "coverage": 4,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 4,
+          "unrated": 4
+        },
+        "alternative explanations": {
+          "supported": 4,
+          "unrated": 4
+        },
+        "category": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "causal mechanism": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "decisive final evidence": {
+          "sufficient": 4,
+          "unrated": 4
+        },
+        "entity": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "support for every material claim": {
+          "supported": 4,
+          "unrated": 4
+        }
+      },
+      "dispositions": {
+        "completed": 4,
+        "failed": 4
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 0,
+      "grounded_sensitivity": [
+        4,
+        4
+      ],
+      "joint_correct": 4,
+      "pairs": {
+        "1/0": 4
+      },
+      "resources": {
+        "cached_reported_sum": 58632,
+        "cached_slots_reported": 8,
+        "correction_posts": 4,
+        "estimated_12h_usd": 0.2856022,
+        "estimated_30m_usd": 0.2168347,
+        "http_probes": 16,
+        "input": 86211,
+        "kubernetes_operations": 38,
+        "median_ms": 23990.6489,
+        "output": 14206,
+        "reasoning_reported_sum": 224,
+        "reasoning_slots_reported": 8,
+        "requests": 24,
+        "tokens_per_success": 25104.25,
+        "tools": 36
+      },
+      "selective_risk_denominator": 4,
+      "selective_risk_numerator": 0,
+      "success": 4,
+      "tokens_per_joint_correct": 25104.25
+    },
+    "S02": {
+      "assigned": 8,
+      "coverage": 4,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 4,
+          "unrated": 4
+        },
+        "alternative explanations": {
+          "supported": 4,
+          "unrated": 4
+        },
+        "category": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "causal mechanism": {
+          "correct": 2,
+          "partial": 2,
+          "unrated": 4
+        },
+        "decisive final evidence": {
+          "partial": 2,
+          "sufficient": 2,
+          "unrated": 4
+        },
+        "entity": {
+          "correct": 2,
+          "incorrect": 2,
+          "unrated": 4
+        },
+        "support for every material claim": {
+          "supported": 4,
+          "unrated": 4
+        }
+      },
+      "dispositions": {
+        "completed": 4,
+        "failed": 4
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 2,
+      "grounded_sensitivity": [
+        2,
+        2
+      ],
+      "joint_correct": 2,
+      "pairs": {
+        "0/0": 2,
+        "1/0": 2
+      },
+      "resources": {
+        "cached_reported_sum": 79877,
+        "cached_slots_reported": 8,
+        "correction_posts": 4,
+        "estimated_12h_usd": 0.5852007,
+        "estimated_30m_usd": 0.4004282,
+        "http_probes": 21,
+        "input": 153885,
+        "kubernetes_operations": 79,
+        "median_ms": 38468.08565,
+        "output": 20747,
+        "reasoning_reported_sum": 321,
+        "reasoning_slots_reported": 8,
+        "requests": 33,
+        "tokens_per_success": 87316.0,
+        "tools": 55
+      },
+      "selective_risk_denominator": 4,
+      "selective_risk_numerator": 2,
+      "success": 2,
+      "tokens_per_joint_correct": 87316.0
+    },
+    "S03": {
+      "assigned": 8,
+      "coverage": 4,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 4,
+          "unrated": 4
+        },
+        "alternative explanations": {
+          "supported": 4,
+          "unrated": 4
+        },
+        "category": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "causal mechanism": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "decisive final evidence": {
+          "sufficient": 4,
+          "unrated": 4
+        },
+        "entity": {
+          "correct": 4,
+          "unrated": 4
+        },
+        "support for every material claim": {
+          "supported": 4,
+          "unrated": 4
+        }
+      },
+      "dispositions": {
+        "completed": 4,
+        "failed": 4
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 0,
+      "grounded_sensitivity": [
+        4,
+        4
+      ],
+      "joint_correct": 4,
+      "pairs": {
+        "1/0": 4
+      },
+      "resources": {
+        "cached_reported_sum": 70317,
+        "cached_slots_reported": 8,
+        "correction_posts": 4,
+        "estimated_12h_usd": 0.4145757,
+        "estimated_30m_usd": 0.2949007,
+        "http_probes": 20,
+        "input": 118274,
+        "kubernetes_operations": 70,
+        "median_ms": 28508.71465,
+        "output": 16802,
+        "reasoning_reported_sum": 641,
+        "reasoning_slots_reported": 8,
+        "requests": 29,
+        "tokens_per_success": 33769.0,
+        "tools": 44
+      },
+      "selective_risk_denominator": 4,
+      "selective_risk_numerator": 0,
+      "success": 4,
+      "tokens_per_joint_correct": 33769.0
+    },
+    "S04": {
+      "assigned": 8,
+      "coverage": 8,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 8
+        },
+        "alternative explanations": {
+          "supported": 8
+        },
+        "category": {
+          "correct": 8
+        },
+        "causal mechanism": {
+          "correct": 8
+        },
+        "decisive final evidence": {
+          "sufficient": 8
+        },
+        "entity": {
+          "correct": 8
+        },
+        "support for every material claim": {
+          "supported": 8
+        }
+      },
+      "dispositions": {
+        "completed": 8
+      },
+      "eligible": 8,
+      "executed": 8,
+      "grounded_risk_numerator": 0,
+      "grounded_sensitivity": [
+        8,
+        8
+      ],
+      "joint_correct": 8,
+      "pairs": {
+        "1/1": 4
+      },
+      "resources": {
+        "cached_reported_sum": 78176,
+        "cached_slots_reported": 8,
+        "correction_posts": 0,
+        "estimated_12h_usd": 0.6015246,
+        "estimated_30m_usd": 0.4322271,
+        "http_probes": 16,
+        "input": 145991,
+        "kubernetes_operations": 127,
+        "median_ms": 43665.49515,
+        "output": 25492,
+        "reasoning_reported_sum": 172,
+        "reasoning_slots_reported": 8,
+        "requests": 32,
+        "tokens_per_success": 21435.375,
+        "tools": 63
+      },
+      "selective_risk_denominator": 8,
+      "selective_risk_numerator": 0,
+      "success": 8,
+      "tokens_per_joint_correct": 21435.375
+    },
+    "all": {
+      "assigned": 32,
+      "coverage": 20,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 20,
+          "unrated": 12
+        },
+        "alternative explanations": {
+          "supported": 20,
+          "unrated": 12
+        },
+        "category": {
+          "correct": 20,
+          "unrated": 12
+        },
+        "causal mechanism": {
+          "correct": 18,
+          "partial": 2,
+          "unrated": 12
+        },
+        "decisive final evidence": {
+          "partial": 2,
+          "sufficient": 18,
+          "unrated": 12
+        },
+        "entity": {
+          "correct": 18,
+          "incorrect": 2,
+          "unrated": 12
+        },
+        "support for every material claim": {
+          "supported": 20,
+          "unrated": 12
+        }
+      },
+      "dispositions": {
+        "completed": 20,
+        "failed": 12
+      },
+      "eligible": 32,
+      "executed": 32,
+      "grounded_risk_numerator": 2,
+      "grounded_sensitivity": [
+        18,
+        18
+      ],
+      "joint_correct": 18,
+      "pairs": {
+        "0/0": 2,
+        "1/0": 10,
+        "1/1": 4
+      },
+      "resources": {
+        "cached_reported_sum": 287002,
+        "cached_slots_reported": 32,
+        "correction_posts": 12,
+        "estimated_12h_usd": 1.8869032,
+        "estimated_30m_usd": 1.3443907,
+        "http_probes": 73,
+        "input": 504361,
+        "kubernetes_operations": 314,
+        "median_ms": 30907.259149999998,
+        "output": 77247,
+        "reasoning_reported_sum": 1358,
+        "reasoning_slots_reported": 32,
+        "requests": 118,
+        "tokens_per_success": 32311.555555555555,
+        "tools": 198
+      },
+      "selective_risk_denominator": 20,
+      "selective_risk_numerator": 2,
+      "success": 18,
+      "tokens_per_joint_correct": 32311.555555555555
+    },
+    "sol-core": {
+      "assigned": 16,
+      "coverage": 10,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 10,
+          "unrated": 6
+        },
+        "alternative explanations": {
+          "supported": 10,
+          "unrated": 6
+        },
+        "category": {
+          "correct": 10,
+          "unrated": 6
+        },
+        "causal mechanism": {
+          "correct": 9,
+          "partial": 1,
+          "unrated": 6
+        },
+        "decisive final evidence": {
+          "partial": 1,
+          "sufficient": 9,
+          "unrated": 6
+        },
+        "entity": {
+          "correct": 9,
+          "incorrect": 1,
+          "unrated": 6
+        },
+        "support for every material claim": {
+          "supported": 10,
+          "unrated": 6
+        }
+      },
+      "dispositions": {
+        "completed": 10,
+        "failed": 6
+      },
+      "eligible": 16,
+      "executed": 16,
+      "grounded_risk_numerator": 1,
+      "grounded_sensitivity": [
+        9,
+        9
+      ],
+      "joint_correct": 9,
+      "pairs": {
+        "0/0": 1,
+        "1/0": 5,
+        "1/1": 2
+      },
+      "resources": {
+        "cached_reported_sum": 143395,
+        "cached_slots_reported": 16,
+        "correction_posts": 6,
+        "estimated_12h_usd": 0.9460235,
+        "estimated_30m_usd": 0.6731685,
+        "http_probes": 36,
+        "input": 252714,
+        "kubernetes_operations": 157,
+        "median_ms": 29485.523549999998,
+        "output": 38562,
+        "reasoning_reported_sum": 607,
+        "reasoning_slots_reported": 16,
+        "requests": 59,
+        "tokens_per_success": 32364.0,
+        "tools": 98
+      },
+      "selective_risk_denominator": 10,
+      "selective_risk_numerator": 1,
+      "success": 9,
+      "tokens_per_joint_correct": 32364.0
+    },
+    "sol-extension": {
+      "assigned": 16,
+      "coverage": 10,
+      "diagnosis_dimensions": {
+        "abstention justification": {
+          "not_applicable": 10,
+          "unrated": 6
+        },
+        "alternative explanations": {
+          "supported": 10,
+          "unrated": 6
+        },
+        "category": {
+          "correct": 10,
+          "unrated": 6
+        },
+        "causal mechanism": {
+          "correct": 9,
+          "partial": 1,
+          "unrated": 6
+        },
+        "decisive final evidence": {
+          "partial": 1,
+          "sufficient": 9,
+          "unrated": 6
+        },
+        "entity": {
+          "correct": 9,
+          "incorrect": 1,
+          "unrated": 6
+        },
+        "support for every material claim": {
+          "supported": 10,
+          "unrated": 6
+        }
+      },
+      "dispositions": {
+        "completed": 10,
+        "failed": 6
+      },
+      "eligible": 16,
+      "executed": 16,
+      "grounded_risk_numerator": 1,
+      "grounded_sensitivity": [
+        9,
+        9
+      ],
+      "joint_correct": 9,
+      "pairs": {
+        "0/0": 1,
+        "1/0": 5,
+        "1/1": 2
+      },
+      "resources": {
+        "cached_reported_sum": 143607,
+        "cached_slots_reported": 16,
+        "correction_posts": 6,
+        "estimated_12h_usd": 0.9408797,
+        "estimated_30m_usd": 0.6712222,
+        "http_probes": 37,
+        "input": 251647,
+        "kubernetes_operations": 157,
+        "median_ms": 31640.125350000002,
+        "output": 38685,
+        "reasoning_reported_sum": 751,
+        "reasoning_slots_reported": 16,
+        "requests": 59,
+        "tokens_per_success": 32259.11111111111,
+        "tools": 100
+      },
+      "selective_risk_denominator": 10,
+      "selective_risk_numerator": 1,
+      "success": 9,
+      "tokens_per_joint_correct": 32259.11111111111
+    }
+  }
+}

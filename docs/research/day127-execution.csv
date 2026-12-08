@@ -1,0 +1,9 @@
+scenario,shortlistRank,priorControlledRuns,controllerRegistered,supervisorSupported,status,assigned,executed,diagnosticPosts,plannerPosts,recovery,blocker
+S05,1,0,false,false,Ineligible,false,false,0,0,NotRequired,No guarded startup override injection or recovery and command evidence limited
+S06,2,0,false,false,Ineligible,false,false,0,0,NotRequired,No guarded key removal and replacement Pod recovery
+S08,3,0,false,false,Ineligible,false,false,0,0,NotRequired,No guarded placement fault and no direct node or selector projection
+S07,,0,false,false,Ineligible,false,false,0,0,NotRequired,No calibrated repeatable OOM fault or guarded recovery
+S10,,0,false,false,Ineligible,false,false,0,0,NotRequired,No calibrated liveness fault or guarded recovery
+S11,,0,false,false,Ineligible,false,false,0,0,NotRequired,No guarded PVC replacement and no storage evidence access
+S12,,0,false,false,Ineligible,false,false,0,0,NotRequired,No guarded affinity conflict and no storage or node evidence access
+S13,,0,false,false,Ineligible,false,false,0,0,NotRequired,No genuine permission fault fixture or verified storage recovery

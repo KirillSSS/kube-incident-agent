@@ -7,7 +7,7 @@ using k8s.Models;
 
 namespace IncidentAgent;
 
-public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : IEvidenceSource
+public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes, bool includeControllerChain = false) : IEvidenceSource
 {
     private const string Ns = "incident-lab";
     private const int Limit = 50;
@@ -22,6 +22,11 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
     private static EvidenceFailure Incomplete() => new(Status.Partial, "Required Kubernetes response fields missing");
 
     private static EvidenceFailure Missing(string path) => new(Status.Partial, $"Missing required Kubernetes field: {path}");
+
+    private static void RequireIdentity(V1ObjectMeta metadata, string name)
+    {
+        if (metadata.NamespaceProperty != Ns || metadata.Name != name) throw Forbidden();
+    }
 
     private static Collection WithContainers(object overview, IEnumerable<V1Container> containers, string? version)
     {
@@ -40,10 +45,13 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                 var deployments = await client.AppsV1.ListNamespacedDeploymentAsync(Ns, limit: Limit,
                     continueParameter: continuation, cancellationToken: token);
                 if (deployments?.Metadata == null || deployments.Items == null || deployments.Items.Any(d => d?.Metadata == null || d.Spec == null)) throw Incomplete();
-                return Page(deployments.Items.Where(d => Catalogue.App(d.Metadata.Name)).Select(Projection.Deployment), deployments.Metadata);
+                var scoped = deployments.Items.Where(d => Catalogue.App(d.Metadata.Name)).ToArray();
+                if (scoped.Any(d => d.Metadata.NamespaceProperty != Ns)) throw Forbidden();
+                return Page(scoped.Select(Projection.Deployment), deployments.Metadata);
             case Deployment d:
                 var deployment = await client.AppsV1.ReadNamespacedDeploymentAsync(d.Name, Ns, cancellationToken: token);
                 if (deployment?.Metadata == null || deployment.Spec?.Template?.Spec?.Containers == null) throw Incomplete();
+                RequireIdentity(deployment.Metadata, d.Name);
                 return WithContainers(Projection.Deployment(deployment), deployment.Spec.Template.Spec.Containers
                     .Where(c => c.Name == d.Name), deployment.Metadata.ResourceVersion);
             case Pods p:
@@ -60,14 +68,14 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                         limitation = "Out-of-scope inventory members omitted";
                         continue;
                     }
-                    var issue = await OwnershipIssue(member, subjects, token);
+                    var (issue, chain) = await CheckOwnership(member, subjects, token);
                     if (issue != null)
                     {
                         if (issue.Outcome != Status.Forbidden) inventory.AddRange(issue.Rows);
                         limitation = "Pod ownership could not be confirmed for every inventory member";
                         if (token.IsCancellationRequested) break;
                     }
-                    else inventory.Add(Projection.Pod(member));
+                    else inventory.Add(Projection.Pod(member, includeControllerChain ? chain : null));
                 }
                 return Page(inventory, pods.Metadata) with { Limitation = limitation };
             case Pod or Logs or Probe { Target: "backend-pod" }:
@@ -75,11 +83,14 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             case Service s:
                 var svc = await client.CoreV1.ReadNamespacedServiceAsync(s.Name, Ns, cancellationToken: token);
                 if (svc?.Metadata == null || svc.Spec == null) throw Incomplete();
+                RequireIdentity(svc.Metadata, s.Name);
                 var selectors = svc.Spec.Selector;
                 var permitted = selectors?.Where(k => k.Key is "app" or "tier" or "component" or "pod-template-hash"
                     or "app.kubernetes.io/name" or "app.kubernetes.io/component").ToArray() ?? [];
                 int excluded = (selectors?.Count ?? 0) - permitted.Length;
-                var summary = new { identity = Projection.Identity(svc.Metadata), appSelector = selectors?.GetValueOrDefaultSafe("app"),
+                var appSelector = selectors?.GetValueOrDefaultSafe("app");
+                if (appSelector == null && selectors?.ContainsKey("app") == true) throw Incomplete();
+                var summary = new { kind = "Service", identity = Projection.Identity(svc.Metadata), appSelector,
                     selectorKeyCount = selectors?.Count, excludedSelectorCount = excluded,
                     ports = svc.Spec.Ports?.Select(p => new { p.Name, p.Port, targetPort = p.TargetPort?.ToString() }) };
                 return new([summary, .. permitted.Where(k => k.Key != "app").Select(k => new { selectorKey = k.Key, selectorValue = k.Value })],
@@ -94,20 +105,24 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
                 {
                     if (string.IsNullOrEmpty(slice?.Metadata?.Name)) throw Missing("EndpointSlice.metadata.name");
                     if (string.IsNullOrEmpty(slice.Metadata.Uid)) throw Missing("EndpointSlice.metadata.uid");
+                    if (slice.Metadata.NamespaceProperty != Ns) throw Forbidden();
                     if (string.IsNullOrEmpty(slice.AddressType)) throw Missing("EndpointSlice.addressType");
                     // discovery/v1 allows a controller placeholder with a nil endpoints slice.
                     var endpoints = slice.Endpoints ?? [];
                     if (endpoints.Any(ep => ep?.Addresses is not { Count: > 0 }))
                         throw Missing("EndpointSlice.endpoints[].addresses");
-                    rows.Add(new { identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count });
+                    rows.Add(new { kind = "EndpointSlice", identity = Projection.Identity(slice.Metadata), endpointCount = endpoints.Count,
+                        endpointsWereNil = slice.Endpoints == null });
                     rows.AddRange(endpoints.Select(ep => new { sliceUid = slice.Metadata.Uid, ep.Conditions,
                         addresses = ep.Addresses.Where(a => IPAddress.TryParse(a, out _)),
-                        target = ep.TargetRef == null ? null : new { ep.TargetRef.Kind, ep.TargetRef.Name, ep.TargetRef.Uid } }));
+                        target = ep.TargetRef == null ? null : new { ep.TargetRef.Kind, ep.TargetRef.Name, ep.TargetRef.Uid,
+                            ep.TargetRef.NamespaceProperty } }));
                 }
                 return Page(rows, slices.Metadata);
             case Config c:
                 var config = await client.CoreV1.ReadNamespacedConfigMapAsync(c.Name, Ns, cancellationToken: token);
                 if (config?.Metadata == null) throw Incomplete();
+                RequireIdentity(config.Metadata, c.Name);
                 var settings = config.Data?.Where(k => Projection.OperationalSetting(k.Key))
                     .ToDictionary(k => k.Key, k => Projection.Setting(k.Key, k.Value));
                 var restrictedSettings = settings?.Where(k => k.Value == null).Select(k => k.Key).ToArray() ?? [];
@@ -149,21 +164,26 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
     {
         var (name, uid) = tool switch
         {
-            Pod p => (p.Name, null),
+            Pod p => (p.Name, p.BoundPodUid),
             Logs l => (l.Name, l.Uid),
             Probe p => (p.Name!, p.Uid),
             _ => throw Forbidden()
         };
         var pod = await client.CoreV1.ReadNamespacedPodAsync(name, Ns, cancellationToken: token);
         if (pod?.Metadata == null) throw Incomplete();
-        if (pod.Metadata.NamespaceProperty != Ns || pod.Metadata.Name != name ||
-            uid != null && pod.Metadata.Uid != uid) throw Forbidden();
-        var issue = await OwnershipIssue(pod, subjects, token);
+        RequireIdentity(pod.Metadata, name);
+        if (uid != null && pod.Metadata.Uid != uid)
+        {
+            if (tool.BoundPodUid != null)
+                return new([], "The Pod handle identifies a previous instance. Rediscover the Pod.", Outcome: Status.NotFound);
+            throw Forbidden();
+        }
+        var (issue, chain) = await CheckOwnership(pod, subjects, token);
         if (issue != null) return issue;
         if (pod.Spec?.Containers == null) return PodIssue(pod, "Pod.spec", Status.Partial, "verified");
         return tool switch
         {
-            Pod => WithContainers(Projection.Pod(pod), pod.Spec.Containers.Where(c => c.Name == pod.Metadata.Labels["app"]),
+            Pod => WithContainers(Projection.Pod(pod, includeControllerChain ? chain : null), pod.Spec.Containers.Where(c => c.Name == pod.Metadata.Labels["app"]),
                 pod.Metadata.ResourceVersion),
             Logs l => await ReadLogs(l, pod, token),
             Probe p => await ReadProbe(p, pod, token),
@@ -180,16 +200,18 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
     private static V1OwnerReference? ControllerOf(V1ObjectMeta? metadata) =>
         metadata?.OwnerReferences?.Where(o => o.Controller == true).Take(2).ToArray() is [var owner] ? owner : null;
 
-    private async Task<Collection?> OwnershipIssue(V1Pod pod, EventSubjects subjects, CancellationToken token)
+    // All three namespaced identities were read during this acquisition. The reads
+    // are sequential snapshots and the relationship alone makes no causal claim.
+    private async Task<(Collection? Issue, object? Chain)> CheckOwnership(V1Pod pod, EventSubjects subjects, CancellationToken token)
     {
         var owner = ControllerOf(pod.Metadata);
         var app = pod.Metadata.Labels?.GetValueOrDefaultSafe("app");
         if (!Catalogue.Id(pod.Metadata.Uid) || owner == null || string.IsNullOrEmpty(owner.Uid))
-            return PodIssue(pod, "Pod.ownerReferences", Status.Partial);
+            return (PodIssue(pod, "Pod.ownerReferences", Status.Partial), null);
         if (!Catalogue.App(app) || owner.Kind != "ReplicaSet" || string.IsNullOrEmpty(owner.Name) ||
             !owner.Name.StartsWith(app + "-", StringComparison.Ordinal) ||
             !pod.Metadata.Name.StartsWith(owner.Name + "-", StringComparison.Ordinal))
-            return PodIssue(pod, "Pod.ownerReferences", Status.Forbidden, "outsideScope");
+            return (PodIssue(pod, "Pod.ownerReferences", Status.Forbidden, "outsideScope"), null);
         var source = "ReplicaSet";
         var relatedName = owner.Name;
         try
@@ -197,22 +219,26 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             var rs = await client.AppsV1.ReadNamespacedReplicaSetAsync(owner.Name, Ns, cancellationToken: token);
             var controller = ControllerOf(rs?.Metadata);
             if (string.IsNullOrEmpty(rs?.Metadata?.Uid) || controller == null || string.IsNullOrEmpty(controller.Uid))
-                return PodIssue(pod, source, Status.Partial, failureTarget: relatedName);
+                return (PodIssue(pod, source, Status.Partial, failureTarget: relatedName), null);
             if (rs.Metadata.Uid != owner.Uid || rs.Metadata.Name != owner.Name || rs.Metadata.NamespaceProperty != Ns ||
                 controller.Kind != "Deployment" || controller.Name != app)
-                return PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName);
+                return (PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName), null);
             source = "Deployment";
             relatedName = app;
             var dep = await client.AppsV1.ReadNamespacedDeploymentAsync(app!, Ns, cancellationToken: token);
-            if (string.IsNullOrEmpty(dep?.Metadata?.Uid)) return PodIssue(pod, source, Status.Partial, failureTarget: relatedName);
+            if (string.IsNullOrEmpty(dep?.Metadata?.Uid)) return (PodIssue(pod, source, Status.Partial, failureTarget: relatedName), null);
             if (dep.Metadata.Uid != controller.Uid || dep.Metadata.Name != app || dep.Metadata.NamespaceProperty != Ns)
-                return PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName);
-            subjects.Remember(pod.Metadata.Uid, pod.Metadata.Name);
-            return null;
+                return (PodIssue(pod, source, Status.Forbidden, "outsideScope", relatedName), null);
+            if (!subjects.Remember(pod.Metadata.Uid, pod.Metadata.Name))
+                return (PodIssue(pod, "Pod.metadata", Status.Forbidden, "outsideScope"), null);
+            // The ReplicaSet name and UID are already in the Pod controller
+            // reference. Include its observed version alongside the Deployment identity.
+            return (null, new { replicaSetResourceVersion = rs.Metadata.ResourceVersion,
+                deployment = new { dep.Metadata.Name, dep.Metadata.Uid, dep.Metadata.ResourceVersion } });
         }
         catch (Exception ex) when (EvidenceSession.FailureStatus(ex) is { } status)
         {
-            return PodIssue(pod, source, status, failureTarget: relatedName);
+            return (PodIssue(pod, source, status, failureTarget: relatedName), null);
         }
     }
 
@@ -294,24 +320,28 @@ public sealed class KubernetesEvidence(IKubernetes client, HttpClient probes) : 
             var service = await client.CoreV1.ReadNamespacedServiceAsync(request.Target, Ns, cancellationToken: token);
             if (service?.Metadata == null || service.Spec == null) throw Incomplete();
             metadata = service.Metadata;
+            RequireIdentity(metadata, request.Target);
             address = service.Spec.ClusterIP;
             if (service.Spec.Type != "ClusterIP" || service.Spec.Ports?.Any(p => p.Port == 8080 && p.Protocol == "TCP") != true)
                 throw Forbidden();
         }
         if (!IPAddress.TryParse(address, out var ip) || ip.GetAddressBytes() is not [10, var subnet, _, _] ||
             (request.Target == "backend-pod" ? subnet != 244 : subnet is < 96 or > 111)) throw Forbidden();
-        string path = request.Endpoint switch { "ready" => "/health/ready", "live" => "/health/live",
-            _ => request.Target == "api" ? "/v1/items/item-1" : "/internal/v1/items/item-1" };
+        string path = Catalogue.ProbePath(request);
         string requestId = Guid.NewGuid().ToString("N");
         using var message = new HttpRequestMessage(HttpMethod.Get, $"http://{ip}:8080{path}");
         message.Headers.Add("X-Request-ID", requestId);
         message.Headers.ConnectionClose = true;
         var timer = Stopwatch.StartNew();
-        var target = new { identity = Projection.Identity(metadata), address, path, requestId, freshConnection = true };
+        var target = new { kind = request.Target == "backend-pod" ? "Pod" : "Service", identity = Projection.Identity(metadata), address, path, requestId, freshConnection = true };
         int? statusCode = null;
         try
         {
-            if (OperationCounts.Current.Value is { } counts) counts.HttpProbes++;
+            if (OperationCounts.Current.Value is { } counts)
+            {
+                OperationBudget.Current.Value?.Consume();
+                counts.HttpProbes++;
+            }
             using var response = await probes.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, token);
             statusCode = (int)response.StatusCode;
             using var stream = await response.Content.ReadAsStreamAsync(token);

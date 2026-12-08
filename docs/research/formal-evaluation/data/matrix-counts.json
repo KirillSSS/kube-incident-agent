@@ -1,0 +1,74 @@
+{
+  "g5-sol": {
+    "assigned": 2,
+    "eligible": 2,
+    "executed": 2,
+    "completed": 1,
+    "failed": 1,
+    "incomplete": 0,
+    "unstarted": 0
+  },
+  "g5-qwen": {
+    "assigned": 2,
+    "eligible": 2,
+    "executed": 2,
+    "completed": 0,
+    "failed": 2,
+    "incomplete": 0,
+    "unstarted": 0
+  },
+  "sol-core": {
+    "assigned": 16,
+    "eligible": 16,
+    "executed": 16,
+    "completed": 10,
+    "failed": 6,
+    "incomplete": 0,
+    "unstarted": 0
+  },
+  "planner-core": {
+    "assigned": 8,
+    "eligible": 8,
+    "executed": 8,
+    "completed": 8,
+    "failed": 0,
+    "incomplete": 0,
+    "unstarted": 0
+  },
+  "qwen-core": {
+    "assigned": 16,
+    "eligible": 0,
+    "executed": 0,
+    "completed": 0,
+    "failed": 0,
+    "incomplete": 0,
+    "unstarted": 16
+  },
+  "sol-extension": {
+    "assigned": 16,
+    "eligible": 16,
+    "executed": 16,
+    "completed": 10,
+    "failed": 6,
+    "incomplete": 0,
+    "unstarted": 0
+  },
+  "planner-extension": {
+    "assigned": 8,
+    "eligible": 7,
+    "executed": 7,
+    "completed": 7,
+    "failed": 0,
+    "incomplete": 1,
+    "unstarted": 0
+  },
+  "qwen-extension": {
+    "assigned": 8,
+    "eligible": 0,
+    "executed": 0,
+    "completed": 0,
+    "failed": 0,
+    "incomplete": 0,
+    "unstarted": 8
+  }
+}

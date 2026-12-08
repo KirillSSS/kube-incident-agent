@@ -1,0 +1,82 @@
+{
+  "namespace": "incident-lab",
+  "symptom": "Item lookup request failed",
+  "views": [
+    {
+      "source": {
+        "tool": "list_workloads",
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Deployment",
+          "desired": 1,
+          "actual": 1,
+          "ready": 1,
+          "available": 1,
+          "identity": {
+            "name": "api",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        },
+        {
+          "kind": "Deployment",
+          "desired": 0,
+          "actual": null,
+          "ready": null,
+          "available": null,
+          "identity": {
+            "name": "backend",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v1"
+    },
+    {
+      "source": {
+        "tool": "get_service_endpoints",
+        "name": "backend",
+        "cursor": null
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "endpointCount": 0,
+          "identity": {
+            "name": "backend-9qxjv",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v2"
+    },
+    {
+      "source": {
+        "tool": "get_service",
+        "name": "backend"
+      },
+      "status": "Success",
+      "targetIdentity": null,
+      "rows": [
+        {
+          "appSelector": "backend",
+          "selectorKeyCount": 1,
+          "excludedSelectorCount": 0,
+          "identity": {
+            "name": "backend",
+            "namespaceProperty": "incident-lab",
+            "app": null
+          }
+        }
+      ],
+      "viewId": "v3"
+    }
+  ]
+}

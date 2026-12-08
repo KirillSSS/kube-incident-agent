@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../investigator-openai
+images:
+  - name: kube-incident-investigator
+    newTag: day112-sol
+patches:
+  - target:
+      kind: Deployment
+      name: incident-agent
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: incident-agent
+      spec:
+        template:
+          spec:
+            containers:
+              - name: reader
+                env:
+                  - name: OPENAI_PROFILE
+                    value: development-sol-medium-20k

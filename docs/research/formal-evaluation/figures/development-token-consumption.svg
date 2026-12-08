@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="930" height="530" viewBox="0 0 930 530" role="img">
+<title>Reported diagnostic tokens in development trajectories</title>
+<desc>Stacked input and completion totals from verified journals. An asterisk marks incomplete usage reporting.</desc>
+<rect width="930" height="530" fill="white"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#162230">
+<text x="24" y="34" font-size="21" font-weight="bold">Reported diagnostic tokens in development trajectories</text>
+<rect x="290" y="58" width="17" height="13" fill="#246b9f"/>
+<text x="314" y="69" font-size="13">Input</text>
+<rect x="380" y="58" width="17" height="13" fill="#b45427"/>
+<text x="404" y="69" font-size="13">Completion</text>
+<path d="M290.0 85V477" stroke="#d8e0e7"/>
+<text x="290.0" y="495" text-anchor="middle" font-size="12">0k</text>
+<path d="M392.0 85V477" stroke="#d8e0e7"/>
+<text x="392.0" y="495" text-anchor="middle" font-size="12">10k</text>
+<path d="M494.0 85V477" stroke="#d8e0e7"/>
+<text x="494.0" y="495" text-anchor="middle" font-size="12">20k</text>
+<path d="M596.0 85V477" stroke="#d8e0e7"/>
+<text x="596.0" y="495" text-anchor="middle" font-size="12">30k</text>
+<path d="M698.0 85V477" stroke="#d8e0e7"/>
+<text x="698.0" y="495" text-anchor="middle" font-size="12">40k</text>
+<path d="M800.0 85V477" stroke="#d8e0e7"/>
+<text x="800.0" y="495" text-anchor="middle" font-size="12">50k</text>
+<text x="24" y="105" font-size="13">D1.6-live · S03 *</text>
+<rect x="290" y="88" width="100.7" height="22" fill="#246b9f"/>
+<rect x="390.7" y="88" width="44.0" height="22" fill="#b45427"/>
+<text x="442.7" y="105" font-size="12">14,184</text>
+<text x="24" y="148" font-size="13">D1.9-live · S03</text>
+<rect x="290" y="131" width="201.3" height="22" fill="#246b9f"/>
+<rect x="491.3" y="131" width="222.3" height="22" fill="#b45427"/>
+<text x="721.6" y="148" font-size="12">41,528</text>
+<text x="24" y="191" font-size="13">D1.11-live · S03</text>
+<rect x="290" y="174" width="100.6" height="22" fill="#246b9f"/>
+<rect x="390.6" y="174" width="8.5" height="22" fill="#b45427"/>
+<text x="407.1" y="191" font-size="12">10,695</text>
+<text x="24" y="234" font-size="13">D1.12-live · S03</text>
+<rect x="290" y="217" width="246.7" height="22" fill="#246b9f"/>
+<rect x="536.7" y="217" width="28.2" height="22" fill="#b45427"/>
+<text x="572.9" y="234" font-size="12">26,953</text>
+<text x="24" y="277" font-size="13">D1.14-live · S01</text>
+<rect x="290" y="260" width="109.7" height="22" fill="#246b9f"/>
+<rect x="399.7" y="260" width="22.2" height="22" fill="#b45427"/>
+<text x="429.9" y="277" font-size="12">12,936</text>
+<text x="24" y="320" font-size="13">sol-DEV-S02-B1 · S02</text>
+<rect x="290" y="303" width="262.4" height="22" fill="#246b9f"/>
+<rect x="552.4" y="303" width="38.6" height="22" fill="#b45427"/>
+<text x="599.0" y="320" font-size="12">29,509</text>
+<text x="24" y="363" font-size="13">sol-DEV-S02-C1 · S02</text>
+<rect x="290" y="346" width="262.5" height="22" fill="#246b9f"/>
+<rect x="552.5" y="346" width="46.8" height="22" fill="#b45427"/>
+<text x="607.3" y="363" font-size="12">30,325</text>
+<text x="24" y="406" font-size="13">qwen-DEV-S03-B1 · S03 *</text>
+<rect x="290" y="389" width="79.8" height="22" fill="#246b9f"/>
+<rect x="369.8" y="389" width="79.3" height="22" fill="#b45427"/>
+<text x="457.1" y="406" font-size="12">15,596</text>
+<text x="24" y="449" font-size="13">qwen-DEV-S03-C1 · S03 *</text>
+<rect x="290" y="432" width="14.1" height="22" fill="#246b9f"/>
+<rect x="304.1" y="432" width="20.1" height="22" fill="#b45427"/>
+<text x="332.2" y="449" font-size="12">3,353</text>
+<text x="24" y="518" font-size="12">* Known token subtotal. Reasoning is included in completion when reported.</text>
+</g></svg>

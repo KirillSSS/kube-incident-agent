@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "diagnosisRef": "c86cdac8599d8dad45e38a93c0c7cf19990b4efe8cc68b8637c2078f41ddedc0",
+  "action": "ScaleDeployment",
+  "target": {
+    "kind": "Deployment",
+    "name": "api",
+    "namespace": "incident-lab",
+    "uid": "7eed20e6-181d-4c22-8d0b-aeee4bdbc12d"
+  },
+  "parameters": {
+    "replicas": 1
+  },
+  "precondition": {
+    "viewId": "f00bcce6-eb7b-48ee-aa2b-ca3e1b9035b8/0",
+    "resourceVersion": "4",
+    "current": {
+      "replicas": 0
+    }
+  },
+  "rationale": "One requested API replica would allow the Deployment controller to create serving capacity.",
+  "risk": "Scheduling and application readiness have not been verified.",
+  "verification": [
+    "ReadyReplicas",
+    "ItemLookup",
+    "UnaffectedHealth"
+  ]
+}

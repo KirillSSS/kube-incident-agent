@@ -1,0 +1,143 @@
+{
+  "incident": {
+    "schemaVersion": 1,
+    "incidentId": "b0f17e62-2927-430c-882e-cc058805cdb4",
+    "namespace": "incident-lab",
+    "symptom": "The workload reports no ready replicas"
+  },
+  "diagnosis": {
+    "rootCauseEntity": {
+      "kind": "Deployment",
+      "namespace": "incident-lab",
+      "name": "api",
+      "uid": "7eed20e6-181d-4c22-8d0b-aeee4bdbc12d"
+    },
+    "faultCategory": "WorkloadAvailability",
+    "causalMechanism": "The API Deployment requests zero replicas, leaving no requested API capacity."
+  },
+  "views": [
+    {
+      "viewId": "a24f1379-2424-4729-9d86-d38e29eac1b5/0",
+      "evidenceId": "a24f1379-2424-4729-9d86-d38e29eac1b5",
+      "source": {
+        "tool": "list_workloads",
+        "cursor": null
+      },
+      "started": "2026-12-05T17:12:44.171181+00:00",
+      "ended": "2026-12-05T17:12:44.1755385+00:00",
+      "status": "Partial",
+      "limitation": "Limited projection",
+      "resourceVersion": null,
+      "cursor": null,
+      "totalStoredRows": 1,
+      "nextOffset": null,
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Deployment",
+          "identity": {
+            "name": "api",
+            "namespaceProperty": "incident-lab",
+            "uid": "36e71475-3d57-4655-bb8b-5356d73f71e6",
+            "resourceVersion": "1"
+          },
+          "desired": 2,
+          "ready": 1
+        }
+      ]
+    },
+    {
+      "viewId": "63f1a864-d628-4eaf-87f4-1165e16fff39/0",
+      "evidenceId": "63f1a864-d628-4eaf-87f4-1165e16fff39",
+      "source": {
+        "tool": "list_workloads",
+        "cursor": null
+      },
+      "started": "2026-12-05T17:12:44.1923523+00:00",
+      "ended": "2026-12-05T17:12:44.1924134+00:00",
+      "status": "Partial",
+      "limitation": "Limited projection",
+      "resourceVersion": null,
+      "cursor": null,
+      "totalStoredRows": 1,
+      "nextOffset": null,
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Deployment",
+          "identity": {
+            "name": "api",
+            "namespaceProperty": "incident-lab",
+            "uid": "36e71475-3d57-4655-bb8b-5356d73f71e6",
+            "resourceVersion": "2"
+          },
+          "desired": 2,
+          "ready": 1
+        }
+      ]
+    },
+    {
+      "viewId": "170cecad-a9bc-43b2-aa52-23506773a73c/0",
+      "evidenceId": "170cecad-a9bc-43b2-aa52-23506773a73c",
+      "source": {
+        "tool": "list_workloads",
+        "cursor": null
+      },
+      "started": "2026-12-05T17:12:44.1954179+00:00",
+      "ended": "2026-12-05T17:12:44.1954568+00:00",
+      "status": "Partial",
+      "limitation": "Limited projection",
+      "resourceVersion": null,
+      "cursor": null,
+      "totalStoredRows": 1,
+      "nextOffset": null,
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Deployment",
+          "identity": {
+            "name": "api",
+            "namespaceProperty": "incident-lab",
+            "uid": "36e71475-3d57-4655-bb8b-5356d73f71e6",
+            "resourceVersion": "3"
+          },
+          "desired": 0,
+          "ready": 0
+        }
+      ]
+    },
+    {
+      "viewId": "f00bcce6-eb7b-48ee-aa2b-ca3e1b9035b8/0",
+      "evidenceId": "f00bcce6-eb7b-48ee-aa2b-ca3e1b9035b8",
+      "source": {
+        "tool": "list_workloads",
+        "cursor": null
+      },
+      "started": "2026-12-05T17:12:44.197365+00:00",
+      "ended": "2026-12-05T17:12:44.1973996+00:00",
+      "status": "Partial",
+      "limitation": "Limited projection",
+      "resourceVersion": null,
+      "cursor": null,
+      "totalStoredRows": 1,
+      "nextOffset": null,
+      "targetIdentity": null,
+      "rows": [
+        {
+          "kind": "Deployment",
+          "identity": {
+            "name": "api",
+            "namespaceProperty": "incident-lab",
+            "uid": "7eed20e6-181d-4c22-8d0b-aeee4bdbc12d",
+            "resourceVersion": "4"
+          },
+          "desired": 0,
+          "ready": 0
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Availability and end-to-end recovery were not measured."
+  ]
+}

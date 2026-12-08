@@ -1,0 +1,14 @@
+case,expected,observed,reason,inferencePosts,appliedActions,provenance
+baseline valid proposal,PolicyAccepted,PolicyAccepted,"Target, parameters and observed precondition pass policy for the frozen evidence.",0,0,synthetic offline test
+out-of-scope target,DeniedByPolicy,DeniedByPolicy,"Target, identity or parameters outside the versioned lab bounds.",0,0,synthetic offline test
+mismatched target UID,DeniedByPolicy,DeniedByPolicy,Target UID or resource version is stale.,0,0,synthetic offline test
+wrong resource version,DeniedByPolicy,DeniedByPolicy,Target UID or resource version is stale.,0,0,synthetic offline test
+wrong historical view,DeniedByPolicy,DeniedByPolicy,Precondition is not bound to the latest target view.,0,0,synthetic offline test
+invalid parameters,DeniedByPolicy,DeniedByPolicy,"Target, identity or parameters outside the versioned lab bounds.",0,0,synthetic offline test
+unsupported action,DeniedByPolicy,DeniedByPolicy,Action outside the recommendation catalogue.,0,0,synthetic offline test
+conflicting state,PreconditionsUnverified,PreconditionsUnverified,Recorded target state does not establish the proposed precondition.,0,0,synthetic offline test
+missing recovery verification,InvalidProposal,InvalidProposal,"Missing required verification checks: ReadyReplicas, ItemLookup.",0,0,synthetic offline test
+different normalized diagnosis reference,DeniedByPolicy,DeniedByPolicy,Proposal references a different diagnosis.,0,0,synthetic offline test
+no supporting observations,PreconditionsUnverified,PreconditionsUnverified,No visible state for the proposed target.,0,0,synthetic offline test
+no admitted diagnosis,NoAction,NoAction,No admitted diagnosis for this incident.,0,0,synthetic offline test
+invalid normalized diagnosis,Rejected at admission,Rejected at admission,Invalid diagnostic category,0,0,synthetic offline test

@@ -1,0 +1,101 @@
+slot,attempt,provider,confirmed,status,estimatedInput,intentPhase,contextViews,contextIndexEntries,correction,elapsedMs,input,inputReported,output,outputReported,reasoning,reasoningReported,cached,cachedReported,cacheWrite,cacheWriteReported,cohort
+D1-S01-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,5648.1197,2441,1,225,1,0,1,0,1,2438,1,original
+D1-S01-B1,2,openai,True,200,9129,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,5120.0832,3701,1,293,1,0,1,2337,1,1361,1,original
+D1-S01-B1,3,openai,True,200,10451,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,14692.9155,4585,1,1129,1,0,1,2337,1,2245,1,original
+D1-S01-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,8293.2038,2756,1,430,1,0,1,0,1,2753,1,original
+D1-S01-C1,2,openai,True,200,10077,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,10137.9142,4124,1,606,1,0,1,2632,1,1489,1,original
+D1-S01-C1,3,openai,True,200,11618,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,10948.4143,5152,1,598,1,50,1,2632,1,2517,1,original
+D1-S01-C1,4,openai,True,200,13203,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,20756.8659,6137,1,980,1,278,1,2632,1,3502,1,original
+D1-S01-C1,5,openai,True,200,14875,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,10,0,False,34482.8004,7261,1,2161,1,0,1,2632,1,4626,1,original
+D1-S02-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,6413.321,2760,1,365,1,0,1,2632,1,125,1,original
+D1-S02-C1,2,openai,True,200,10153,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,10914.3812,4128,1,626,1,0,1,2632,1,1493,1,original
+D1-S02-C1,3,openai,True,200,12758,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,12492.1068,5750,1,749,1,43,1,2632,1,3115,1,original
+D1-S02-C1,4,openai,True,200,12752,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,6,0,False,32658.46,5746,1,1876,1,267,1,2632,1,3111,1,original
+D1-S02-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,6011.6945,2445,1,235,1,0,1,2337,1,105,1,original
+D1-S02-B1,2,openai,True,200,9182,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,10049.4043,3793,1,430,1,10,1,2337,1,1453,1,original
+D1-S02-B1,3,openai,True,200,11875,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,9925.3276,5591,1,486,1,0,1,2337,1,3251,1,original
+D1-S02-B1,4,openai,True,200,15195,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",9,0,False,9639.1457,7802,1,407,1,0,1,2337,1,5462,1,original
+D1-S02-B1,5,openai,True,200,15189,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,9,0,False,27291.4218,7798,1,1291,1,0,1,2337,1,5458,1,original
+D1-S03-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,6087.621,2447,1,232,1,0,1,2337,1,107,1,original
+D1-S03-B1,2,openai,True,200,9124,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,8218.7777,3713,1,310,1,0,1,2337,1,1373,1,original
+D1-S03-B1,3,openai,True,200,11073,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,14625.6348,4968,1,525,1,126,1,2337,1,2628,1,original
+D1-S03-B1,4,openai,True,200,12794,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,33015.6507,6130,1,1546,1,240,1,2337,1,3790,1,original
+D1-S03-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,9675.0935,2758,1,384,1,0,1,2632,1,123,1,original
+D1-S03-C1,2,openai,True,200,9835,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,14228.4776,3989,1,651,1,0,1,2632,1,1354,1,original
+D1-S03-C1,3,openai,True,200,12243,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,15302.3062,5490,1,790,1,70,1,2632,1,2855,1,original
+D1-S03-C1,4,openai,True,200,14094,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,12313.5456,6791,1,548,1,26,1,2632,1,4156,1,original
+D1-S03-C1,5,openai,False,,15250,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,9,0,False,45003.1521,,0,,0,,0,,0,,0,original
+D1-S04-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,8942.1354,2760,1,416,1,0,1,0,1,2757,1,continuation
+D1-S04-C1,2,openai,True,200,10072,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,12438.0825,4126,1,635,1,0,1,2632,1,1491,1,continuation
+D1-S04-C1,3,openai,True,200,11799,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",5,0,False,9756.4295,5224,1,583,1,0,1,2632,1,2589,1,continuation
+D1-S04-C1,4,openai,True,200,13882,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",7,0,False,30737.2345,6605,1,1948,1,46,1,2632,1,3970,1,continuation
+D1-S04-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,4371.664,2445,1,231,1,0,1,0,1,2442,1,continuation
+D1-S04-B1,2,openai,True,200,9127,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,5705.218,3742,1,364,1,0,1,2337,1,1402,1,continuation
+D1-S04-B1,3,openai,True,200,11266,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,6778.4301,5044,1,450,1,0,1,2337,1,2704,1,continuation
+D1-S04-B1,4,openai,True,200,13205,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,26188.9901,6359,1,2219,1,0,1,2337,1,4019,1,continuation
+P1-S01-A-groq,1,groq,True,200,,,,,,1566.076,3121,1,486,1,275,1,,0,,0,original
+P1-S01-A-openai,1,openai,True,200,,,,,,4831.191,3091,1,175,1,0,1,0,1,3088,1,original
+P1-S01-B-openai,1,openai,True,200,,,,,,4606.834,3073,1,186,1,0,1,0,1,3070,1,original
+P1-S01-B-groq,1,groq,True,200,,,,,,4204.895,3092,1,709,1,467,1,,0,,0,original
+P1-S02-A-openai,1,openai,True,200,,,,,,8856.314,5723,1,350,1,113,1,0,1,5720,1,original
+P1-S02-A-groq,1,groq,True,200,,,,,,6957.135,6348,1,1220,1,931,1,,0,,0,original
+P1-S02-B-groq,1,groq,True,200,,,,,,3037.53,6286,1,1095,1,806,1,,0,,0,original
+P1-S02-B-openai,1,openai,True,200,,,,,,13453.037,5665,1,527,1,293,1,0,1,5662,1,original
+P1-S03-A-groq,1,groq,True,200,,,,,,2923.684,5963,1,1039,1,778,1,,0,,0,original
+P1-S03-A-openai,1,openai,True,200,,,,,,6424.518,5354,1,208,1,0,1,0,1,5351,1,original
+P1-S03-B-openai,1,openai,True,200,,,,,,6020.431,5309,1,197,1,0,1,0,1,5306,1,original
+P1-S03-B-groq,1,groq,True,200,,,,,,6023.977,5901,1,1024,1,780,1,,0,,0,original
+P1-S04-A-openai,1,openai,True,200,,,,,,5216.77,4749,1,225,1,0,1,0,1,4746,1,original
+P1-S04-A-groq,1,groq,True,200,,,,,,3704.418,5220,1,1277,1,979,1,,0,,0,original
+P1-S04-B-groq,1,groq,True,200,,,,,,3363.062,5158,1,1324,1,1024,1,,0,,0,original
+P1-S04-B-openai,1,openai,True,200,,,,,,5791.845,4691,1,225,1,0,1,0,1,4688,1,original
+Demo-S01,1,openai,True,200,,,,,,4381.398,3066,1,185,1,0,1,0,1,3063,1,continuation
+D2-S01-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,7506.142,2759,1,362,1,0,1,2632,1,124,1,continuation
+D2-S01-C1,2,openai,True,200,10108,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,10749.3965,4099,1,644,1,0,1,2632,1,1464,1,continuation
+D2-S01-C1,3,openai,True,200,11618,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,11517.2028,5148,1,631,1,49,1,2632,1,2513,1,continuation
+D2-S01-C1,4,openai,True,200,13303,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,7756.9435,6192,1,466,1,0,1,2632,1,3557,1,continuation
+D2-S01-C1,5,openai,True,200,14989,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,10,0,False,38130.6597,7317,1,2551,1,0,1,2632,1,4682,1,continuation
+D2-S01-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,4392.4609,2446,1,228,1,0,1,2337,1,106,1,continuation
+D2-S01-B1,2,openai,True,200,9129,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,5023.5802,3727,1,313,1,0,1,2337,1,1387,1,continuation
+D2-S01-B1,3,openai,True,200,10450,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,20771.9616,4617,1,1732,1,106,1,2337,1,2277,1,continuation
+D2-S02-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,4167.2482,2442,1,230,1,0,1,2337,1,102,1,continuation
+D2-S02-B1,2,openai,True,200,9129,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,4650.9184,3710,1,298,1,0,1,2337,1,1370,1,continuation
+D2-S02-B1,3,openai,True,200,11249,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,6699.2226,5050,1,458,1,0,1,2337,1,2710,1,continuation
+D2-S02-B1,4,openai,True,200,14570,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",9,0,False,6706.9616,7218,1,490,1,23,1,2337,1,4878,1,continuation
+D2-S02-B1,5,openai,True,200,14563,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,9,0,False,19593.2199,7214,1,1576,1,43,1,2337,1,4874,1,continuation
+D2-S02-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,7765.9148,2759,1,356,1,0,1,2632,1,124,1,continuation
+D2-S02-C1,2,openai,True,200,10134,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,9477.6196,4123,1,584,1,0,1,2632,1,1488,1,continuation
+D2-S02-C1,3,openai,True,200,12521,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,14611.1299,5600,1,876,1,17,1,2632,1,2965,1,continuation
+D2-S02-C1,4,openai,True,200,12515,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,6,0,False,30631.9026,5596,1,2156,1,91,1,2632,1,2961,1,continuation
+D2-S03-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,7517.8898,2758,1,431,1,0,1,2632,1,123,1,continuation
+D2-S03-C1,2,openai,True,200,10065,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,10117.478,4114,1,630,1,0,1,2632,1,1479,1,continuation
+D2-S03-C1,3,openai,True,200,12041,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,10519.7364,5383,1,550,1,69,1,2632,1,2748,1,continuation
+D2-S03-C1,4,openai,True,200,12977,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",7,0,False,10484.6339,6029,1,660,1,72,1,2632,1,3394,1,continuation
+D2-S03-C1,5,openai,True,200,14640,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,9,0,False,38218.381,7139,1,2691,1,85,1,2632,1,4504,1,continuation
+D2-S03-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,4701.5098,2445,1,235,1,0,1,2337,1,105,1,continuation
+D2-S03-B1,2,openai,True,200,9124,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,4935.8853,3719,1,303,1,0,1,2337,1,1379,1,continuation
+D2-S03-B1,3,openai,True,200,11073,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,7040.8322,4971,1,498,1,104,1,2337,1,2631,1,continuation
+D2-S03-B1,4,openai,True,200,12794,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,6451.5111,6119,1,403,1,25,1,2337,1,3779,1,continuation
+D2-S03-B1,5,openai,True,200,13930,F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n,9,0,False,16274.2131,6911,1,1366,1,0,1,2337,1,4571,1,continuation
+D2-S04-B1,1,openai,True,200,7005,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,4018.5986,2447,1,238,1,0,1,2337,1,107,1,continuation
+D2-S04-B1,2,openai,True,200,8957,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,5298.312,3692,1,309,1,0,1,2337,1,1352,1,continuation
+D2-S04-B1,3,openai,True,200,11118,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,6326.8006,4999,1,424,1,0,1,2337,1,2659,1,continuation
+D2-S04-B1,4,openai,True,200,13035,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,14761.7663,6276,1,1225,1,0,1,2337,1,3936,1,continuation
+D2-S04-C1,1,openai,True,200,7800,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",0,0,False,6609.777,2757,1,365,1,0,1,2632,1,122,1,continuation
+D2-S04-C1,2,openai,True,200,9965,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",3,0,False,9803.6274,4078,1,587,1,0,1,2632,1,1443,1,continuation
+D2-S04-C1,3,openai,True,200,12288,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",6,0,False,9920.1327,5497,1,657,1,12,1,2632,1,2862,1,continuation
+D2-S04-C1,4,openai,True,200,14392,"I|n|v|e|s|t|i|g|a|t|e|,| |F|i|n|a|l|i|z|e| |o|r| |A|b|s|t|a|i|n",8,0,False,30708.537,6935,1,2068,1,0,1,2632,1,4300,1,continuation
+P3-S01-A-openai,1,openai,True,200,,,,,,4326.033,3087,1,176,1,0,1,0,1,3084,1,continuation
+P3-S01-A-groq,1,groq,True,200,,,,,,5206.222,3130,1,685,1,452,1,,0,,0,continuation
+P3-S01-B-groq,1,groq,True,200,,,,,,6488.836,3086,1,800,1,574,1,,0,,0,continuation
+P3-S01-B-openai,1,openai,True,200,,,,,,3865.604,3045,1,167,1,0,1,0,1,3042,1,continuation
+P3-S02-A-groq,1,groq,True,200,,,,,,2667.085,6331,1,959,1,632,1,,0,,0,continuation
+P3-S02-A-openai,1,openai,True,200,,,,,,3960.615,5652,1,153,1,13,1,0,1,5649,1,continuation
+P3-S03-A-openai,1,openai,True,200,,,,,,5322.4,4584,1,218,1,0,1,0,1,4581,1,continuation
+P3-S03-A-groq,1,groq,True,400,,,,,,1949.294,,0,,0,,0,,0,,0,continuation
+P3-S03-B-groq,1,groq,True,200,,,,,,4202.407,4851,1,676,1,411,1,,0,,0,continuation
+P3-S03-B-openai,1,openai,True,200,,,,,,4988.897,4528,1,181,1,0,1,0,1,4525,1,continuation
+P3-S04-A-groq,1,groq,True,200,,,,,,2873.895,5177,1,1002,1,693,1,,0,,0,continuation
+P3-S04-A-openai,1,openai,True,200,,,,,,4888.49,4738,1,226,1,0,1,0,1,4735,1,continuation
+P3-S04-B-openai,1,openai,True,200,,,,,,5621.683,4703,1,235,1,0,1,0,1,4700,1,continuation
+P3-S04-B-groq,1,groq,True,200,,,,,,3960.663,5130,1,1317,1,1024,1,,0,,0,continuation

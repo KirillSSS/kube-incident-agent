@@ -45,6 +45,7 @@ denied() {
     return 1
   }
 }
+denied -n agent-system get secret/incident-agent-groq -o name
 denied -n incident-lab get secrets -o name
 denied -n incident-lab get secret/t04-nonexistent -o name
 denied -n incident-lab get configmaps -o name

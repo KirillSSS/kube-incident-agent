@@ -9,9 +9,9 @@ internal static class ReviewContracts
     private const string Name = "backend-ab-cd";
     private const string Uid = "5431ca59-3a80-41fc-b292-c2d9a0a37731";
     private const string Ns = "incident-lab";
-    private const string Service = """{"metadata":{"name":"backend","uid":"svc","resourceVersion":"7"},"spec":{"type":"ClusterIP","clusterIP":"10.96.1.1","ports":[{"protocol":"TCP","port":8080}]}}""";
-    private const string ReplicaSet = """{"metadata":{"name":"backend-ab","namespace":"incident-lab","uid":"rs","ownerReferences":[{"kind":"Deployment","name":"backend","uid":"dep","controller":true}]}}""";
-    private const string Deployment = """{"metadata":{"name":"backend","namespace":"incident-lab","uid":"dep"}}""";
+    private const string Service = """{"metadata":{"namespace":"incident-lab","name":"backend","uid":"svc","resourceVersion":"7"},"spec":{"type":"ClusterIP","clusterIP":"10.96.1.1","ports":[{"protocol":"TCP","port":8080}]}}""";
+    private const string ReplicaSet = """{"metadata":{"name":"backend-ab","namespace":"incident-lab","uid":"rs","resourceVersion":"23","ownerReferences":[{"kind":"Deployment","name":"backend","uid":"dep","controller":true}]}}""";
+    private const string Deployment = """{"metadata":{"name":"backend","namespace":"incident-lab","uid":"dep","resourceVersion":"29"}}""";
     private const string Pod = """
         {"metadata":{"name":"backend-ab-cd","namespace":"incident-lab","uid":"5431ca59-3a80-41fc-b292-c2d9a0a37731",
         "resourceVersion":"17","labels":{"app":"backend"},"ownerReferences":[{"kind":"ReplicaSet","name":"backend-ab","uid":"rs","controller":true}]},
@@ -33,7 +33,7 @@ internal static class ReviewContracts
         var http = new StubHandler();
         using var k = new Kubernetes(new KubernetesClientConfiguration { Host = "https://test.invalid" }, new ResponseLimit(), api);
         using var probes = new HttpClient(http);
-        var provider = new KubernetesEvidence(k, probes);
+        var provider = new KubernetesEvidence(k, probes, includeControllerChain: true);
         var session = new EvidenceSession(directory, provider);
         async Task<EvidenceView> Read(Tool tool) => (await session.Execute([tool], default)).Single();
 
@@ -41,6 +41,10 @@ internal static class ReviewContracts
         http.Body = """{"status":"live"}""";
         var live = await Read(new Probe("backend", "live"));
         var history = await Read(new History(live.EvidenceId));
+        var target = history.Rows.Single().GetProperty("target");
+        Expect(target.GetProperty("kind").GetString() == "Service" &&
+            target.GetProperty("path").GetString() == "/health/live" && history.Source is Probe,
+            "An agent HTTP path belongs to its probed target");
         Expect(live.Operations is { KubernetesRequests: 1, HttpProbes: 1, EvidenceRetrievals: 0 } &&
             history.Operations is { KubernetesRequests: 0, HttpProbes: 0, EvidenceRetrievals: 1 } &&
             history.CallId == live.CallId && history.Execution.CallId != history.CallId &&
@@ -75,8 +79,9 @@ internal static class ReviewContracts
                 (failure != "cancel" || batch.Count == 1), $"Probe {failure} at response body={body}");
         }
 
-        string pod = Pod, after = Pod;
+        string pod = Pod, after = Pod, deployment = Deployment;
         string? missing = null;
+        bool interruptLogs = false;
         string? logQuery = null;
         string events = "";
         int podReads = 0;
@@ -87,6 +92,7 @@ internal static class ReviewContracts
             if (last == missing) return Json("{}", HttpStatusCode.NotFound);
             if (last == "log")
             {
+                if (interruptLogs) throw new OperationCanceledException();
                 logQuery = uri.Query;
                 return Json("2026-11-27T12:00:00Z {\"requestId\":\"req\",\"service\":\"backend\"}\n");
             }
@@ -94,7 +100,7 @@ internal static class ReviewContracts
             {
                 Name => Json(++podReads == 1 ? pod : after),
                 "backend-ab" => Json(ReplicaSet),
-                "backend" => Json(Deployment),
+                "backend" => Json(deployment),
                 "pods" => Json("""{"metadata":{"resourceVersion":"1"},"items":[""" + pod + "]}"),
                 "events" => Json(events),
                 _ => throw new Exception("Unexpected route: " + last)
@@ -111,7 +117,8 @@ internal static class ReviewContracts
                 Expect(view.Status == "Partial" && row.GetProperty("identity").GetProperty("uid").GetString() == Uid &&
                     row.GetProperty("ownership").GetString() == "unresolved" && row.GetProperty("failureSource").GetString() == source &&
                     row.GetProperty("failureTarget").GetString() == absent && row.GetProperty("failureStatus").GetString() == "NotFound" && view.Operations.HttpProbes == 0 &&
-                    !row.TryGetProperty("containers", out _), "Related 404 erased Pod or granted access");
+                    !row.TryGetProperty("containers", out _) && !row.TryGetProperty("controllerChain", out _),
+                    "Related 404 erased Pod or granted access");
             }
         }
         missing = Name;
@@ -119,9 +126,22 @@ internal static class ReviewContracts
         Expect((await Read(new Events(Uid))).Operations.KubernetesRequests == 0, "Unresolved Pod authorized Events");
 
         missing = null;
+        deployment = Deployment.Replace("\"dep\"", "\"replacement\"", StringComparison.Ordinal);
+        var mismatch = await Read(new IncidentAgent.Pod(Name));
+        Expect(mismatch.Status == "Forbidden" && mismatch.Operations.KubernetesRequests == 3 &&
+            !mismatch.Rows.Single().TryGetProperty("controllerChain", out _), "Recreated Deployment exposed a chain");
+        deployment = Deployment;
         var inventory = await Read(new Pods("backend"));
         Expect(inventory.Status == "Success" && inventory.Rows.Single().GetProperty("ownership").GetString() == "verified",
             "Owned inventory");
+        var owned = inventory.Rows.Single();
+        var chain = owned.GetProperty("controllerChain");
+        var parent = chain.GetProperty("deployment");
+        Expect(owned.GetProperty("identity").GetProperty("owner").GetProperty("uid").GetString() == "rs" &&
+            chain.GetProperty("replicaSetResourceVersion").GetString() == "23" &&
+            parent.GetProperty("name").GetString() == "backend" && parent.GetProperty("uid").GetString() == "dep" &&
+            parent.GetProperty("resourceVersion").GetString() == "29" && inventory.Operations.KubernetesRequests == 3,
+            "Verified controller chain lost identity, version or accounting");
         var time = DateTime.UtcNow.AddSeconds(-1);
         object Event(string uid, string name, DateTime stamp, string reporter) => new
         {
@@ -150,7 +170,7 @@ internal static class ReviewContracts
             podReads = 0;
             var logs = await Read(new Logs(Name, Uid, "backend", previous, 4, 37));
             var query = System.Web.HttpUtility.ParseQueryString(logQuery!);
-            Expect(logs.Status == "Success" && logs.Rows.Count == 2 &&
+            Expect(logs.Status == "Success" && logs.Rows.Count == 2 && logs.Operations.KubernetesRequests == 5 &&
                 logs.Rows[0].GetProperty("containerId").GetString() == (previous ? "prior" : "current") &&
                 query["previous"] == previous.ToString().ToLowerInvariant() && query["container"] == "backend" &&
                 query["sinceSeconds"] == "37" && query["tailLines"] == "5" && query["timestamps"] == "true" &&
@@ -161,12 +181,14 @@ internal static class ReviewContracts
             after = Pod.Replace(change.Item1, change.Item2);
             podReads = 0;
             var logs = await Read(new Logs(Name, Uid, "backend", true));
-            Expect(logs.Status == "Partial" && logs.Rows.Single().GetProperty("attribution").GetString() == "unverified", "Log replacement");
+            Expect(logs.Status == "Partial" && logs.Operations.KubernetesRequests == 5 &&
+                logs.Rows.Single().GetProperty("attribution").GetString() == "unverified", "Log replacement");
         }
         pod = after = Pod.Replace("containerStatuses", "missing");
         logQuery = null;
         var unknown = await Read(new Logs(Name, Uid, "backend"));
-        Expect(unknown.Status == "Partial" && unknown.Rows.Single().GetProperty("attribution").GetString() == "unverified" &&
+        Expect(unknown.Status == "Partial" && unknown.Operations.KubernetesRequests == 3 &&
+            unknown.Rows.Single().GetProperty("attribution").GetString() == "unverified" &&
             logQuery == null, "Missing container identity");
         pod = after = Pod;
         missing = "log";
@@ -174,14 +196,57 @@ internal static class ReviewContracts
         Expect(nested.Status == "Partial" && nested.TargetIdentity?.GetProperty("uid").GetString() == Uid &&
             nested.Rows[0].GetProperty("failureSource").GetString() == "pods/log", "Nested log failure");
 
+        var registrationSession = new EvidenceSession(directory, provider);
+        async Task<EvidenceView> RegistrationRead(Tool tool) =>
+            (await registrationSession.Execute([tool], default, journalRegistrations: true)).Single();
+        missing = Name;
+        var missingPod = await RegistrationRead(new Logs(Name, Uid, "backend"));
+        missing = "log";
+        var missingLogs = await RegistrationRead(new Logs(Name, Uid, "backend"));
+        var registrations = File.ReadLines(Path.Combine(directory, registrationSession.Id + ".jsonl"))
+            .Select(line => JsonSerializer.Deserialize<JsonElement>(line).GetProperty("eventSubjectsAdded")).ToArray();
+        Expect(missingPod.Status == "NotFound" && missingPod.Rows.Count == 0 &&
+            missingPod.Operations.KubernetesRequests == 1 && !registrations[0].EnumerateObject().Any() &&
+            missingLogs.Status == "Partial" && missingLogs.Operations.KubernetesRequests == 4 &&
+            missingLogs.Rows.Single().GetProperty("failureStatus").GetString() == "NotFound" &&
+            registrations[1].GetProperty(Uid).GetString() == Name,
+            "Pre-ownership Pod failure and post-ownership log failure registered the same way");
+
+        // The pinned client can cancel before it enters the accounting handler.
+        var cancelledCalls = new OperationCounts();
+        int dispatches = api.Calls;
+        OperationCounts.Current.Value = cancelledCalls;
+        var cancelled = new CancellationToken(canceled: true);
+        try
+        {
+            foreach (var dispatch in new Func<Task>[] {
+                () => k.CoreV1.ReadNamespacedPodLogAsync(Name, Ns, cancellationToken: cancelled),
+                () => k.CoreV1.ReadNamespacedPodAsync(Name, Ns, cancellationToken: cancelled) })
+            {
+                try { await dispatch(); throw new Exception("Cancelled Kubernetes call returned a response"); }
+                catch (OperationCanceledException) { }
+            }
+        }
+        finally { OperationCounts.Current.Value = null; }
+        Expect(cancelledCalls.KubernetesRequests == 0 && api.Calls == dispatches,
+            "A cancellation before dispatch was charged as a Kubernetes request");
+        missing = null;
+        interruptLogs = true;
+        var interruptedLogs = await RegistrationRead(new Logs(Name, Uid, "backend"));
+        Expect(interruptedLogs.Status == "Partial" && interruptedLogs.Operations.KubernetesRequests == 4 &&
+            interruptedLogs.Rows.Single().GetProperty("failureSource").GetString() == "pods/log" &&
+            interruptedLogs.Rows.Single().GetProperty("failureStatus").GetString() == "Timeout",
+            "A cancellation after dispatch did not retain the Kubernetes request charge");
+
         api.Respond = null;
-        api.Body = """{"metadata":{"name":"backend"},"spec":{"selector":{"app":"backend","tier":"database","private-CANARY":"CANARY"}}}""";
+        api.Body = """{"metadata":{"namespace":"incident-lab","name":"backend"},"spec":{"selector":{"app":"backend","tier":"database","private-CANARY":"CANARY"}}}""";
         var service = await Read(new IncidentAgent.Service("backend"));
         var selector = await Read(new History(service.EvidenceId, service.NextOffset!.Value));
-        Expect(service.Status == "Partial" && service.Rows.Single().GetProperty("excludedSelectorCount").GetInt32() == 1 &&
+        Expect(service.Status == "Partial" && service.Rows.Single().GetProperty("kind").GetString() == "Service" &&
+            service.Rows.Single().GetProperty("excludedSelectorCount").GetInt32() == 1 &&
             selector.Rows.Single().GetProperty("selectorValue").GetString() == "database", "Safe selector detail");
         api.Body = """
-            {"metadata":{"resourceVersion":"10","continue":"opaque-value"},"items":[{"metadata":{"uid":"slice","name":"backend-page"},"addressType":"IPv4",
+            {"metadata":{"resourceVersion":"10","continue":"opaque-value"},"items":[{"metadata":{"namespace":"incident-lab","uid":"slice","name":"backend-page"},"addressType":"IPv4",
             "endpoints":[{"addresses":["10.244.1.7"],"conditions":{},"targetRef":{"name":"backend-ab-cd","kind":"Pod","uid":"pod"}}]}]}
             """;
         var page = await Read(new Endpoints("backend"));
@@ -226,6 +291,7 @@ internal static class ReviewContracts
             var view = await Read(placeholder.Replace("\"endpoints\":null,", endpoints));
             var summary = view.Rows.Single();
             Expect(view.Status == "Success" && view.Cursor == null && view.Limitation == null &&
+                summary.GetProperty("kind").GetString() == "EndpointSlice" &&
                 view.ResourceVersion == "20" && summary.GetProperty("endpointCount").GetInt32() == 0 &&
                 summary.GetProperty("identity").GetProperty("uid").GetString() == "slice-uid" &&
                 view.Operations.KubernetesRequests == 1, "Complete empty EndpointSlice observation");

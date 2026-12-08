@@ -1,4 +1,4 @@
-# T01–T03 quality gate
+# T01–T05.2 quality gate
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to `main` and `feature/**`,
 and manual dispatch. One Ubuntu 24.04 GitHub-hosted job has a 20-minute timeout,
@@ -11,8 +11,8 @@ The workflow uses existing executable checks:
 1. Bash syntax for `scripts/*.sh` and `scripts/experiment`; whitespace checks on the latest commit diff
    (Markdown excluded because existing hard line breaks are intentional).
 2. `python3 -m compileall -q experiment_controller tests` and
-   `python3 -m unittest discover -s tests -p 'test_*.py' -v` discover all 59 current
-   tests across T01, T02 and the controller. Controller coverage includes real
+   `python3 -m unittest discover -s tests -p 'test_*.py' -v` runs the discovered
+   regressions across the lab, workloads, controller, reader and investigation tooling. Controller coverage includes real
    signal handling, partial/ambiguous writes, persisted recovery, evidence and
    identity checks, configuration, target isolation and cleanup. These use
    temporary files and mocks without a cluster or Docker daemon for Python tests.
@@ -26,6 +26,10 @@ The workflow uses existing executable checks:
 5. `bash scripts/workloads.sh render` and `kubectl kustomize` on the generated
    base and storage configurations, rejecting unresolved image placeholders.
    The CLI is pinned to v1.36.1 with its official SHA-256 checksum checked.
+6. Render `infra/agent` and check its RBAC against the generated base workload configuration using `tests/check_reader_render.py`.
+7. Build the investigator test image and run the offline .NET contracts with no network and a read-only root. Pipe the G0 writer fixture to `tests/verify_first_investigation.py --offline-fixture`. Pipe G1 writer fixtures to `tests/test_foundation_trace.py --writer-fixtures`. Rehearse diagnosis and abstention for both profiles with `tests/verify_g1_replay.py` and match the reader assembly to the release image. Render `infra/investigator` and check its image reference.
+
+The offline gate covers reader and investigation contracts. G0 closure and any later stage acceptance also require the applicable review and live receipts in Architecture §16.
 
 Compilation treats warnings as errors. No new test framework, package feed,
 host SDK installation, kind cluster, caching framework or monitoring service
@@ -56,7 +60,7 @@ supports least-privilege tokens and immutable action references. The pinned
 [checkout source](https://github.com/actions/checkout/tree/3d3c42e5aac5ba805825da76410c181273ba90b1)
 was checked for the supported inputs/runtime.
 
-## Codex Skill decision
+## Historical T03 Codex Skill decision
 
 T03 now has a validated experiment lifecycle. Keep the existing deterministic scripts and
 tests, documented in `AGENTS.md` and repository guides. A Skill would duplicate

@@ -1,0 +1,13 @@
+phase,configuration,scenario,treatment,verifiedTrials,admitted,entityCounts,categoryCounts,terminalCounts,minPosts,maxPosts,minKnownCompletion,maxKnownCompletion,comparableRepeatedSample
+development,gpt-6.2-sol,S02,B1,1,1,"{""Pod/backend member"": 1}","{""Configuration"": 1}","{""ModelFinalized"": 1}",5,5,3781,3781,False
+development,gpt-6.2-sol,S02,C1,1,0,{},{},"{""InvalidFinalDecision"": 1}",5,5,4586,4586,False
+development,qwen/qwen3.8-27b,S03,B1,1,0,{},{},"{""ProviderHttp400"": 1}",4,4,,,False
+development,qwen/qwen3.8-27b,S03,C1,1,0,{},{},"{""ProviderHttp400"": 1}",2,2,,,False
+formal,gpt-6.2-sol,S02,B1,4,4,"{""Deployment/backend"": 2, ""Pod/backend member"": 2}","{""Configuration"": 4}","{""ModelFinalized"": 4}",5,5,3081,3348,True
+formal,gpt-6.2-sol,S02,C1,4,0,{},{},"{""CorrectionLimit"": 4}",3,4,1708,2669,True
+formal,gpt-6.2-sol,S04,C1,4,4,"{""Deployment/api"": 4}","{""Configuration"": 4}","{""ModelFinalized"": 4}",4,4,3462,3699,True
+formal,gpt-6.2-sol,S04,B1,4,4,"{""Deployment/api"": 4}","{""Configuration"": 4}","{""ModelFinalized"": 4}",4,4,1969,3339,True
+formal,gpt-6.2-sol,S01,B1,4,4,"{""Deployment/backend"": 4}","{""WorkloadAvailability"": 4}","{""ModelFinalized"": 4}",3,3,1747,2268,True
+formal,gpt-6.2-sol,S01,C1,4,0,{},{},"{""CorrectionLimit"": 4}",3,3,1554,1734,True
+formal,gpt-6.2-sol,S03,C1,4,0,{},{},"{""CorrectionLimit"": 4}",3,3,1480,1813,True
+formal,gpt-6.2-sol,S03,B1,4,4,"{""Service/backend"": 4}","{""ServiceRouting"": 4}","{""ModelFinalized"": 4}",4,5,2208,2847,True

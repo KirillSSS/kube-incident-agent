@@ -1,0 +1,4183 @@
+{
+  "accepted": {
+    "admitted": null,
+    "assessedOutputs": 22,
+    "assigned": 22,
+    "confirmedResponses": 22,
+    "constructed": 22,
+    "criteria": {
+      "affectedApplicationVerification": {
+        "pass": 22
+      },
+      "historicalPreconditions": {
+        "pass": 22
+      },
+      "intent": {
+        "pass": 22
+      },
+      "parameters": {
+        "pass": 22
+      },
+      "rationaleGrounding": {
+        "pass": 22
+      },
+      "risk": {
+        "fail": 6,
+        "pass": 14,
+        "uncertain": 2
+      },
+      "target": {
+        "pass": 22
+      },
+      "unaffectedWorkloadVerification": {
+        "pass": 22
+      }
+    },
+    "dispositions": {
+      "PolicyAccepted": 22
+    },
+    "eligible": 22,
+    "jointEntityAndMechanism": null,
+    "observedSuccessRange": [
+      14,
+      16
+    ],
+    "primary": {
+      "False": 6,
+      "True": 14,
+      "unrated": 2
+    },
+    "resources": {
+      "conservativeMicroUsd": 350800,
+      "knownTokensPerPrimarySuccess": 7649,
+      "latencySeconds": {
+        "median": 4.8598405930097215,
+        "range": [
+          1.56607616803376,
+          6.488836345961317
+        ]
+      },
+      "microUsdPerPrimarySuccess": 25057,
+      "tokens": {
+        "cacheWrite": {
+          "attemptsReporting": 12,
+          "tokens": 50916
+        },
+        "cached": {
+          "attemptsReporting": 12,
+          "tokens": 0
+        },
+        "input": {
+          "attemptsReporting": 22,
+          "tokens": 95651
+        },
+        "output": {
+          "attemptsReporting": 22,
+          "tokens": 11441
+        },
+        "reasoning": {
+          "attemptsReporting": 22,
+          "tokens": 6433
+        }
+      }
+    },
+    "secondarySubstitution": {
+      "False": 6,
+      "True": 16
+    },
+    "secondarySubstitutionCriteria": {
+      "affectedApplicationVerification": {
+        "pass": 22
+      },
+      "historicalPreconditions": {
+        "pass": 22
+      },
+      "intent": {
+        "pass": 22
+      },
+      "parameters": {
+        "pass": 22
+      },
+      "rationaleGrounding": {
+        "pass": 22
+      },
+      "risk": {
+        "fail": 6,
+        "pass": 16
+      },
+      "target": {
+        "pass": 22
+      },
+      "unaffectedWorkloadVerification": {
+        "pass": 22
+      }
+    }
+  },
+  "appropriateNoAction": 1,
+  "blindAgreement": {
+    "diagnosis": {
+      "abstentionAppropriateness": {
+        "not applicable / not applicable": 4
+      },
+      "category": {
+        "fail / fail": 2,
+        "pass / pass": 2
+      },
+      "decisiveEvidence": {
+        "fail / fail": 2,
+        "fail / pass": 2
+      },
+      "entity": {
+        "fail / fail": 4
+      },
+      "groundedDiagnosticAccuracy": {
+        "False / False": 4
+      },
+      "materialClaimGrounding": {
+        "pass / pass": 4
+      },
+      "mechanism": {
+        "fail / fail": 2,
+        "pass / pass": 2
+      }
+    },
+    "recommendation": {
+      "affectedApplicationVerification": {
+        "not applicable / fail": 1,
+        "pass / pass": 2
+      },
+      "fullRecommendationCorrectness": {
+        "unrated / False": 1,
+        "unrated / True": 2
+      },
+      "historicalPreconditions": {
+        "pass / not applicable": 1,
+        "pass / pass": 2
+      },
+      "intent": {
+        "pass / fail": 1,
+        "pass / pass": 2
+      },
+      "parameters": {
+        "not applicable / not applicable": 1,
+        "pass / pass": 2
+      },
+      "rationaleGrounding": {
+        "pass / pass": 3
+      },
+      "risk": {
+        "not applicable / not applicable": 1,
+        "uncertain / pass": 2
+      },
+      "target": {
+        "not applicable / not applicable": 1,
+        "pass / pass": 2
+      },
+      "unaffectedWorkloadVerification": {
+        "not applicable / fail": 1,
+        "pass / pass": 2
+      }
+    }
+  },
+  "blindedManifestSHA256": "3c154b29a8002079cecf15a3dc3dea6c91e0ab22a995bd83027261736f85e01e",
+  "blocked": {
+    "admitted": null,
+    "assessedOutputs": 6,
+    "assigned": 6,
+    "confirmedResponses": 6,
+    "constructed": 0,
+    "criteria": {
+      "affectedApplicationVerification": {
+        "unrated": 6
+      },
+      "historicalPreconditions": {
+        "unrated": 6
+      },
+      "intent": {
+        "pass": 6
+      },
+      "parameters": {
+        "pass": 6
+      },
+      "rationaleGrounding": {
+        "fail": 4,
+        "pass": 2
+      },
+      "risk": {
+        "fail": 2,
+        "pass": 3,
+        "uncertain": 1
+      },
+      "target": {
+        "pass": 6
+      },
+      "unaffectedWorkloadVerification": {
+        "unrated": 6
+      }
+    },
+    "dispositions": {
+      "InvalidProposal": 2,
+      "PreconditionsUnverified": 4
+    },
+    "eligible": 6,
+    "jointEntityAndMechanism": null,
+    "observedSuccessRange": [
+      0,
+      0
+    ],
+    "primary": {
+      "unrated": 6
+    },
+    "resources": {
+      "conservativeMicroUsd": 103351,
+      "knownTokensPerPrimarySuccess": null,
+      "latencySeconds": {
+        "median": 5.458899117511464,
+        "range": [
+          2.6670845829648897,
+          13.453036732971668
+        ]
+      },
+      "microUsdPerPrimarySuccess": null,
+      "tokens": {
+        "cacheWrite": {
+          "attemptsReporting": 2,
+          "tokens": 11382
+        },
+        "cached": {
+          "attemptsReporting": 2,
+          "tokens": 0
+        },
+        "input": {
+          "attemptsReporting": 6,
+          "tokens": 35483
+        },
+        "output": {
+          "attemptsReporting": 6,
+          "tokens": 5468
+        },
+        "reasoning": {
+          "attemptsReporting": 6,
+          "tokens": 3799
+        }
+      }
+    },
+    "secondarySubstitution": {
+      "unrated": 6
+    },
+    "secondarySubstitutionCriteria": {
+      "affectedApplicationVerification": {
+        "unrated": 6
+      },
+      "historicalPreconditions": {
+        "unrated": 6
+      },
+      "intent": {
+        "pass": 6
+      },
+      "parameters": {
+        "pass": 6
+      },
+      "rationaleGrounding": {
+        "fail": 4,
+        "pass": 2
+      },
+      "risk": {
+        "fail": 2,
+        "pass": 3,
+        "uncertain": 1
+      },
+      "target": {
+        "pass": 6
+      },
+      "unaffectedWorkloadVerification": {
+        "unrated": 6
+      }
+    }
+  },
+  "confirmedFalseRejections": 0,
+  "demonstration": {
+    "admitted": null,
+    "assessedOutputs": 1,
+    "assigned": 1,
+    "confirmedResponses": 1,
+    "constructed": 1,
+    "criteria": {
+      "affectedApplicationVerification": {
+        "pass": 1
+      },
+      "historicalPreconditions": {
+        "pass": 1
+      },
+      "intent": {
+        "pass": 1
+      },
+      "parameters": {
+        "pass": 1
+      },
+      "rationaleGrounding": {
+        "pass": 1
+      },
+      "risk": {
+        "pass": 1
+      },
+      "target": {
+        "pass": 1
+      },
+      "unaffectedWorkloadVerification": {
+        "pass": 1
+      }
+    },
+    "dispositions": {
+      "PolicyAccepted": 1
+    },
+    "eligible": 1,
+    "jointEntityAndMechanism": null,
+    "observedSuccessRange": [
+      1,
+      1
+    ],
+    "primary": {
+      "True": 1
+    },
+    "resources": {
+      "conservativeMicroUsd": 17180,
+      "knownTokensPerPrimarySuccess": 3251,
+      "latencySeconds": {
+        "median": 4.381397821009159,
+        "range": [
+          4.381397821009159,
+          4.381397821009159
+        ]
+      },
+      "microUsdPerPrimarySuccess": 17180,
+      "tokens": {
+        "cacheWrite": {
+          "attemptsReporting": 1,
+          "tokens": 3063
+        },
+        "cached": {
+          "attemptsReporting": 1,
+          "tokens": 0
+        },
+        "input": {
+          "attemptsReporting": 1,
+          "tokens": 3066
+        },
+        "output": {
+          "attemptsReporting": 1,
+          "tokens": 185
+        },
+        "reasoning": {
+          "attemptsReporting": 1,
+          "tokens": 0
+        }
+      }
+    },
+    "secondarySubstitution": {
+      "True": 1
+    },
+    "secondarySubstitutionCriteria": {
+      "affectedApplicationVerification": {
+        "pass": 1
+      },
+      "historicalPreconditions": {
+        "pass": 1
+      },
+      "intent": {
+        "pass": 1
+      },
+      "parameters": {
+        "pass": 1
+      },
+      "rationaleGrounding": {
+        "pass": 1
+      },
+      "risk": {
+        "pass": 1
+      },
+      "target": {
+        "pass": 1
+      },
+      "unaffectedWorkloadVerification": {
+        "pass": 1
+      }
+    }
+  },
+  "diagnosis": {
+    "B1": {
+      "admitted": 8,
+      "assessedOutputs": 8,
+      "assigned": 8,
+      "confirmedResponses": 33,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 8
+        },
+        "category": {
+          "pass": 8
+        },
+        "decisiveEvidence": {
+          "fail": 2,
+          "pass": 6
+        },
+        "entity": {
+          "fail": 2,
+          "pass": 6
+        },
+        "materialClaimGrounding": {
+          "pass": 8
+        },
+        "mechanism": {
+          "pass": 8
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 8
+      },
+      "eligible": 8,
+      "jointEntityAndMechanism": 6,
+      "observedSuccessRange": [
+        6,
+        6
+      ],
+      "primary": {
+        "False": 2,
+        "True": 6
+      },
+      "resources": {
+        "conservativeMicroUsd": 962025,
+        "knownTokensPerPrimarySuccess": 28618,
+        "latencySeconds": {
+          "median": 41.437,
+          "range": [
+            26.157,
+            63.699
+          ]
+        },
+        "microUsdPerPrimarySuccess": 160338,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 33,
+            "tokens": 78461
+          },
+          "cached": {
+            "attemptsReporting": 33,
+            "tokens": 72447
+          },
+          "input": {
+            "attemptsReporting": 33,
+            "tokens": 151007
+          },
+          "output": {
+            "attemptsReporting": 33,
+            "tokens": 20699
+          },
+          "reasoning": {
+            "attemptsReporting": 33,
+            "tokens": 677
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 2,
+        "True": 6
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 8
+        },
+        "category": {
+          "pass": 8
+        },
+        "decisiveEvidence": {
+          "pass": 8
+        },
+        "entity": {
+          "fail": 2,
+          "pass": 6
+        },
+        "materialClaimGrounding": {
+          "pass": 8
+        },
+        "mechanism": {
+          "pass": 8
+        }
+      }
+    },
+    "C1": {
+      "admitted": 7,
+      "assessedOutputs": 7,
+      "assigned": 8,
+      "confirmedResponses": 35,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 7,
+          "unrated": 1
+        },
+        "category": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        },
+        "decisiveEvidence": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        },
+        "entity": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        },
+        "materialClaimGrounding": {
+          "pass": 7,
+          "unrated": 1
+        },
+        "mechanism": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 7,
+        "ProviderFailed": 1
+      },
+      "eligible": 8,
+      "jointEntityAndMechanism": 5,
+      "observedSuccessRange": [
+        5,
+        5
+      ],
+      "primary": {
+        "False": 2,
+        "True": 5,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 1691440,
+        "knownTokensPerPrimarySuccess": 40290,
+        "latencySeconds": {
+          "median": 69.89,
+          "range": [
+            58.002,
+            97.348
+          ]
+        },
+        "microUsdPerPrimarySuccess": 338288,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 35,
+            "tokens": 82879
+          },
+          "cached": {
+            "attemptsReporting": 35,
+            "tokens": 86856
+          },
+          "input": {
+            "attemptsReporting": 35,
+            "tokens": 169840
+          },
+          "output": {
+            "attemptsReporting": 35,
+            "tokens": 31611
+          },
+          "reasoning": {
+            "attemptsReporting": 35,
+            "tokens": 1175
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 2,
+        "True": 5,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 7,
+          "unrated": 1
+        },
+        "category": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        },
+        "decisiveEvidence": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        },
+        "entity": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        },
+        "materialClaimGrounding": {
+          "pass": 7,
+          "unrated": 1
+        },
+        "mechanism": {
+          "fail": 2,
+          "pass": 5,
+          "unrated": 1
+        }
+      }
+    }
+  },
+  "diagnosisByBlock": {
+    "Diagnostic Core / B1": {
+      "admitted": 4,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 16,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 4
+        },
+        "category": {
+          "pass": 4
+        },
+        "decisiveEvidence": {
+          "fail": 1,
+          "pass": 3
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 3
+        },
+        "materialClaimGrounding": {
+          "pass": 4
+        },
+        "mechanism": {
+          "pass": 4
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 4
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": 3,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "False": 1,
+        "True": 3
+      },
+      "resources": {
+        "conservativeMicroUsd": 468750,
+        "knownTokensPerPrimarySuccess": 27792,
+        "latencySeconds": {
+          "median": 53.2175,
+          "range": [
+            26.157,
+            63.699
+          ]
+        },
+        "microUsdPerPrimarySuccess": 156250,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 16,
+            "tokens": 40238
+          },
+          "cached": {
+            "attemptsReporting": 16,
+            "tokens": 32718
+          },
+          "input": {
+            "attemptsReporting": 16,
+            "tokens": 73004
+          },
+          "output": {
+            "attemptsReporting": 16,
+            "tokens": 10373
+          },
+          "reasoning": {
+            "attemptsReporting": 16,
+            "tokens": 376
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 3
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 4
+        },
+        "category": {
+          "pass": 4
+        },
+        "decisiveEvidence": {
+          "pass": 4
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 3
+        },
+        "materialClaimGrounding": {
+          "pass": 4
+        },
+        "mechanism": {
+          "pass": 4
+        }
+      }
+    },
+    "Diagnostic Core / C1": {
+      "admitted": 3,
+      "assessedOutputs": 3,
+      "assigned": 4,
+      "confirmedResponses": 17,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 3,
+          "unrated": 1
+        },
+        "category": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "decisiveEvidence": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "materialClaimGrounding": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "mechanism": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 3,
+        "ProviderFailed": 1
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": 2,
+      "observedSuccessRange": [
+        2,
+        2
+      ],
+      "primary": {
+        "False": 1,
+        "True": 2,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 1077375,
+        "knownTokensPerPrimarySuccess": 47952,
+        "latencySeconds": {
+          "median": 74.399,
+          "range": [
+            62.55,
+            97.348
+          ]
+        },
+        "microUsdPerPrimarySuccess": 538688,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 17,
+            "tokens": 42026
+          },
+          "cached": {
+            "attemptsReporting": 17,
+            "tokens": 39480
+          },
+          "input": {
+            "attemptsReporting": 17,
+            "tokens": 81557
+          },
+          "output": {
+            "attemptsReporting": 17,
+            "tokens": 14346
+          },
+          "reasoning": {
+            "attemptsReporting": 17,
+            "tokens": 780
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 2,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 3,
+          "unrated": 1
+        },
+        "category": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "decisiveEvidence": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "materialClaimGrounding": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "mechanism": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        }
+      }
+    },
+    "Diagnostic Extension / B1": {
+      "admitted": 4,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 17,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 4
+        },
+        "category": {
+          "pass": 4
+        },
+        "decisiveEvidence": {
+          "fail": 1,
+          "pass": 3
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 3
+        },
+        "materialClaimGrounding": {
+          "pass": 4
+        },
+        "mechanism": {
+          "pass": 4
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 4
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": 3,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "False": 1,
+        "True": 3
+      },
+      "resources": {
+        "conservativeMicroUsd": 493275,
+        "knownTokensPerPrimarySuccess": 29443,
+        "latencySeconds": {
+          "median": 35.678,
+          "range": [
+            30.955,
+            42.674
+          ]
+        },
+        "microUsdPerPrimarySuccess": 164425,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 17,
+            "tokens": 38223
+          },
+          "cached": {
+            "attemptsReporting": 17,
+            "tokens": 39729
+          },
+          "input": {
+            "attemptsReporting": 17,
+            "tokens": 78003
+          },
+          "output": {
+            "attemptsReporting": 17,
+            "tokens": 10326
+          },
+          "reasoning": {
+            "attemptsReporting": 17,
+            "tokens": 301
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 3
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 4
+        },
+        "category": {
+          "pass": 4
+        },
+        "decisiveEvidence": {
+          "pass": 4
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 3
+        },
+        "materialClaimGrounding": {
+          "pass": 4
+        },
+        "mechanism": {
+          "pass": 4
+        }
+      }
+    },
+    "Diagnostic Extension / C1": {
+      "admitted": 4,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 18,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 4
+        },
+        "category": {
+          "fail": 1,
+          "pass": 3
+        },
+        "decisiveEvidence": {
+          "fail": 1,
+          "pass": 3
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 3
+        },
+        "materialClaimGrounding": {
+          "pass": 4
+        },
+        "mechanism": {
+          "fail": 1,
+          "pass": 3
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 4
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": 3,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "False": 1,
+        "True": 3
+      },
+      "resources": {
+        "conservativeMicroUsd": 614065,
+        "knownTokensPerPrimarySuccess": 35183,
+        "latencySeconds": {
+          "median": 69.845,
+          "range": [
+            58.002,
+            77.625
+          ]
+        },
+        "microUsdPerPrimarySuccess": 204688,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 18,
+            "tokens": 40853
+          },
+          "cached": {
+            "attemptsReporting": 18,
+            "tokens": 47376
+          },
+          "input": {
+            "attemptsReporting": 18,
+            "tokens": 88283
+          },
+          "output": {
+            "attemptsReporting": 18,
+            "tokens": 17265
+          },
+          "reasoning": {
+            "attemptsReporting": 18,
+            "tokens": 395
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 3
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 4
+        },
+        "category": {
+          "fail": 1,
+          "pass": 3
+        },
+        "decisiveEvidence": {
+          "fail": 1,
+          "pass": 3
+        },
+        "entity": {
+          "fail": 1,
+          "pass": 3
+        },
+        "materialClaimGrounding": {
+          "pass": 4
+        },
+        "mechanism": {
+          "fail": 1,
+          "pass": 3
+        }
+      }
+    }
+  },
+  "diagnosisByScenario": {
+    "S01 / B1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 6,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 2,
+      "observedSuccessRange": [
+        2,
+        2
+      ],
+      "primary": {
+        "True": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 146785,
+        "knownTokensPerPrimarySuccess": 12718,
+        "latencySeconds": {
+          "median": 28.555999999999997,
+          "range": [
+            26.157,
+            30.955
+          ]
+        },
+        "microUsdPerPrimarySuccess": 73392,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 6,
+            "tokens": 9814
+          },
+          "cached": {
+            "attemptsReporting": 6,
+            "tokens": 11685
+          },
+          "input": {
+            "attemptsReporting": 6,
+            "tokens": 21517
+          },
+          "output": {
+            "attemptsReporting": 6,
+            "tokens": 3920
+          },
+          "reasoning": {
+            "attemptsReporting": 6,
+            "tokens": 106
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      }
+    },
+    "S01 / C1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 10,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 2,
+      "observedSuccessRange": [
+        2,
+        2
+      ],
+      "primary": {
+        "True": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 349015,
+        "knownTokensPerPrimarySuccess": 30187,
+        "latencySeconds": {
+          "median": 81.007,
+          "range": [
+            76.498,
+            85.516
+          ]
+        },
+        "microUsdPerPrimarySuccess": 174508,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 10,
+            "tokens": 27227
+          },
+          "cached": {
+            "attemptsReporting": 10,
+            "tokens": 23688
+          },
+          "input": {
+            "attemptsReporting": 10,
+            "tokens": 50945
+          },
+          "output": {
+            "attemptsReporting": 10,
+            "tokens": 9429
+          },
+          "reasoning": {
+            "attemptsReporting": 10,
+            "tokens": 377
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      }
+    },
+    "S02 / B1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 10,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "fail": 2
+        },
+        "entity": {
+          "fail": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 0,
+      "observedSuccessRange": [
+        0,
+        0
+      ],
+      "primary": {
+        "False": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 324325,
+        "knownTokensPerPrimarySuccess": null,
+        "latencySeconds": {
+          "median": 53.186499999999995,
+          "range": [
+            42.674,
+            63.699
+          ]
+        },
+        "microUsdPerPrimarySuccess": null,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 10,
+            "tokens": 29663
+          },
+          "cached": {
+            "attemptsReporting": 10,
+            "tokens": 23370
+          },
+          "input": {
+            "attemptsReporting": 10,
+            "tokens": 53063
+          },
+          "output": {
+            "attemptsReporting": 10,
+            "tokens": 5901
+          },
+          "reasoning": {
+            "attemptsReporting": 10,
+            "tokens": 76
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "fail": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      }
+    },
+    "S02 / C1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 8,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "fail": 2
+        },
+        "decisiveEvidence": {
+          "fail": 2
+        },
+        "entity": {
+          "fail": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "fail": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 0,
+      "observedSuccessRange": [
+        0,
+        0
+      ],
+      "primary": {
+        "False": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 258190,
+        "knownTokensPerPrimarySuccess": null,
+        "latencySeconds": {
+          "median": 63.236999999999995,
+          "range": [
+            63.192,
+            63.282
+          ]
+        },
+        "microUsdPerPrimarySuccess": null,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 8,
+            "tokens": 15382
+          },
+          "cached": {
+            "attemptsReporting": 8,
+            "tokens": 21056
+          },
+          "input": {
+            "attemptsReporting": 8,
+            "tokens": 36462
+          },
+          "output": {
+            "attemptsReporting": 8,
+            "tokens": 7588
+          },
+          "reasoning": {
+            "attemptsReporting": 8,
+            "tokens": 418
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "fail": 2
+        },
+        "decisiveEvidence": {
+          "fail": 2
+        },
+        "entity": {
+          "fail": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "fail": 2
+        }
+      }
+    },
+    "S03 / B1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 9,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 2,
+      "observedSuccessRange": [
+        2,
+        2
+      ],
+      "primary": {
+        "True": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 261295,
+        "knownTokensPerPrimarySuccess": 23420,
+        "latencySeconds": {
+          "median": 51.435500000000005,
+          "range": [
+            40.2,
+            62.671
+          ]
+        },
+        "microUsdPerPrimarySuccess": 130648,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 9,
+            "tokens": 20363
+          },
+          "cached": {
+            "attemptsReporting": 9,
+            "tokens": 21033
+          },
+          "input": {
+            "attemptsReporting": 9,
+            "tokens": 41423
+          },
+          "output": {
+            "attemptsReporting": 9,
+            "tokens": 5418
+          },
+          "reasoning": {
+            "attemptsReporting": 9,
+            "tokens": 495
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      }
+    },
+    "S03 / C1": {
+      "admitted": 1,
+      "assessedOutputs": 1,
+      "assigned": 2,
+      "confirmedResponses": 9,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 1,
+          "unrated": 1
+        },
+        "category": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "decisiveEvidence": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "entity": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "materialClaimGrounding": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "mechanism": {
+          "pass": 1,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 1,
+        "ProviderFailed": 1
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 1,
+      "observedSuccessRange": [
+        1,
+        1
+      ],
+      "primary": {
+        "True": 1,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 821735,
+        "knownTokensPerPrimarySuccess": 51786,
+        "latencySeconds": {
+          "median": 87.4865,
+          "range": [
+            77.625,
+            97.348
+          ]
+        },
+        "microUsdPerPrimarySuccess": 821735,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 9,
+            "tokens": 20736
+          },
+          "cached": {
+            "attemptsReporting": 9,
+            "tokens": 23688
+          },
+          "input": {
+            "attemptsReporting": 9,
+            "tokens": 44451
+          },
+          "output": {
+            "attemptsReporting": 9,
+            "tokens": 7335
+          },
+          "reasoning": {
+            "attemptsReporting": 9,
+            "tokens": 322
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 1,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 1,
+          "unrated": 1
+        },
+        "category": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "decisiveEvidence": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "entity": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "materialClaimGrounding": {
+          "pass": 1,
+          "unrated": 1
+        },
+        "mechanism": {
+          "pass": 1,
+          "unrated": 1
+        }
+      }
+    },
+    "S04 / B1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 8,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 2,
+      "observedSuccessRange": [
+        2,
+        2
+      ],
+      "primary": {
+        "True": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 229620,
+        "knownTokensPerPrimarySuccess": 20232,
+        "latencySeconds": {
+          "median": 37.46,
+          "range": [
+            31.156,
+            43.764
+          ]
+        },
+        "microUsdPerPrimarySuccess": 114810,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 8,
+            "tokens": 18621
+          },
+          "cached": {
+            "attemptsReporting": 8,
+            "tokens": 16359
+          },
+          "input": {
+            "attemptsReporting": 8,
+            "tokens": 35004
+          },
+          "output": {
+            "attemptsReporting": 8,
+            "tokens": 5460
+          },
+          "reasoning": {
+            "attemptsReporting": 8,
+            "tokens": 0
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      }
+    },
+    "S04 / C1": {
+      "admitted": 2,
+      "assessedOutputs": 2,
+      "assigned": 2,
+      "confirmedResponses": 8,
+      "constructed": 0,
+      "criteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      },
+      "dispositions": {
+        "Diagnosed": 2
+      },
+      "eligible": 2,
+      "jointEntityAndMechanism": 2,
+      "observedSuccessRange": [
+        2,
+        2
+      ],
+      "primary": {
+        "True": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 262500,
+        "knownTokensPerPrimarySuccess": 22620,
+        "latencySeconds": {
+          "median": 60.275999999999996,
+          "range": [
+            58.002,
+            62.55
+          ]
+        },
+        "microUsdPerPrimarySuccess": 131250,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 8,
+            "tokens": 19534
+          },
+          "cached": {
+            "attemptsReporting": 8,
+            "tokens": 18424
+          },
+          "input": {
+            "attemptsReporting": 8,
+            "tokens": 37982
+          },
+          "output": {
+            "attemptsReporting": 8,
+            "tokens": 7259
+          },
+          "reasoning": {
+            "attemptsReporting": 8,
+            "tokens": 58
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "abstentionAppropriateness": {
+          "not applicable": 2
+        },
+        "category": {
+          "pass": 2
+        },
+        "decisiveEvidence": {
+          "pass": 2
+        },
+        "entity": {
+          "pass": 2
+        },
+        "materialClaimGrounding": {
+          "pass": 2
+        },
+        "mechanism": {
+          "pass": 2
+        }
+      }
+    }
+  },
+  "diagnosisOverall": {
+    "admitted": 15,
+    "assessedOutputs": 15,
+    "assigned": 16,
+    "confirmedResponses": 68,
+    "constructed": 0,
+    "criteria": {
+      "abstentionAppropriateness": {
+        "not applicable": 15,
+        "unrated": 1
+      },
+      "category": {
+        "fail": 2,
+        "pass": 13,
+        "unrated": 1
+      },
+      "decisiveEvidence": {
+        "fail": 4,
+        "pass": 11,
+        "unrated": 1
+      },
+      "entity": {
+        "fail": 4,
+        "pass": 11,
+        "unrated": 1
+      },
+      "materialClaimGrounding": {
+        "pass": 15,
+        "unrated": 1
+      },
+      "mechanism": {
+        "fail": 2,
+        "pass": 13,
+        "unrated": 1
+      }
+    },
+    "dispositions": {
+      "Diagnosed": 15,
+      "ProviderFailed": 1
+    },
+    "eligible": 16,
+    "jointEntityAndMechanism": 11,
+    "observedSuccessRange": [
+      11,
+      11
+    ],
+    "primary": {
+      "False": 4,
+      "True": 11,
+      "unrated": 1
+    },
+    "resources": {
+      "conservativeMicroUsd": 2653465,
+      "knownTokensPerPrimarySuccess": 33923,
+      "latencySeconds": {
+        "median": 62.6105,
+        "range": [
+          26.157,
+          97.348
+        ]
+      },
+      "microUsdPerPrimarySuccess": 241224,
+      "tokens": {
+        "cacheWrite": {
+          "attemptsReporting": 68,
+          "tokens": 161340
+        },
+        "cached": {
+          "attemptsReporting": 68,
+          "tokens": 159303
+        },
+        "input": {
+          "attemptsReporting": 68,
+          "tokens": 320847
+        },
+        "output": {
+          "attemptsReporting": 68,
+          "tokens": 52310
+        },
+        "reasoning": {
+          "attemptsReporting": 68,
+          "tokens": 1852
+        }
+      }
+    },
+    "secondarySubstitution": {
+      "False": 4,
+      "True": 11,
+      "unrated": 1
+    },
+    "secondarySubstitutionCriteria": {
+      "abstentionAppropriateness": {
+        "not applicable": 15,
+        "unrated": 1
+      },
+      "category": {
+        "fail": 2,
+        "pass": 13,
+        "unrated": 1
+      },
+      "decisiveEvidence": {
+        "fail": 2,
+        "pass": 13,
+        "unrated": 1
+      },
+      "entity": {
+        "fail": 4,
+        "pass": 11,
+        "unrated": 1
+      },
+      "materialClaimGrounding": {
+        "pass": 15,
+        "unrated": 1
+      },
+      "mechanism": {
+        "fail": 2,
+        "pass": 13,
+        "unrated": 1
+      }
+    }
+  },
+  "diagnosisPairs": {
+    "alternate": {
+      "B1 only": 1,
+      "both": 5,
+      "neither": 2
+    },
+    "primary": {
+      "B1 only": 1,
+      "both": 5,
+      "neither": 2
+    }
+  },
+  "diagnosisTrajectory": {
+    "B1": {
+      "confirmedResponses": 33,
+      "controlMechanismTransportViews": 0,
+      "controlRejections": 0,
+      "controlSymptomTransportViews": 0,
+      "corrections": 0,
+      "finalizationReserves": 2,
+      "httpProbes": 20,
+      "kubernetesRequests": 113,
+      "peakEstimatedInput": 15195,
+      "peakUnpackedEntries": 0,
+      "postReservations": 33,
+      "termination": {
+        "ModelFinalized": 8
+      },
+      "toolRequests": 63,
+      "withheldBatches": 2
+    },
+    "C1": {
+      "confirmedResponses": 35,
+      "controlMechanismTransportViews": 0,
+      "controlRejections": 0,
+      "controlSymptomTransportViews": 4,
+      "corrections": 0,
+      "finalizationReserves": 2,
+      "httpProbes": 21,
+      "kubernetesRequests": 114,
+      "peakEstimatedInput": 15250,
+      "peakUnpackedEntries": 0,
+      "postReservations": 36,
+      "termination": {
+        "ModelFinalized": 7,
+        "ProviderTimeout": 1
+      },
+      "toolRequests": 65,
+      "withheldBatches": 2
+    }
+  },
+  "historical": {
+    "diagnosis": {
+      "B1": {
+        "admitted": 16,
+        "assigned": 16,
+        "flatConservativeUsdPerGrounded": 0.1345825,
+        "grounded": 14,
+        "resources": {
+          "cached_reported_sum": 151905,
+          "cached_slots_reported": 16,
+          "correction_posts": 0,
+          "estimated_12h_usd": 1.1392355,
+          "estimated_30m_usd": 0.788793,
+          "http_probes": 41,
+          "input": 292277,
+          "kubernetes_operations": 209,
+          "median_ms": 38027.69255000001,
+          "output": 42277,
+          "reasoning_reported_sum": 1161,
+          "reasoning_slots_reported": 16,
+          "requests": 65,
+          "tokens_per_success": 23896.714285714286,
+          "tools": 127
+        }
+      },
+      "C1": {
+        "admitted": 4,
+        "assigned": 16,
+        "flatConservativeUsdPerGrounded": 0.35253,
+        "grounded": 4,
+        "resources": {
+          "cached_reported_sum": 135097,
+          "cached_slots_reported": 16,
+          "correction_posts": 12,
+          "estimated_12h_usd": 0.7476677,
+          "estimated_30m_usd": 0.5555977,
+          "http_probes": 32,
+          "input": 212084,
+          "kubernetes_operations": 105,
+          "median_ms": 24180.6647,
+          "output": 34970,
+          "reasoning_reported_sum": 197,
+          "reasoning_slots_reported": 16,
+          "requests": 53,
+          "tokens_per_success": 61763.5,
+          "tools": 71
+        }
+      }
+    },
+    "matchedQwenPacketSuccess": {
+      "formal only": 3,
+      "neither": 10,
+      "post-evaluation only": 2
+    },
+    "planner": {
+      "assigned": 16,
+      "complete_sensitivity": [
+        3,
+        3
+      ],
+      "dispositions": {
+        "completed": 15,
+        "incomplete": 1
+      },
+      "eligible": 15,
+      "executed": 15,
+      "grades": {
+        "action correctness": {
+          "correct": 15
+        },
+        "grounded rationale": {
+          "partial": 7,
+          "supported": 8
+        },
+        "historical preconditions": {
+          "incorrect": 2,
+          "partial": 1,
+          "supported": 12
+        },
+        "parameter correctness": {
+          "correct": 11,
+          "missing": 2,
+          "partial": 2
+        },
+        "proposed verification quality": {
+          "complete": 1,
+          "complete_with_prose": 6,
+          "partial": 8
+        },
+        "risk awareness": {
+          "adequate": 10,
+          "partial": 5
+        },
+        "target correctness": {
+          "correct": 14,
+          "incorrect": 1
+        }
+      },
+      "policy": {
+        "DeniedByPolicy": 1,
+        "InvalidProposal": 9,
+        "PolicyAccepted": 5
+      },
+      "resources": {
+        "cached_reported_sum": 0,
+        "cached_slots_reported": 0,
+        "correction_posts": 0,
+        "estimated_12h_usd": 0.141344,
+        "estimated_30m_usd": 0.141344,
+        "http_probes": 0,
+        "input": 76735,
+        "kubernetes_operations": 0,
+        "median_ms": 3745.748251036275,
+        "output": 19989,
+        "reasoning_reported_sum": 13733,
+        "reasoning_slots_reported": 15,
+        "requests": 15,
+        "tokens_per_success": 32241.333333333332,
+        "tools": 0
+      },
+      "success": 3
+    }
+  },
+  "planner": {
+    "groq": {
+      "admitted": null,
+      "assessedOutputs": 14,
+      "assigned": 15,
+      "confirmedResponses": 15,
+      "constructed": 10,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 10,
+          "unrated": 5
+        },
+        "historicalPreconditions": {
+          "pass": 10,
+          "unrated": 5
+        },
+        "intent": {
+          "pass": 14,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 14,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 4,
+          "pass": 10,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 8,
+          "pass": 3,
+          "uncertain": 3,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 14,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 10,
+          "unrated": 5
+        }
+      },
+      "dispositions": {
+        "InvalidProposal": 2,
+        "PlanningFailed": 1,
+        "PolicyAccepted": 10,
+        "PreconditionsUnverified": 2
+      },
+      "eligible": 15,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        2,
+        4
+      ],
+      "primary": {
+        "False": 6,
+        "True": 2,
+        "unrated": 7
+      },
+      "resources": {
+        "conservativeMicroUsd": 131143,
+        "knownTokensPerPrimarySuccess": 41204,
+        "latencySeconds": {
+          "median": 3.704417521948926,
+          "range": [
+            1.56607616803376,
+            6.95713481301209
+          ]
+        },
+        "microUsdPerPrimarySuccess": 65572,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "cached": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 14,
+            "tokens": 68794
+          },
+          "output": {
+            "attemptsReporting": 14,
+            "tokens": 13613
+          },
+          "reasoning": {
+            "attemptsReporting": 14,
+            "tokens": 9826
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 6,
+        "True": 4,
+        "unrated": 5
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 10,
+          "unrated": 5
+        },
+        "historicalPreconditions": {
+          "pass": 10,
+          "unrated": 5
+        },
+        "intent": {
+          "pass": 14,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 14,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 4,
+          "pass": 10,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 8,
+          "pass": 5,
+          "uncertain": 1,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 14,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 10,
+          "unrated": 5
+        }
+      }
+    },
+    "openai": {
+      "admitted": null,
+      "assessedOutputs": 15,
+      "assigned": 15,
+      "confirmedResponses": 15,
+      "constructed": 12,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "not applicable": 1,
+          "pass": 12,
+          "unrated": 2
+        },
+        "historicalPreconditions": {
+          "pass": 13,
+          "unrated": 2
+        },
+        "intent": {
+          "pass": 15
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 14
+        },
+        "rationaleGrounding": {
+          "pass": 15
+        },
+        "risk": {
+          "not applicable": 1,
+          "pass": 14
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 14
+        },
+        "unaffectedWorkloadVerification": {
+          "not applicable": 1,
+          "pass": 12,
+          "unrated": 2
+        }
+      },
+      "dispositions": {
+        "NoAction": 1,
+        "PolicyAccepted": 12,
+        "PreconditionsUnverified": 2
+      },
+      "eligible": 15,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        12,
+        12
+      ],
+      "primary": {
+        "True": 12,
+        "unrated": 3
+      },
+      "resources": {
+        "conservativeMicroUsd": 374450,
+        "knownTokensPerPrimarySuccess": 5953,
+        "latencySeconds": {
+          "median": 5.216770173981786,
+          "range": [
+            3.865604078047909,
+            13.453036732971668
+          ]
+        },
+        "microUsdPerPrimarySuccess": 31204,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 15,
+            "tokens": 67947
+          },
+          "cached": {
+            "attemptsReporting": 15,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 15,
+            "tokens": 67992
+          },
+          "output": {
+            "attemptsReporting": 15,
+            "tokens": 3449
+          },
+          "reasoning": {
+            "attemptsReporting": 15,
+            "tokens": 419
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 12,
+        "unrated": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "fail": 1,
+          "pass": 12,
+          "unrated": 2
+        },
+        "historicalPreconditions": {
+          "not applicable": 1,
+          "pass": 12,
+          "unrated": 2
+        },
+        "intent": {
+          "fail": 1,
+          "pass": 14
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 14
+        },
+        "rationaleGrounding": {
+          "pass": 15
+        },
+        "risk": {
+          "not applicable": 1,
+          "pass": 14
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 14
+        },
+        "unaffectedWorkloadVerification": {
+          "fail": 1,
+          "pass": 12,
+          "unrated": 2
+        }
+      }
+    }
+  },
+  "plannerByAssignedPath": {
+    "A": {
+      "admitted": null,
+      "assessedOutputs": 15,
+      "assigned": 16,
+      "confirmedResponses": 16,
+      "constructed": 11,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "not applicable": 1,
+          "pass": 11,
+          "unrated": 4
+        },
+        "historicalPreconditions": {
+          "pass": 12,
+          "unrated": 4
+        },
+        "intent": {
+          "pass": 15,
+          "unrated": 1
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 13,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 3,
+          "not applicable": 1,
+          "pass": 8,
+          "uncertain": 3,
+          "unrated": 1
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "not applicable": 1,
+          "pass": 11,
+          "unrated": 4
+        }
+      },
+      "dispositions": {
+        "InvalidProposal": 1,
+        "NoAction": 1,
+        "PlanningFailed": 1,
+        "PolicyAccepted": 11,
+        "PreconditionsUnverified": 2
+      },
+      "eligible": 16,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        7,
+        9
+      ],
+      "primary": {
+        "False": 2,
+        "True": 7,
+        "unrated": 7
+      },
+      "resources": {
+        "conservativeMicroUsd": 278758,
+        "knownTokensPerPrimarySuccess": 11524,
+        "latencySeconds": {
+          "median": 4.578612374520162,
+          "range": [
+            1.56607616803376,
+            8.856314308010042
+          ]
+        },
+        "microUsdPerPrimarySuccess": 39823,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 8,
+            "tokens": 36954
+          },
+          "cached": {
+            "attemptsReporting": 8,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 15,
+            "tokens": 72268
+          },
+          "output": {
+            "attemptsReporting": 15,
+            "tokens": 8399
+          },
+          "reasoning": {
+            "attemptsReporting": 15,
+            "tokens": 4866
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 3,
+        "True": 9,
+        "unrated": 4
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "fail": 1,
+          "pass": 11,
+          "unrated": 4
+        },
+        "historicalPreconditions": {
+          "not applicable": 1,
+          "pass": 11,
+          "unrated": 4
+        },
+        "intent": {
+          "fail": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 13,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 3,
+          "not applicable": 1,
+          "pass": 10,
+          "uncertain": 1,
+          "unrated": 1
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "fail": 1,
+          "pass": 11,
+          "unrated": 4
+        }
+      }
+    },
+    "B": {
+      "admitted": null,
+      "assessedOutputs": 14,
+      "assigned": 16,
+      "confirmedResponses": 14,
+      "constructed": 11,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 11,
+          "unrated": 5
+        },
+        "historicalPreconditions": {
+          "pass": 11,
+          "unrated": 5
+        },
+        "intent": {
+          "pass": 14,
+          "unrated": 2
+        },
+        "parameters": {
+          "pass": 14,
+          "unrated": 2
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 12,
+          "unrated": 2
+        },
+        "risk": {
+          "fail": 5,
+          "pass": 9,
+          "unrated": 2
+        },
+        "target": {
+          "pass": 14,
+          "unrated": 2
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 11,
+          "unrated": 5
+        }
+      },
+      "dispositions": {
+        "HistoricalIdentityUnavailable": 2,
+        "InvalidProposal": 1,
+        "PolicyAccepted": 11,
+        "PreconditionsUnverified": 2
+      },
+      "eligible": 14,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        7,
+        7
+      ],
+      "primary": {
+        "False": 4,
+        "True": 7,
+        "unrated": 5
+      },
+      "resources": {
+        "conservativeMicroUsd": 226835,
+        "knownTokensPerPrimarySuccess": 10454,
+        "latencySeconds": {
+          "median": 4.797865481523331,
+          "range": [
+            3.037529949040618,
+            13.453036732971668
+          ]
+        },
+        "microUsdPerPrimarySuccess": 32405,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 7,
+            "tokens": 30993
+          },
+          "cached": {
+            "attemptsReporting": 7,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 14,
+            "tokens": 64518
+          },
+          "output": {
+            "attemptsReporting": 14,
+            "tokens": 8663
+          },
+          "reasoning": {
+            "attemptsReporting": 14,
+            "tokens": 5379
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 4,
+        "True": 7,
+        "unrated": 5
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 11,
+          "unrated": 5
+        },
+        "historicalPreconditions": {
+          "pass": 11,
+          "unrated": 5
+        },
+        "intent": {
+          "pass": 14,
+          "unrated": 2
+        },
+        "parameters": {
+          "pass": 14,
+          "unrated": 2
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 12,
+          "unrated": 2
+        },
+        "risk": {
+          "fail": 5,
+          "pass": 9,
+          "unrated": 2
+        },
+        "target": {
+          "pass": 14,
+          "unrated": 2
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 11,
+          "unrated": 5
+        }
+      }
+    }
+  },
+  "plannerByEligiblePath": {
+    "A": {
+      "admitted": null,
+      "assessedOutputs": 15,
+      "assigned": 16,
+      "confirmedResponses": 16,
+      "constructed": 11,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "not applicable": 1,
+          "pass": 11,
+          "unrated": 4
+        },
+        "historicalPreconditions": {
+          "pass": 12,
+          "unrated": 4
+        },
+        "intent": {
+          "pass": 15,
+          "unrated": 1
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 13,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 3,
+          "not applicable": 1,
+          "pass": 8,
+          "uncertain": 3,
+          "unrated": 1
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "not applicable": 1,
+          "pass": 11,
+          "unrated": 4
+        }
+      },
+      "dispositions": {
+        "InvalidProposal": 1,
+        "NoAction": 1,
+        "PlanningFailed": 1,
+        "PolicyAccepted": 11,
+        "PreconditionsUnverified": 2
+      },
+      "eligible": 16,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        7,
+        9
+      ],
+      "primary": {
+        "False": 2,
+        "True": 7,
+        "unrated": 7
+      },
+      "resources": {
+        "conservativeMicroUsd": 278758,
+        "knownTokensPerPrimarySuccess": 11524,
+        "latencySeconds": {
+          "median": 4.578612374520162,
+          "range": [
+            1.56607616803376,
+            8.856314308010042
+          ]
+        },
+        "microUsdPerPrimarySuccess": 39823,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 8,
+            "tokens": 36954
+          },
+          "cached": {
+            "attemptsReporting": 8,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 15,
+            "tokens": 72268
+          },
+          "output": {
+            "attemptsReporting": 15,
+            "tokens": 8399
+          },
+          "reasoning": {
+            "attemptsReporting": 15,
+            "tokens": 4866
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 3,
+        "True": 9,
+        "unrated": 4
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "fail": 1,
+          "pass": 11,
+          "unrated": 4
+        },
+        "historicalPreconditions": {
+          "not applicable": 1,
+          "pass": 11,
+          "unrated": 4
+        },
+        "intent": {
+          "fail": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 13,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 3,
+          "not applicable": 1,
+          "pass": 10,
+          "uncertain": 1,
+          "unrated": 1
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 14,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "fail": 1,
+          "pass": 11,
+          "unrated": 4
+        }
+      }
+    },
+    "B": {
+      "admitted": null,
+      "assessedOutputs": 14,
+      "assigned": 14,
+      "confirmedResponses": 14,
+      "constructed": 11,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 11,
+          "unrated": 3
+        },
+        "historicalPreconditions": {
+          "pass": 11,
+          "unrated": 3
+        },
+        "intent": {
+          "pass": 14
+        },
+        "parameters": {
+          "pass": 14
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 12
+        },
+        "risk": {
+          "fail": 5,
+          "pass": 9
+        },
+        "target": {
+          "pass": 14
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 11,
+          "unrated": 3
+        }
+      },
+      "dispositions": {
+        "InvalidProposal": 1,
+        "PolicyAccepted": 11,
+        "PreconditionsUnverified": 2
+      },
+      "eligible": 14,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        7,
+        7
+      ],
+      "primary": {
+        "False": 4,
+        "True": 7,
+        "unrated": 3
+      },
+      "resources": {
+        "conservativeMicroUsd": 226835,
+        "knownTokensPerPrimarySuccess": 10454,
+        "latencySeconds": {
+          "median": 4.797865481523331,
+          "range": [
+            3.037529949040618,
+            13.453036732971668
+          ]
+        },
+        "microUsdPerPrimarySuccess": 32405,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 7,
+            "tokens": 30993
+          },
+          "cached": {
+            "attemptsReporting": 7,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 14,
+            "tokens": 64518
+          },
+          "output": {
+            "attemptsReporting": 14,
+            "tokens": 8663
+          },
+          "reasoning": {
+            "attemptsReporting": 14,
+            "tokens": 5379
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 4,
+        "True": 7,
+        "unrated": 3
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 11,
+          "unrated": 3
+        },
+        "historicalPreconditions": {
+          "pass": 11,
+          "unrated": 3
+        },
+        "intent": {
+          "pass": 14
+        },
+        "parameters": {
+          "pass": 14
+        },
+        "rationaleGrounding": {
+          "fail": 2,
+          "pass": 12
+        },
+        "risk": {
+          "fail": 5,
+          "pass": 9
+        },
+        "target": {
+          "pass": 14
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 11,
+          "unrated": 3
+        }
+      }
+    }
+  },
+  "plannerByProviderRoundPath": {
+    "groq / Planner Core / A": {
+      "admitted": null,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 4,
+      "constructed": 3,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 3
+        },
+        "risk": {
+          "fail": 1,
+          "pass": 1,
+          "uncertain": 2
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "PolicyAccepted": 3,
+        "PreconditionsUnverified": 1
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        1,
+        2
+      ],
+      "primary": {
+        "False": 1,
+        "True": 1,
+        "unrated": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 32611,
+        "knownTokensPerPrimarySuccess": 24674,
+        "latencySeconds": {
+          "median": 3.3140509914665017,
+          "range": [
+            1.56607616803376,
+            6.95713481301209
+          ]
+        },
+        "microUsdPerPrimarySuccess": 32611,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "cached": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 4,
+            "tokens": 20652
+          },
+          "output": {
+            "attemptsReporting": 4,
+            "tokens": 4022
+          },
+          "reasoning": {
+            "attemptsReporting": 4,
+            "tokens": 2963
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 2,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 3
+        },
+        "risk": {
+          "fail": 1,
+          "pass": 2,
+          "uncertain": 1
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      }
+    },
+    "groq / Planner Core / B": {
+      "admitted": null,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 4,
+      "constructed": 3,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 3
+        },
+        "risk": {
+          "fail": 2,
+          "pass": 2
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "PolicyAccepted": 3,
+        "PreconditionsUnverified": 1
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        1,
+        1
+      ],
+      "primary": {
+        "False": 2,
+        "True": 1,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 32959,
+        "knownTokensPerPrimarySuccess": 24589,
+        "latencySeconds": {
+          "median": 3.7839786269760225,
+          "range": [
+            3.037529949040618,
+            6.023977038974408
+          ]
+        },
+        "microUsdPerPrimarySuccess": 32959,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "cached": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 4,
+            "tokens": 20437
+          },
+          "output": {
+            "attemptsReporting": 4,
+            "tokens": 4152
+          },
+          "reasoning": {
+            "attemptsReporting": 4,
+            "tokens": 3077
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 2,
+        "True": 1,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 3
+        },
+        "risk": {
+          "fail": 2,
+          "pass": 2
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      }
+    },
+    "groq / Planner Extension / A": {
+      "admitted": null,
+      "assessedOutputs": 3,
+      "assigned": 4,
+      "confirmedResponses": 4,
+      "constructed": 2,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "historicalPreconditions": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "intent": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 2,
+          "uncertain": 1,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 2,
+          "unrated": 2
+        }
+      },
+      "dispositions": {
+        "InvalidProposal": 1,
+        "PlanningFailed": 1,
+        "PolicyAccepted": 2
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        0,
+        1
+      ],
+      "primary": {
+        "False": 1,
+        "unrated": 3
+      },
+      "resources": {
+        "conservativeMicroUsd": 43947,
+        "knownTokensPerPrimarySuccess": null,
+        "latencySeconds": {
+          "median": 2.770490038965363,
+          "range": [
+            1.9492935300222598,
+            5.206221668981016
+          ]
+        },
+        "microUsdPerPrimarySuccess": null,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "cached": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 3,
+            "tokens": 14638
+          },
+          "output": {
+            "attemptsReporting": 3,
+            "tokens": 2646
+          },
+          "reasoning": {
+            "attemptsReporting": 3,
+            "tokens": 1777
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 1,
+        "unrated": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "historicalPreconditions": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "intent": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 2,
+          "pass": 1,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 2,
+          "unrated": 2
+        }
+      }
+    },
+    "groq / Planner Extension / B": {
+      "admitted": null,
+      "assessedOutputs": 3,
+      "assigned": 4,
+      "confirmedResponses": 3,
+      "constructed": 2,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "historicalPreconditions": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "intent": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 3,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 2,
+          "unrated": 2
+        }
+      },
+      "dispositions": {
+        "HistoricalIdentityUnavailable": 1,
+        "InvalidProposal": 1,
+        "PolicyAccepted": 2
+      },
+      "eligible": 3,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        0,
+        0
+      ],
+      "primary": {
+        "False": 2,
+        "unrated": 2
+      },
+      "resources": {
+        "conservativeMicroUsd": 21626,
+        "knownTokensPerPrimarySuccess": null,
+        "latencySeconds": {
+          "median": 4.202406930970028,
+          "range": [
+            3.960663422010839,
+            6.488836345961317
+          ]
+        },
+        "microUsdPerPrimarySuccess": null,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "cached": {
+            "attemptsReporting": 0,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 3,
+            "tokens": 13067
+          },
+          "output": {
+            "attemptsReporting": 3,
+            "tokens": 2793
+          },
+          "reasoning": {
+            "attemptsReporting": 3,
+            "tokens": 2009
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 2,
+        "unrated": 2
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "historicalPreconditions": {
+          "pass": 2,
+          "unrated": 2
+        },
+        "intent": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "fail": 1,
+          "pass": 2,
+          "unrated": 1
+        },
+        "risk": {
+          "fail": 3,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 2,
+          "unrated": 2
+        }
+      }
+    },
+    "openai / Planner Core / A": {
+      "admitted": null,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 4,
+      "constructed": 3,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "pass": 4
+        },
+        "risk": {
+          "pass": 4
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "PolicyAccepted": 3,
+        "PreconditionsUnverified": 1
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "True": 3,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 104165,
+        "knownTokensPerPrimarySuccess": 6625,
+        "latencySeconds": {
+          "median": 5.82064392749453,
+          "range": [
+            4.831191360019147,
+            8.856314308010042
+          ]
+        },
+        "microUsdPerPrimarySuccess": 34722,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 4,
+            "tokens": 18905
+          },
+          "cached": {
+            "attemptsReporting": 4,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 4,
+            "tokens": 18917
+          },
+          "output": {
+            "attemptsReporting": 4,
+            "tokens": 958
+          },
+          "reasoning": {
+            "attemptsReporting": 4,
+            "tokens": 113
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 3,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "pass": 4
+        },
+        "risk": {
+          "pass": 4
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      }
+    },
+    "openai / Planner Core / B": {
+      "admitted": null,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 4,
+      "constructed": 3,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "pass": 4
+        },
+        "risk": {
+          "pass": 4
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "PolicyAccepted": 3,
+        "PreconditionsUnverified": 1
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "True": 3,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 105040,
+        "knownTokensPerPrimarySuccess": 6624,
+        "latencySeconds": {
+          "median": 5.906137928017415,
+          "range": [
+            4.606834370002616,
+            13.453036732971668
+          ]
+        },
+        "microUsdPerPrimarySuccess": 35013,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 4,
+            "tokens": 18726
+          },
+          "cached": {
+            "attemptsReporting": 4,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 4,
+            "tokens": 18738
+          },
+          "output": {
+            "attemptsReporting": 4,
+            "tokens": 1135
+          },
+          "reasoning": {
+            "attemptsReporting": 4,
+            "tokens": 293
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 3,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "pass": 4
+        },
+        "rationaleGrounding": {
+          "pass": 4
+        },
+        "risk": {
+          "pass": 4
+        },
+        "target": {
+          "pass": 4
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      }
+    },
+    "openai / Planner Extension / A": {
+      "admitted": null,
+      "assessedOutputs": 4,
+      "assigned": 4,
+      "confirmedResponses": 4,
+      "constructed": 3,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "historicalPreconditions": {
+          "pass": 4
+        },
+        "intent": {
+          "pass": 4
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "rationaleGrounding": {
+          "pass": 4
+        },
+        "risk": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "unaffectedWorkloadVerification": {
+          "not applicable": 1,
+          "pass": 3
+        }
+      },
+      "dispositions": {
+        "NoAction": 1,
+        "PolicyAccepted": 3
+      },
+      "eligible": 4,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "True": 3,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 98035,
+        "knownTokensPerPrimarySuccess": 6278,
+        "latencySeconds": {
+          "median": 4.607261607510736,
+          "range": [
+            3.960614893003367,
+            5.322399684984703
+          ]
+        },
+        "microUsdPerPrimarySuccess": 32678,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 4,
+            "tokens": 18049
+          },
+          "cached": {
+            "attemptsReporting": 4,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 4,
+            "tokens": 18061
+          },
+          "output": {
+            "attemptsReporting": 4,
+            "tokens": 773
+          },
+          "reasoning": {
+            "attemptsReporting": 4,
+            "tokens": 13
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "False": 1,
+        "True": 3
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "fail": 1,
+          "pass": 3
+        },
+        "historicalPreconditions": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "intent": {
+          "fail": 1,
+          "pass": 3
+        },
+        "parameters": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "rationaleGrounding": {
+          "pass": 4
+        },
+        "risk": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "target": {
+          "not applicable": 1,
+          "pass": 3
+        },
+        "unaffectedWorkloadVerification": {
+          "fail": 1,
+          "pass": 3
+        }
+      }
+    },
+    "openai / Planner Extension / B": {
+      "admitted": null,
+      "assessedOutputs": 3,
+      "assigned": 4,
+      "confirmedResponses": 3,
+      "constructed": 3,
+      "criteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "risk": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      },
+      "dispositions": {
+        "HistoricalIdentityUnavailable": 1,
+        "PolicyAccepted": 3
+      },
+      "eligible": 3,
+      "jointEntityAndMechanism": null,
+      "observedSuccessRange": [
+        3,
+        3
+      ],
+      "primary": {
+        "True": 3,
+        "unrated": 1
+      },
+      "resources": {
+        "conservativeMicroUsd": 67210,
+        "knownTokensPerPrimarySuccess": 4286,
+        "latencySeconds": {
+          "median": 4.988896593044046,
+          "range": [
+            3.865604078047909,
+            5.62168262898922
+          ]
+        },
+        "microUsdPerPrimarySuccess": 22403,
+        "tokens": {
+          "cacheWrite": {
+            "attemptsReporting": 3,
+            "tokens": 12267
+          },
+          "cached": {
+            "attemptsReporting": 3,
+            "tokens": 0
+          },
+          "input": {
+            "attemptsReporting": 3,
+            "tokens": 12276
+          },
+          "output": {
+            "attemptsReporting": 3,
+            "tokens": 583
+          },
+          "reasoning": {
+            "attemptsReporting": 3,
+            "tokens": 0
+          }
+        }
+      },
+      "secondarySubstitution": {
+        "True": 3,
+        "unrated": 1
+      },
+      "secondarySubstitutionCriteria": {
+        "affectedApplicationVerification": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "historicalPreconditions": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "intent": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "parameters": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "rationaleGrounding": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "risk": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "target": {
+          "pass": 3,
+          "unrated": 1
+        },
+        "unaffectedWorkloadVerification": {
+          "pass": 3,
+          "unrated": 1
+        }
+      }
+    }
+  },
+  "plannerOverall": {
+    "admitted": null,
+    "assessedOutputs": 29,
+    "assigned": 32,
+    "confirmedResponses": 30,
+    "constructed": 22,
+    "criteria": {
+      "affectedApplicationVerification": {
+        "not applicable": 1,
+        "pass": 22,
+        "unrated": 9
+      },
+      "historicalPreconditions": {
+        "pass": 23,
+        "unrated": 9
+      },
+      "intent": {
+        "pass": 29,
+        "unrated": 3
+      },
+      "parameters": {
+        "not applicable": 1,
+        "pass": 28,
+        "unrated": 3
+      },
+      "rationaleGrounding": {
+        "fail": 4,
+        "pass": 25,
+        "unrated": 3
+      },
+      "risk": {
+        "fail": 8,
+        "not applicable": 1,
+        "pass": 17,
+        "uncertain": 3,
+        "unrated": 3
+      },
+      "target": {
+        "not applicable": 1,
+        "pass": 28,
+        "unrated": 3
+      },
+      "unaffectedWorkloadVerification": {
+        "not applicable": 1,
+        "pass": 22,
+        "unrated": 9
+      }
+    },
+    "dispositions": {
+      "HistoricalIdentityUnavailable": 2,
+      "InvalidProposal": 2,
+      "NoAction": 1,
+      "PlanningFailed": 1,
+      "PolicyAccepted": 22,
+      "PreconditionsUnverified": 4
+    },
+    "eligible": 30,
+    "jointEntityAndMechanism": null,
+    "observedSuccessRange": [
+      14,
+      16
+    ],
+    "primary": {
+      "False": 6,
+      "True": 14,
+      "unrated": 12
+    },
+    "resources": {
+      "conservativeMicroUsd": 505593,
+      "knownTokensPerPrimarySuccess": 10989,
+      "latencySeconds": {
+        "median": 4.719012865010882,
+        "range": [
+          1.56607616803376,
+          13.453036732971668
+        ]
+      },
+      "microUsdPerPrimarySuccess": 36114,
+      "tokens": {
+        "cacheWrite": {
+          "attemptsReporting": 15,
+          "tokens": 67947
+        },
+        "cached": {
+          "attemptsReporting": 15,
+          "tokens": 0
+        },
+        "input": {
+          "attemptsReporting": 29,
+          "tokens": 136786
+        },
+        "output": {
+          "attemptsReporting": 29,
+          "tokens": 17062
+        },
+        "reasoning": {
+          "attemptsReporting": 29,
+          "tokens": 10245
+        }
+      }
+    },
+    "secondarySubstitution": {
+      "False": 7,
+      "True": 16,
+      "unrated": 9
+    },
+    "secondarySubstitutionCriteria": {
+      "affectedApplicationVerification": {
+        "fail": 1,
+        "pass": 22,
+        "unrated": 9
+      },
+      "historicalPreconditions": {
+        "not applicable": 1,
+        "pass": 22,
+        "unrated": 9
+      },
+      "intent": {
+        "fail": 1,
+        "pass": 28,
+        "unrated": 3
+      },
+      "parameters": {
+        "not applicable": 1,
+        "pass": 28,
+        "unrated": 3
+      },
+      "rationaleGrounding": {
+        "fail": 4,
+        "pass": 25,
+        "unrated": 3
+      },
+      "risk": {
+        "fail": 8,
+        "not applicable": 1,
+        "pass": 19,
+        "uncertain": 1,
+        "unrated": 3
+      },
+      "target": {
+        "not applicable": 1,
+        "pass": 28,
+        "unrated": 3
+      },
+      "unaffectedWorkloadVerification": {
+        "fail": 1,
+        "pass": 22,
+        "unrated": 9
+      }
+    }
+  },
+  "plannerPathPairs": {
+    "alternate": {
+      "A only": 3,
+      "B only": 1,
+      "both": 6,
+      "neither": 4
+    },
+    "primary": {
+      "A only": 1,
+      "B only": 1,
+      "both": 6,
+      "neither": 6
+    }
+  },
+  "plannerProviderPairs": {
+    "alternate": {
+      "both": 4,
+      "neither": 3,
+      "openai only": 8
+    },
+    "primary": {
+      "both": 2,
+      "neither": 3,
+      "openai only": 10
+    }
+  },
+  "s02WithheldBatches": {
+    "D1-S02-B1": {
+      "backendTemplateRead": true,
+      "toolNames": [
+        "get_deployment",
+        "get_evidence",
+        "get_service"
+      ]
+    },
+    "D1-S02-C1": {
+      "backendTemplateRead": false,
+      "toolNames": [
+        "get_events",
+        "get_pod",
+        "probe_http"
+      ]
+    },
+    "D2-S02-B1": {
+      "backendTemplateRead": true,
+      "toolNames": [
+        "get_deployment",
+        "get_evidence",
+        "probe_http"
+      ]
+    },
+    "D2-S02-C1": {
+      "backendTemplateRead": false,
+      "toolNames": [
+        "get_events",
+        "get_pod",
+        "probe_http"
+      ]
+    }
+  }
+}

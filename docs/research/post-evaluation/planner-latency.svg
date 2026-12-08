@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="493" viewBox="0 0 760 493" role="img">
+<title>Planner provider response latency on matched evidence packets</title>
+<rect width="100%" height="100%" fill="#fff"/>
+<g fill="#17283c" font-family="sans-serif" font-size="13">
+<text x="20" y="30" font-size="21" font-weight="bold">Planner latency by historical packet</text>
+<text x="20" y="51">Circles show Qwen and squares show Sol. Seconds from POST dispatch to receipt.</text>
+<path d="M 145.0 65 V 448" stroke="#d7dee7"/>
+<text x="145.0" y="470" text-anchor="middle">0 s</text>
+<path d="M 336.66666666666663 65 V 448" stroke="#d7dee7"/>
+<text x="336.66666666666663" y="470" text-anchor="middle">5 s</text>
+<path d="M 528.3333333333333 65 V 448" stroke="#d7dee7"/>
+<text x="528.3333333333333" y="470" text-anchor="middle">10 s</text>
+<path d="M 720.0 65 V 448" stroke="#d7dee7"/>
+<text x="720.0" y="470" text-anchor="middle">15 s</text>
+<text x="20" y="80">R1-S01-A</text>
+<path d="M 205.03291977462746 76 H 330.195668800734" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="205.03291977462746" cy="76" r="5" fill="#287163"><title>Qwen 1.57 s</title></circle>
+<rect x="326.195668800734" y="72" width="8" height="8" fill="#bc6535"><title>Sol 4.83 s</title></rect>
+<text x="20" y="105">R1-S01-B</text>
+<path d="M 306.18764285492944 101 H 321.59531751676695" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="306.18764285492944" cy="101" r="5" fill="#287163"><title>Qwen 4.20 s</title></circle>
+<rect x="317.59531751676695" y="97" width="8" height="8" fill="#bc6535"><title>Sol 4.61 s</title></rect>
+<text x="20" y="130">R1-S02-A</text>
+<path d="M 411.6901678321301 126 H 484.4920484737183" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="411.6901678321301" cy="126" r="5" fill="#287163"><title>Qwen 6.96 s</title></circle>
+<rect x="480.4920484737183" y="122" width="8" height="8" fill="#bc6535"><title>Sol 8.86 s</title></rect>
+<text x="20" y="155">R1-S02-B</text>
+<path d="M 261.43864804655703 151 H 660.6997414305806" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="261.43864804655703" cy="151" r="5" fill="#287163"><title>Qwen 3.04 s</title></circle>
+<rect x="656.6997414305806" y="147" width="8" height="8" fill="#bc6535"><title>Sol 13.45 s</title></rect>
+<text x="20" y="180">R1-S03-A</text>
+<path d="M 257.0745710043896 176 H 391.2731777719455" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="257.0745710043896" cy="176" r="5" fill="#287163"><title>Qwen 2.92 s</title></circle>
+<rect x="387.2731777719455" y="172" width="8" height="8" fill="#bc6535"><title>Sol 6.42 s</title></rect>
+<text x="20" y="205">R1-S03-B</text>
+<path d="M 375.91911982735235 201 H 375.78319519612705" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="375.91911982735235" cy="201" r="5" fill="#287163"><title>Qwen 6.02 s</title></circle>
+<rect x="371.78319519612705" y="197" width="8" height="8" fill="#bc6535"><title>Sol 6.02 s</title></rect>
+<text x="20" y="230">R1-S04-A</text>
+<path d="M 287.00267167470884 226 H 344.9761900026351" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="287.00267167470884" cy="226" r="5" fill="#287163"><title>Qwen 3.70 s</title></circle>
+<rect x="340.9761900026351" y="222" width="8" height="8" fill="#bc6535"><title>Sol 5.22 s</title></rect>
+<text x="20" y="255">R1-S04-B</text>
+<path d="M 273.91738521323225 251 H 367.02071261854144" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="273.91738521323225" cy="251" r="5" fill="#287163"><title>Qwen 3.36 s</title></circle>
+<rect x="363.02071261854144" y="247" width="8" height="8" fill="#bc6535"><title>Sol 5.79 s</title></rect>
+<text x="20" y="280">R3-S01-A</text>
+<path d="M 344.57183064427227 276 H 310.8312799124784" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="344.57183064427227" cy="276" r="5" fill="#287163"><title>Qwen 5.21 s</title></circle>
+<rect x="306.8312799124784" y="272" width="8" height="8" fill="#bc6535"><title>Sol 4.33 s</title></rect>
+<text x="20" y="305">R3-S01-B</text>
+<path d="M 393.73872659518383 301 H 293.1814896585032" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="393.73872659518383" cy="301" r="5" fill="#287163"><title>Qwen 6.49 s</title></circle>
+<rect x="289.1814896585032" y="297" width="8" height="8" fill="#bc6535"><title>Sol 3.87 s</title></rect>
+<text x="20" y="330">R3-S02-A</text>
+<path d="M 247.23824234698742 326 H 296.82357089846244" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="247.23824234698742" cy="326" r="5" fill="#287163"><title>Qwen 2.67 s</title></circle>
+<rect x="292.82357089846244" y="322" width="8" height="8" fill="#bc6535"><title>Sol 3.96 s</title></rect>
+<text x="20" y="355">R3-S03-A</text>
+<path d="M 219.72291865085327 351 H 349.0253212577469" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="219.72291865085327" cy="351" r="5" fill="#287163"><title>Qwen 1.95 s</title></circle>
+<rect x="345.0253212577469" y="347" width="8" height="8" fill="#bc6535"><title>Sol 5.32 s</title></rect>
+<text x="20" y="380">R3-S03-B</text>
+<path d="M 306.0922656871844 376 H 336.2410360666885" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="306.0922656871844" cy="376" r="5" fill="#287163"><title>Qwen 4.20 s</title></circle>
+<rect x="332.2410360666885" y="372" width="8" height="8" fill="#bc6535"><title>Sol 4.99 s</title></rect>
+<text x="20" y="405">R3-S04-A</text>
+<path d="M 255.16599397369038 401 H 332.39210999667796" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="255.16599397369038" cy="401" r="5" fill="#287163"><title>Qwen 2.87 s</title></circle>
+<rect x="328.39210999667796" y="397" width="8" height="8" fill="#bc6535"><title>Sol 4.89 s</title></rect>
+<text x="20" y="430">R3-S04-B</text>
+<path d="M 296.8254311770821 426 H 360.4978341112534" stroke="#a7b2c2" stroke-width="2"/>
+<circle cx="296.8254311770821" cy="426" r="5" fill="#287163"><title>Qwen 3.96 s</title></circle>
+<rect x="356.4978341112534" y="422" width="8" height="8" fill="#bc6535"><title>Sol 5.62 s</title></rect>
+</g></svg>
