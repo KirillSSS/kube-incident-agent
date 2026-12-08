@@ -7,6 +7,7 @@ import signal
 import stat
 from time import monotonic
 
+from . import preparation
 from .inputs import digest, parse_json
 from .planner import configuration, plan, replay, wire
 from .policy import POLICY_VERSION
@@ -138,9 +139,11 @@ def decode(raw, status, body, key, estimate, *, provider='groq', prepared=False)
 
 
 def run(packet, details, export, key_path, limit, *, metrics=None, receipt_root=None,
-        policy_version=POLICY_VERSION, provider='groq', model=None, engineering=False):
+        policy_version=POLICY_VERSION, provider='groq', model=None, engineering=False, stabilized=False,
+        identity_columns=False):
     model = configuration(policy_version, provider, model)
-    options = dict(policy_version=policy_version, provider=provider, model=model, engineering=engineering)
+    options = dict(policy_version=policy_version, provider=provider, model=model, engineering=engineering,
+                   stabilized=stabilized, identity_columns=identity_columns)
     prepared = policy_version != POLICY_VERSION
     mode = 'Supervised OpenAI planning' if provider == 'openai' else 'Supervised Groq planning'
     if type(limit) is not int or limit not in ((1,) if prepared else (1, 2)):
@@ -157,6 +160,9 @@ def run(packet, details, export, key_path, limit, *, metrics=None, receipt_root=
         authorization.update(provider=provider, model=model, policyVersion=policy_version)
     if engineering:
         authorization['promptRevision'] = 'day122'
+    if stabilized:
+        authorization.update(promptRevision='day124b' if identity_columns else 'day124',
+                             policyRevision=preparation.POLICY_REVISION)
     save_json(directory / 'authorization.json', authorization)
     receipts = []
     started = 0
@@ -246,5 +252,7 @@ def run(packet, details, export, key_path, limit, *, metrics=None, receipt_root=
                       usageStatus=receipts[-1].get('usageStatus', 'Unknown') if receipts else 'Unknown',
                       accountedUsage=dict(input=sum(r['accountedInput'] for r in receipts),
                                           output=sum(r['accountedOutput'] for r in receipts)))
+    if stabilized and len(receipts) == 1 and 'elapsedSeconds' in receipts[0]:
+        result['providerElapsedSeconds'] = receipts[0]['elapsedSeconds']
     save_json(directory / 'planning.json', result)
     return result

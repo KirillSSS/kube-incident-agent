@@ -12,7 +12,33 @@ from unittest.mock import patch
 
 from foundation_trace import ALTERNATIVE, PRIMARY, SOL, TOOL_FIELDS, verified_normalized_diagnosis
 from test_foundation_trace import edit_requests, repack
+from treatment_trace import Treatment
 from verify_first_investigation import parse_json, require, trace
+
+
+class TreatmentProgressTests(unittest.TestCase):
+    def test_progress_uses_only_views_visible_before_batch(self):
+        class View(dict):
+            @property
+            def exact(self):
+                return self['rows'], self['targetIdentity']
+
+        evidence = 'bacd599c-8a02-4035-9d51-d2083868da3c'
+        detail = View(viewId=f'{evidence}/1', source={'tool': 'get_pod'}, status='Success',
+                      rows=[{'name': 'backend'}], targetIdentity=None, limitation=None,
+                      totalStoredRows=2, nextOffset=None)
+        recovered = View(detail, viewId=f'{evidence}/0', rows=[{'kind': 'Pod'}], nextOffset=1)
+        history = {'tool': 'get_evidence', 'evidenceId': evidence, 'offset': 0}
+        views = [detail]
+        treatment = Treatment('B1', 3)
+        treatment.observe_context(views)
+        views.append(recovered)
+
+        treatment.progress([history], [recovered])
+        self.assertEqual(treatment.streak, 0)
+        treatment.observe_context(views)
+        treatment.progress([history], [recovered])
+        self.assertEqual(treatment.streak, 1)
 
 
 def writer_fixtures(lines):

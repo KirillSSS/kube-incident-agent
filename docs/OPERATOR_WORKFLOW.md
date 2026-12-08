@@ -2,6 +2,10 @@
 
 Use the [defense runbook](DEFENSE_RUNBOOK.md) for the accepted S01 sequence and historical offline replay. The post-evaluation Planner is explicitly selected with `--planner-contract 4`. Its provider choices are `--planner-provider groq --planner-model qwen/qwen3.8-27b` with `--planner-key-file`, or `--planner-provider openai --planner-model gpt-6.2-sol` with `--planner-openai-key-file`. Both require one authorized dispatch at most and the same trusted export or reference admission. V3 remains the default. [Offline verification and prospective protocol](research/POST_EVALUATION_ENGINEERING.md)
 
+For the Day 1.22 candidate, `--engineering-candidate` selects Sol Medium with the newer prompt and Policy Gate v4 for Planner export. Technical admission precedes independent corroboration and conditional planning. The defense uses the sealed Day 1.19.1 S01 replay for an accepted advisory. The fresh Day 1.23.1 S01 session demonstrates a grounded diagnosis and a v4 refusal with separate controller recovery. [Day 1.23 validation](DAY_1_23_VALIDATION.md)
+
+For the Day 1.24b host candidate, select `--final-candidate`. Preview with `--format request` before a paid dispatch. The compact wire context retains the original view references and Policy Gate evaluates the complete admitted packet with revision `acquisition-v1`. The Markdown report and Console verify the recorded policy revision before displaying an accepted advisory. `--release-candidate` selects the first Day 1.24 context format for replay. [Day 1.24 validation](DAY_1_24_RELEASE.md)
+
 ## Diagnose and review
 
 Run the read-only CLI with an explicitly configured provider, model, profile and dispatch allowance. The incident document contains a UUID, namespace `incident-lab`, `schemaVersion: 1` and a neutral `symptom`. In an operational session the operator supplies the observed symptom. Research faults and controller ground truth belong to the separate supervised procedure.

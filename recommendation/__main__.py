@@ -24,17 +24,24 @@ def main():
                         help='Select v3 historical compatibility or v4 deterministic preparation')
     parser.add_argument('--planner-provider', choices=MODELS)
     parser.add_argument('--planner-model', choices=MODELS.values())
-    parser.add_argument('--engineering-candidate', action='store_true',
-                        help='Use Day 1.22 operational guidance; defaults to Sol Medium and policy v4')
+    revisions = parser.add_mutually_exclusive_group()
+    revisions.add_argument('--engineering-candidate', action='store_true',
+                           help='Use Day 1.22 operational guidance; defaults to Sol Medium and policy v4')
+    revisions.add_argument('--release-candidate', action='store_true',
+                           help='Use the first Day 1.24 compact Planner context and revised v4 historical binding')
+    revisions.add_argument('--final-candidate', action='store_true',
+                           help='Use Day 1.24b view and identity compaction with revised v4 historical binding')
     keys = parser.add_mutually_exclusive_group()
     keys.add_argument('--planner-key-file', type=Path, help='Use the host Groq credential')
     keys.add_argument('--planner-openai-key-file', type=Path, help='Use the separate host OpenAI credential')
     parser.add_argument('--planner-dispatch-limit', type=int, choices=(1, 2),
                         help='Separately authorized Planner POSTs, including a possible shape correction')
     args = parser.parse_args()
-    args.planner_contract = args.planner_contract or (4 if args.engineering_candidate else 3)
-    args.planner_provider = args.planner_provider or ('openai' if args.engineering_candidate else 'groq')
-    if args.engineering_candidate:
+    stabilized = args.release_candidate or args.final_candidate
+    candidate = args.engineering_candidate or stabilized
+    args.planner_contract = args.planner_contract or (4 if candidate else 3)
+    args.planner_provider = args.planner_provider or ('openai' if candidate else 'groq')
+    if candidate:
         if args.planner_contract != 4:
             parser.error('engineering Planner requires policy v4')
         args.planner_model = args.planner_model or MODELS[args.planner_provider]
@@ -83,10 +90,11 @@ def main():
             return 1
     else:
         packet, details = load(args.source, with_metrics=with_metrics)
+    options.update(engineering=args.engineering_candidate, stabilized=stabilized, identity_columns=args.final_candidate)
     if args.format == 'request':
         if packet['diagnosis'] is None:
             parser.error('no admitted diagnosis for planning')
-        print(json.dumps(request(packet, engineering=args.engineering_candidate, **options), ensure_ascii=True))
+        print(json.dumps(request(packet, **options), ensure_ascii=True))
         return
     replies = []
     for path in args.reply:
@@ -106,9 +114,9 @@ def main():
     if live:
         from .live import run
         result = run(packet, details, args.export, key_path, args.planner_dispatch_limit, metrics=planner_metrics,
-                     receipt_root=reference_root, engineering=args.engineering_candidate, **options)
+                     receipt_root=reference_root, **options)
     else:
-        result = replay(packet, replies, engineering=args.engineering_candidate, **options)
+        result = replay(packet, replies, **options)
     if args.progress:
         posts = result.get('physicalDispatches')
         print(f"[PLANNER] {result['mode']} | POSTs {posts if posts is not None else 'unknown'}",

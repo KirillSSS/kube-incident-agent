@@ -394,7 +394,9 @@ class Treatment:
         self.pending_progress = False
 
     def observe_context(self, views):
-        self.current = views
+        # Packing can return the caller's live list when all views fit. Freeze
+        # membership before the verifier appends the next batch's observations.
+        self.current = tuple(views)
         self.exposed.update((v['viewId'], v) for v in views)
 
     def fields(self):

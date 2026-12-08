@@ -93,18 +93,59 @@ def response_format():
     return dict(type='json_schema', json_schema=dict(name='recommendation_v1', strict=False, schema=schema))
 
 
+IDENTITY_COLUMNS = ('name', 'namespaceProperty', 'uid', 'resourceVersion', 'generation', 'creationTimestamp',
+                    'app', 'revision', 'owner')
+
+
+def compact_identities(value):
+    if isinstance(value, list):
+        return [compact_identities(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {key: ([item[field] for field in IDENTITY_COLUMNS]
+                  if key in ('identity', 'targetIdentity') and isinstance(item, dict)
+                  and item.keys() == set(IDENTITY_COLUMNS) else compact_identities(item))
+            for key, item in value.items()}
+
+
+def compact_evidence(packet, *, identity_columns=False):
+    views = packet['views']
+    if not views:
+        return packet
+    columns = [key for key in views[0] if all(key in view for view in views)]
+    if identity_columns:
+        views = compact_identities(views)
+    cells = [[view[key] for key in columns] for view in views]
+    extras = {str(i): {key: value for key, value in view.items() if key not in columns}
+              for i, view in enumerate(views) if len(view) != len(columns)}
+    evidence = dict(columns=columns, records=cells)
+    if identity_columns:
+        evidence['identityColumns'] = IDENTITY_COLUMNS
+    if extras:
+        evidence['extraFieldsByIndex'] = extras
+    return dict(packet, views=evidence)
+
+
 def request(packet, feedback=None, *, policy_version=POLICY_VERSION, provider='groq', model=None,
-            engineering=False):
+            engineering=False, stabilized=False, identity_columns=False):
     model = configuration(policy_version, provider, model)
+    if identity_columns and not stabilized:
+        raise ValueError('Identity columns require compact evidence views')
     if packet['diagnosis'] is None:
         raise ValueError('no admitted diagnosis')
     prepared = policy_version == preparation.POLICY_VERSION
-    content = json.dumps(packet, separators=(',', ':'), ensure_ascii=False)
+    projected = compact_evidence(packet, identity_columns=identity_columns) if stabilized else packet
+    content = json.dumps(projected, separators=(',', ':'), ensure_ascii=False)
     instructions = INTENT_INSTRUCTIONS if prepared else INSTRUCTIONS
-    if engineering:
+    if engineering or stabilized:
         if not prepared:
             raise ValueError('engineering Planner requires policy v4')
         instructions += ENGINEERING_OPERATIONS
+    if stabilized:
+        instructions += (' Evidence views use columns and records. Pair each value with its column by position. '
+                         'Extra fields, when present, are keyed by zero-based record index. Use original view IDs.')
+    if identity_columns:
+        instructions += ' Array-valued identity and targetIdentity use identityColumns in positional order.'
     messages = [dict(role='system', content=instructions), dict(role='user', content=content)]
     if feedback:
         messages.append(dict(role='user', content='The prior proposal was invalid. ' + feedback))
@@ -114,7 +155,7 @@ def request(packet, feedback=None, *, policy_version=POLICY_VERSION, provider='g
         body['reasoning_format'] = 'hidden'
     else:
         body.update(store=False, service_tier='default')
-    if len(json.dumps(body).encode()) > 24000:
+    if len(wire(body) if stabilized else json.dumps(body).encode()) > 24000:
         raise ValueError('planning context exceeds byte cap')
     return body
 
@@ -123,7 +164,8 @@ def wire(body):
     return json.dumps(body, separators=(',', ':')).encode()
 
 
-def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', model=None, engineering=False):
+def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', model=None, engineering=False,
+         stabilized=False, identity_columns=False):
     """Request a proposal from the supplied decision source, with one optional shape correction."""
     started = monotonic()
     model = configuration(policy_version, provider, model)
@@ -135,7 +177,7 @@ def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', mode
         for _ in range(1 if prepared else 2):
             try:
                 body = request(packet, feedback, policy_version=policy_version, provider=provider, model=model,
-                               engineering=engineering)
+                               engineering=engineering, stabilized=stabilized, identity_columns=identity_columns)
             except ValueError as exc:
                 status, reason = 'PlanningFailed', str(exc)
                 break
@@ -165,7 +207,7 @@ def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', mode
             else:
                 if prepared:
                     intent = proposal.get('intent') if isinstance(proposal, dict) else None
-                    status, reason, proposal = preparation.prepare(packet, proposal)
+                    status, reason, proposal = preparation.prepare(packet, proposal, acquisition_aware=stabilized)
                 else:
                     status, reason = evaluate(packet, proposal)
             history.append(dict(requestSha256=req_hash, reply=content, status=status, reason=reason))
@@ -179,6 +221,9 @@ def plan(packet, choose, *, policy_version=POLICY_VERSION, provider='groq', mode
         result.update(provider=provider, intent=intent)
         if engineering:
             result['promptRevision'] = 'day122'
+        if stabilized:
+            result.update(promptRevision='day124b' if identity_columns else 'day124',
+                          policyRevision=preparation.POLICY_REVISION)
     return result
 
 
@@ -203,8 +248,8 @@ def report(packet, details, result):
     status, reason = result['status'], result['reason']
     p = result['proposal']
     if status == 'PolicyAccepted':
-        validate = preparation.evaluate if result['policyVersion'] == preparation.POLICY_VERSION else evaluate
-        status, reason = validate(packet, p)
+        status, reason = (preparation.evaluate_receipt(packet, result)
+                          if result['policyVersion'] == preparation.POLICY_VERSION else evaluate(packet, p))
     lines = [f"Incident {incident['incidentId']} in {incident['namespace']}", incident['symptom'],
              f"{details['source']} | {details['outcome']} | {status}", '', 'Diagnosis and causal inference']
     if details.get('exportSha256'):

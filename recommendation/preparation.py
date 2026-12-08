@@ -2,6 +2,7 @@
 from . import policy as v3
 
 POLICY_VERSION = 4
+POLICY_REVISION = 'acquisition-v1'
 RECOVERY_CHECKS = {
     'ReadyReplicas': 'Confirm the target Deployment has the proposed desired, Ready and available replica counts.',
     'SelectorApplied': 'Read the target Service and confirm its selector matches the proposed value.',
@@ -28,16 +29,54 @@ def bounded_prose(value):
     return v3.prose(value) and len(value) <= 500
 
 
-def binding(packet, action, name, parameters):
+def sibling_pages(entries):
+    """Check that visible pages partition one admitted named acquisition."""
+    first = entries[0][0]
+    evidence = first.get('evidenceId')
+    shared = ('evidenceId', 'source', 'started', 'ended', 'status', 'limitation',
+              'resourceVersion', 'targetIdentity', 'totalStoredRows')
+    total = first.get('totalStoredRows')
+    if (not v3.identifier(evidence) or first['source']['tool'] == 'list_workloads'
+            or first.get('status') not in ('Success', 'Partial') or not v3.number(total, 1, 250 * 1024)
+            or not all(k in first for k in shared)):
+        return False
+    offsets = {}
+    for view, _, identity in entries:
+        if (any(k not in view or view[k] != first[k] for k in shared) or identity != first['targetIdentity']
+                or 'cursor' not in view or view['cursor'] is not None or 'nextOffset' not in view
+                or not isinstance(view.get('viewId'), str)):
+            return False
+        prefix, _, suffix = view['viewId'].rpartition('/')
+        if prefix != evidence or not suffix.isascii() or not suffix.isdecimal() or len(suffix) > 6:
+            return False
+        offset = int(suffix)
+        end = offset + len(view['rows'])
+        next_offset = view['nextOffset']
+        if (str(offset) != suffix or offset in offsets or end <= offset or end > total
+                or (next_offset is not None and type(next_offset) is not int)
+                or next_offset != (end if end < total else None)):
+            return False
+        offsets[offset] = end
+    expected = 0
+    for offset, end in sorted(offsets.items()):
+        if offset != expected:
+            return False
+        expected = end
+    return expected == total
+
+
+def binding(packet, action, name, parameters, *, acquisition_aware=False):
     kind = v3.ACTIONS[action]
     rows = v3.scoped_rows(packet['views'], kind, name)
     if not rows:
         return None, None, 'No visible state for the selected target.'
     latest = v3.recorded_time(rows[-1][0])
+    latest_rows = [entry for entry in rows if v3.recorded_time(entry[0]) == latest]
+    same_acquisition = acquisition_aware and len(latest_rows) > 1 and sibling_pages(latest_rows)
+    if acquisition_aware and len(latest_rows) > 1 and not same_acquisition:
+        return None, None, 'Latest target observations do not form one complete acquisition.'
     candidates = []
-    for view, row, identity in rows:
-        if v3.recorded_time(view) != latest:
-            continue
+    for view, row, identity in latest_rows:
         if not (identity and v3.identifier(identity.get('uid'))
                 and isinstance(identity.get('resourceVersion'), str) and identity['resourceVersion'].strip()):
             return None, None, 'Latest target identity or resource version is unavailable.'
@@ -49,12 +88,23 @@ def binding(packet, action, name, parameters):
             return None, None, 'Named resource identity and version do not match the same observation.'
         current = v3.observed_value(action, name, parameters, view, row)
         if current is None:
+            # A resource page supplies replicas; a matching container page supplies
+            # its probe or environment. An incomplete required record still fails.
+            carries_record = row != {} if action in ('ScaleDeployment', 'UpdateServiceSelector') else any(
+                container.get('name') == name for container in view['rows'])
+            if same_acquisition and not carries_record:
+                continue
             return None, None, 'Latest historical observation does not expose the selected action precondition.'
         target = dict(kind=kind, namespace=v3.SCOPE, name=name, uid=identity['uid'])
         pre = dict(viewId=view['viewId'], resourceVersion=identity['resourceVersion'], current=current)
         candidates.append((target, pre))
-    target, pre = candidates[-1]
-    if any((other, guard) != (target, pre) for other, guard in candidates):
+    if not candidates:
+        return None, None, 'Latest historical observation does not expose the selected action precondition.'
+    if same_acquisition:
+        candidates.sort(key=lambda candidate: int(candidate[1]['viewId'].rsplit('/', 1)[1]))
+    target, pre = candidates[0] if same_acquisition else candidates[-1]
+    if any(other != target or guard['resourceVersion'] != pre['resourceVersion'] or guard['current'] != pre['current']
+           or (not same_acquisition and guard['viewId'] != pre['viewId']) for other, guard in candidates):
         return None, None, 'Latest historical target observations are ambiguous or conflicting.'
     for view, row, identity in rows:
         if identity and (identity.get('uid'), identity.get('resourceVersion')) == (target['uid'], pre['resourceVersion']):
@@ -64,7 +114,7 @@ def binding(packet, action, name, parameters):
     return target, pre, None
 
 
-def prepare(packet, response):
+def prepare(packet, response, *, acquisition_aware=False):
     """Keep the original intent separate from the operational proposal."""
     if packet['diagnosis'] is None:
         return 'NoAction', 'No admitted diagnosis for this incident.', None
@@ -94,17 +144,17 @@ def prepare(packet, response):
             return 'InvalidProposal', f'{field} must be printable and at most 500 characters.', None
         if v3.command_text(intent[field]):
             return 'DeniedByPolicy', f'Command text in {field}.', None
-    target, pre, error = binding(packet, action, name, intent['parameters'])
+    target, pre, error = binding(packet, action, name, intent['parameters'], acquisition_aware=acquisition_aware)
     if error:
         return 'PreconditionsUnverified', error, None
     proposal = dict(version=2, diagnosisRef=packet['diagnosisRef'], action=action, target=target,
                     parameters=intent['parameters'], precondition=pre, rationale=intent['rationale'],
                     risk=intent['risk'], verification=checks_for(action))
-    status, reason = evaluate(packet, proposal)
+    status, reason = evaluate(packet, proposal, acquisition_aware=acquisition_aware)
     return status, reason, proposal if status == 'PolicyAccepted' else None
 
 
-def evaluate(packet, proposal):
+def evaluate(packet, proposal, *, acquisition_aware=False):
     if not v3.exact(proposal, 'version', 'diagnosisRef', 'action', 'target', 'parameters', 'precondition',
                     'rationale', 'risk', 'verification') or not v3.number(proposal['version'], 2, 2):
         return 'InvalidProposal', 'Malformed v4 operational proposal.'
@@ -118,15 +168,27 @@ def evaluate(packet, proposal):
     # Apply every v3 guard to the same packet and binding. V4 independently
     # requires the expanded, ordered check set and rejects ambiguous bindings.
     legacy = dict(proposal, version=1, verification=[c for c in proposal['verification'] if c in v3.CHECKS])
-    status, reason = v3.evaluate(packet, legacy)
+    def authoritative(kind_action, name, parameters):
+        return binding(packet, kind_action, name, parameters, acquisition_aware=True)
+
+    status, reason = v3.evaluate(packet, legacy, historical_binding=authoritative if acquisition_aware else None)
     if status != 'PolicyAccepted':
         return status, reason
+    if acquisition_aware:
+        return 'PolicyAccepted', 'Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.'
     target, pre, error = binding(packet, action, proposal['target']['name'], proposal['parameters'])
     if error:
         return 'PreconditionsUnverified', error
     if (proposal['target'], proposal['precondition']) != (target, pre):
         return 'DeniedByPolicy', 'Proposal differs from the authoritative historical binding.'
     return 'PolicyAccepted', 'Historical binding, parameters and mandatory proposed recovery checks pass advisory policy.'
+
+
+def evaluate_receipt(packet, result):
+    revision = result.get('policyRevision')
+    if revision not in (None, POLICY_REVISION):
+        return 'InvalidProposal', 'Unknown v4 policy revision.'
+    return evaluate(packet, result['proposal'], acquisition_aware=revision == POLICY_REVISION)
 
 
 def response_format(strict):

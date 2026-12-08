@@ -57,8 +57,7 @@ def markdown(packet, details, result, *, planner_metrics=None):
     proposal = result['proposal']
     prepared = result['policyVersion'] == preparation.POLICY_VERSION
     if status == 'PolicyAccepted':
-        validate = preparation.evaluate if prepared else evaluate
-        status, reason = validate(packet, proposal)
+        status, reason = preparation.evaluate_receipt(packet, result) if prepared else evaluate(packet, proposal)
     root = diagnosis['rootCauseEntity'] if diagnosis else None
     resource = f"{root['kind']}/{root['name']}" if root else 'Unresolved'
     lines = ['# Incident operator report', '',

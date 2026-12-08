@@ -21,6 +21,87 @@ class PreparedRecommendationTests(unittest.TestCase):
     def prepare(self, **edit):
         return preparation.prepare(self.packet, {'intent': dict(self.intent, **edit)})
 
+    def paginated_deployment(self):
+        resource = copy.deepcopy(self.packet['views'][0]['rows'][0])
+        resource['desired'] = 0
+        name, version = resource['identity']['name'], resource['identity']['resourceVersion']
+        evidence = str(UUID(int=5))
+        time = '2026-01-01T10:00:00Z'
+        head = dict(viewId=evidence+'/0', evidenceId=evidence,
+                    source=dict(tool='get_deployment', name=name, section='overview'),
+                    started=time, ended=time, limitation=None, cursor=None, status='Success',
+                    resourceVersion=version, totalStoredRows=2, targetIdentity=resource['identity'],
+                    rows=[resource], nextOffset=1)
+        detail = dict(head, viewId=evidence+'/1', rows=[{'name':name}], nextOffset=None)
+        return head, detail
+
+    def test_release_binding_uses_one_complete_acquisition(self):
+        head, detail = self.paginated_deployment()
+        for pages in ([head, detail], [detail, head]):
+            packet = dict(self.packet, views=pages)
+            self.assertEqual(preparation.prepare(packet, {'intent':self.intent})[0], 'PreconditionsUnverified')
+            status, _, proposal = preparation.prepare(packet, {'intent':self.intent}, acquisition_aware=True)
+            self.assertEqual(status, 'PolicyAccepted')
+            self.assertEqual(proposal['precondition']['viewId'], head['viewId'])
+            self.assertEqual(proposal['precondition']['current'], {'replicas':0})
+
+    def test_release_binding_rejects_missing_conflicting_or_untrusted_pages(self):
+        def verify(change):
+            head, detail = self.paginated_deployment()
+            result = preparation.prepare(dict(self.packet, views=change(head, detail)),
+                                         {'intent':self.intent}, acquisition_aware=True)
+            self.assertEqual((result[0], result[2]), ('PreconditionsUnverified', None))
+
+        def replace_identity(detail, field, value):
+            return dict(detail, targetIdentity=dict(detail['targetIdentity'], **{field:value}))
+
+        cases = {
+            'unknown desired': lambda a,b: [dict(a, rows=[dict(a['rows'][0], desired=None)]), b],
+            'conflicting desired': lambda a,b: [a, dict(b, rows=[dict(a['rows'][0], desired=2)])],
+            'different acquisition': lambda a,b: [a, dict(b, evidenceId=str(UUID(int=6)))],
+            'different version': lambda a,b: [a, replace_identity(b, 'resourceVersion', '9999')],
+            'different UID': lambda a,b: [a, replace_identity(b, 'uid', str(UUID(int=7)))],
+            'independent newer unavailable read': lambda a,b: [a, b, dict(
+                a, ended='2026-01-01T10:00:01Z', status='Unavailable', rows=[], targetIdentity=None)],
+            'same-version newer contradiction': lambda a,b: [a, b, dict(
+                a, ended='2026-01-01T10:00:01Z', rows=[dict(a['rows'][0], desired=2)])],
+            'invalid offset': lambda a,b: [a, dict(b, viewId=b['evidenceId']+'/2')],
+            'incomplete pagination': lambda a,b: [dict(a, totalStoredRows=3), dict(b, totalStoredRows=3, nextOffset=2)],
+        }
+        for label, change in cases.items():
+            with self.subTest(label=label):
+                verify(change)
+
+    def test_release_wire_compaction_is_lossless_for_both_providers(self):
+        head, detail = self.paginated_deployment()
+        detail['extra'] = None
+        packet = dict(self.packet, views=[head,detail])
+        messages = []
+        for provider in planner.MODELS:
+            body = planner.request(packet, policy_version=4, provider=provider, model=planner.MODELS[provider],
+                                   stabilized=True)
+            messages.append(body['messages'])
+            packed = json.loads(body['messages'][1]['content'])
+            views = packed['views']
+            expanded = [dict(zip(views['columns'], row), **views['extraFieldsByIndex'].get(str(i), {}))
+                        for i, row in enumerate(views['records'])]
+            self.assertEqual(dict(packed, views=expanded), packet)
+            self.assertLessEqual(len(planner.wire(body)), 24000)
+        self.assertEqual(*messages)
+
+    def test_final_wire_identity_columns_preserve_explicit_nulls_and_partial_objects(self):
+        head, detail = self.paginated_deployment()
+        original = dict.fromkeys(planner.IDENTITY_COLUMNS) | head['targetIdentity']
+        detail['targetIdentity'] = original
+        detail['rows'] = [{'kind':'Deployment', 'identity':original}, {'identity':{'name':'api'}}]
+        packet = dict(self.packet, views=[head,detail])
+        packed = planner.compact_evidence(packet, identity_columns=True)['views']
+        views = [dict(zip(packed['columns'], row)) for row in packed['records']]
+        self.assertEqual(views[0], head)
+        self.assertEqual(dict(zip(packed['identityColumns'], views[1]['targetIdentity'])), original)
+        self.assertEqual(dict(zip(packed['identityColumns'], views[1]['rows'][0]['identity'])), original)
+        self.assertEqual(views[1]['rows'][1]['identity'], {'name':'api'})
+
     def test_prepared_action_and_gate(self):
         status, _, proposal = self.prepare()
         self.assertEqual(status, 'PolicyAccepted')

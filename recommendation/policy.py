@@ -239,7 +239,7 @@ def supporting_state(action, params, views):
     return True
 
 
-def evaluate(packet, proposal):
+def evaluate(packet, proposal, *, historical_binding=None):
     """Evidence comes only from the trusted input loader. Never infer missing preconditions."""
     if packet['diagnosis'] is None:
         return 'NoAction', 'No admitted diagnosis for this incident.'
@@ -280,17 +280,25 @@ def evaluate(packet, proposal):
     missing = [check for check in (TARGET_CHECK[action], 'ItemLookup', 'UnaffectedHealth') if check not in checks]
     if missing:
         return 'InvalidProposal', 'Missing required verification checks: ' + ', '.join(missing) + '.'
-    rows = scoped_rows(packet['views'], kind, name)
-    if not rows:
-        return 'PreconditionsUnverified', 'No visible state for the proposed target.'
-    view, row, identity = rows[-1]
-    if not identity or not identity.get('uid') or not identity.get('resourceVersion'):
-        return 'PreconditionsUnverified', 'Latest target identity or resource version is unavailable.'
-    if identity['uid'] != target['uid'] or pre['resourceVersion'] != identity['resourceVersion']:
-        return 'DeniedByPolicy', 'Target UID or resource version is stale.'
-    if view['viewId'] != pre['viewId']:
-        return 'DeniedByPolicy', 'Precondition is not bound to the latest target view.'
-    current = observed_value(action, name, p, view, row)
+    if historical_binding is not None:
+        latest_target, latest_pre, error = historical_binding(action, name, p)
+        if error:
+            return 'PreconditionsUnverified', error
+        if target != latest_target or any(pre[field] != latest_pre[field] for field in ('viewId', 'resourceVersion')):
+            return 'DeniedByPolicy', 'Proposal differs from the authoritative historical binding.'
+        current = latest_pre['current']
+    else:
+        rows = scoped_rows(packet['views'], kind, name)
+        if not rows:
+            return 'PreconditionsUnverified', 'No visible state for the proposed target.'
+        view, row, identity = rows[-1]
+        if not identity or not identity.get('uid') or not identity.get('resourceVersion'):
+            return 'PreconditionsUnverified', 'Latest target identity or resource version is unavailable.'
+        if identity['uid'] != target['uid'] or pre['resourceVersion'] != identity['resourceVersion']:
+            return 'DeniedByPolicy', 'Target UID or resource version is stale.'
+        if view['viewId'] != pre['viewId']:
+            return 'DeniedByPolicy', 'Precondition is not bound to the latest target view.'
+        current = observed_value(action, name, p, view, row)
     if current is None or json.dumps(current, sort_keys=True) != json.dumps(pre['current'], sort_keys=True):
         return 'PreconditionsUnverified', 'Recorded target state does not establish the proposed precondition.'
     comparable = dict(current)

@@ -238,8 +238,7 @@ def verified_advisory(packet, meta, receipt):
         raise ValueError('Unknown policy version.')
     status, reason = result['status'], result['reason']
     if status == 'PolicyAccepted':
-        evaluate = preparation.evaluate if version == 4 else policy.evaluate
-        status, reason = evaluate(packet, proposal)
+        status, reason = preparation.evaluate_receipt(packet, result) if version == 4 else policy.evaluate(packet, proposal)
     return status, reason, proposal if status == 'PolicyAccepted' else None, result
 
 
@@ -441,6 +440,10 @@ def render(state, session, view='overview', slot=None):
             return page(mode, title(status) + section('Supervisor progress', body)
                         + section('Supervised investigation', SUPERVISED), view, prefix, refresh=True)
         result = optional(session / 'recommendation.json')
+        if result:
+            elapsed_receipt = result['planning'].get('providerElapsedSeconds')
+            if type(elapsed_receipt) in (float, int) and 0 <= elapsed_receipt <= 60:
+                planner_elapsed = elapsed_receipt
         recovery = optional(session / 'recovery-verified.json')
         launch = optional(session / 'diagnostic-reservation.json') if recovery else None
     else:
