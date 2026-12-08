@@ -16,6 +16,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from recommendation import inputs, policy, preparation
+from recommendation.operator_report import UNVERIFIED_LABEL, UNVERIFIED_WARNING, unverified_proposal
 
 STATE = Path.home() / '.local/state/kube-incident-agent/day119'
 MAX_BYTES = 16 * 1024 * 1024
@@ -268,7 +269,11 @@ def advisory(packet, meta, receipt, compact=False):
     if result:
         heading += f' <small>Policy Gate v{result["policyVersion"]} · {safe(result["model"])}</small>'
     if not proposal:
-        return heading + f'<p>{safe(reason)}</p><p>No change cleared for operator review.</p>'
+        body = heading + f'<p>{safe(reason)}</p><p>No change cleared for operator review.</p>'
+        summary = unverified_proposal(packet, result) if result else None
+        if summary:
+            body += f'<h3>{safe(UNVERIFIED_LABEL)}</h3><p>{safe(UNVERIFIED_WARNING)}</p>' + facts(summary.items())
+        return body
     target = proposal['target']
     name = f'{target["kind"]}/{target["name"]}'
     op = f'{OPERATIONS[proposal["action"]]} · {name}'
@@ -412,10 +417,11 @@ def title(name, description=''):
     return f'<h1>{safe(name)}</h1>' + (f'<p class=subtitle>{safe(description)}</p>' if description else '')
 
 
-def render(state, session, view='overview', slot=None):
+def render(state, session, view='overview', slot=None, *, recorded=False):
     prefix = f'/replay/{slot}' if slot else ''
     staged = slot in (None, 'defense')
-    mode = 'External session monitor' if session and slot is None else 'Offline replay'
+    external = session and slot is None
+    mode = 'External session monitor' if external and not recorded else 'Offline replay'
     if view == 'history':
         return page(mode, title('Session History', 'Open a preserved diagnosis or the staged defense replay.')
                     + historical(state), view, prefix, monitor_return=bool(session and slot))
@@ -438,7 +444,7 @@ def render(state, session, view='overview', slot=None):
             body = ('<p class=muted>Progress recorded by the supervisor. Final evidence appears after export verification.</p>'
                     + recorded_progress(session))
             return page(mode, title(status) + section('Supervisor progress', body)
-                        + section('Supervised investigation', SUPERVISED), view, prefix, refresh=True)
+                        + section('Supervised investigation', SUPERVISED), view, prefix, refresh=not recorded)
         result = optional(session / 'recommendation.json')
         if result:
             elapsed_receipt = result['planning'].get('providerElapsedSeconds')
@@ -479,10 +485,11 @@ def render(state, session, view='overview', slot=None):
                  and recovery.get('runId') and recovery['runId'] == launch.get('runId')
                  and launch.get('incidentId') == incident['incidentId'])
     is_replay = mode == 'Offline replay'
-    source = ('Staged S01 replay · Day 1.19.1' if is_replay and staged else slot or 'Trusted supervisor session')
+    source = ('Recorded supervisor session' if external and recorded else
+              'Staged S01 replay · Day 1.19.1' if is_replay and staged else slot or 'Trusted supervisor session')
     reset = ('Verified by the Experiment Controller in this session.' if recovered
              else 'Bound controller recovery receipt unavailable.')
-    diagnostic_only = is_replay and not staged
+    diagnostic_only = not external and not staged
     planner_display = ('<p>This replay contains diagnostic evidence. The staged defense replay includes Planning and Policy Gate.</p>'
                        if diagnostic_only else None)
     if view == 'investigation':
@@ -590,9 +597,11 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--state', type=Path, default=STATE, help='Custodian Day 1.19 directory')
     source.add_argument('--session', type=Path, help='Trusted supervisor session directory to poll')
+    source.add_argument('--replay-session', type=Path, help='Display an externally verified recorded session as replay')
     parser.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
-    state, session = args.state.absolute(), args.session.absolute() if args.session else None
+    session_path = args.session or args.replay_session
+    state, session = args.state.absolute(), session_path.absolute() if session_path else None
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.headers.get('Host') not in (f'127.0.0.1:{server.server_port}', f'localhost:{server.server_port}'):
@@ -604,10 +613,10 @@ def main():
                 return
             view, slot = page_route
             try:
-                payload = render(state, session, view, slot)
+                payload = render(state, session, view, slot, recorded=bool(args.replay_session))
                 status = 200
             except (OSError, ValueError, TypeError, KeyError, RecursionError):
-                mode = 'External session monitor' if session and not slot else 'Offline replay'
+                mode = 'External session monitor' if args.session and not slot else 'Offline replay'
                 payload = page(mode, title('Artifact unavailable') + section('Receipt custody',
                                '<p>The required receipt is missing, incomplete or failed integrity verification.</p>'
                                + action('/history', 'Open Session History')), view, f'/replay/{slot}' if slot else '')

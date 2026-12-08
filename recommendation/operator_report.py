@@ -2,8 +2,58 @@
 import html
 import re
 
-from .policy import CHECKS, evaluate
+from .inputs import parse_json
+from .policy import ACTIONS, APPS, CHECKS, evaluate, exact, scoped_rows
 from . import preparation
+
+UNVERIFIED_LABEL = 'Unverified proposal — requires manual review'
+UNVERIFIED_WARNING = 'This proposal is unverified and is not authorized for execution.'
+INTENT_DESCRIPTIONS = {
+    'ScaleDeployment': 'The model proposed changing the desired replica count.',
+    'UpdateServiceSelector': 'The model proposed changing which Pods the Service selects.',
+    'UpdateReadinessProbe': 'The model proposed changing the Deployment readiness probe.',
+    'UpdateUpstreamConfiguration': 'The model proposed changing the Deployment upstream configuration.',
+}
+
+
+def unverified_proposal(packet, result):
+    """Project a rejected v4 intent into display-only, allowlisted facts."""
+    if result['policyVersion'] != preparation.POLICY_VERSION or result['proposal'] is not None or result['status'] not in (
+            'DeniedByPolicy', 'InvalidProposal', 'PreconditionsUnverified'):
+        return None
+    intent, attempts = result.get('intent'), result.get('attempts')
+    if not exact(intent, 'diagnosisRef', 'action', 'targetName', 'parameters', 'rationale', 'risk'):
+        return None
+    if not isinstance(attempts, list) or not attempts or not isinstance(attempts[-1], dict):
+        return None
+    attempt = attempts[-1]
+    if attempt.get('status') != result['status'] or attempt.get('reason') != result['reason']:
+        return None
+    raw = attempt.get('reply')
+    if not isinstance(raw, str) or len(raw) > 24000 or intent['diagnosisRef'] != packet['diagnosisRef']:
+        return None
+    try:
+        envelope = parse_json(raw)
+    except (ValueError, RecursionError):
+        return None
+    if envelope != {'intent': intent} or not isinstance(intent['parameters'], dict):
+        return None
+    if not all(preparation.bounded_prose(intent[key]) for key in ('rationale', 'risk')):
+        return None
+    action, name = intent['action'], intent['targetName']
+    if not isinstance(action, str) or action == 'NoAction' or not isinstance(name, str):
+        return None
+    kind = ACTIONS.get(action)
+    rows = scoped_rows(packet['views'], kind, name) if kind and name in APPS else ()
+    aliases = {view['viewId']: f'E{i:02d}' for i, view in enumerate(packet['views'], 1)}
+    return {
+        'Proposed action': action if kind else 'Outside the recommendation catalogue',
+        'Target': f'{kind}/{name}' if kind and name in APPS else 'Unavailable within the supported scope',
+        'Model intent': INTENT_DESCRIPTIONS.get(action, 'The model proposed a change outside the supported catalogue.'),
+        'Historical target evidence': ', '.join(dict.fromkeys(aliases[view['viewId']] for view, _, identity in rows
+                                                              if identity or view['source'].get('name') == name))
+        or 'None established',
+    }
 
 
 def plain(value):
@@ -131,6 +181,10 @@ def markdown(packet, details, result, *, planner_metrics=None):
             lines.extend(f'- [ ] {CHECKS[c]}' for c in proposal['verification'])
     else:
         lines += ['', 'No recovery procedure cleared for operator review.']
+        summary = unverified_proposal(packet, result)
+        if summary:
+            lines += ['', f'### {UNVERIFIED_LABEL}', '', UNVERIFIED_WARNING, '']
+            lines.extend(f'- **{label}.** {plain(value)}' for label, value in summary.items())
     lines += ['', 'Recovery verification status is unexecuted by the agent.']
     diagnostic_ms = metrics.get('elapsedMs')
     planner_seconds = planner_metrics.get('elapsedSeconds')

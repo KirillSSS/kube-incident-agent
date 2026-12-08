@@ -1,6 +1,16 @@
 # Thesis defense runbook
 
-Use the recorded Day 1.24 S01 session for the revised live-path evidence, or the sealed Day 1.19.1 S01 replay as the default fallback. Both views make zero new provider requests. The [Day 1.24 record](DAY_1_24_RELEASE.md#fresh-s01-end-to-end-demonstration) separates the accepted advisory from the controller reset. The [Day 1.23.1 session](DAY_1_23_VALIDATION.md#s01-fresh-integrated-demonstration) demonstrates the original refusal with genuine receipts.
+Use the accepted Day 1.26.1 S01 recording as the primary zero-inference demonstration, with S02 for the readiness and ownership boundary. Keep the sealed Day 1.19.1 console as the fallback. The [Day 1.23.1 session](DAY_1_23_VALIDATION.md#s01-fresh-integrated-demonstration) provides a genuine refusal example.
+
+```bash
+root="$HOME/projects/auk-thesis-agent/thesis-handoff-private/day126"
+record="$root/R1-S01-B1"  # Use R1-S02-B1 for the readiness example.
+(cd "$root" && sha256sum --strict -c --quiet resume/final.sha256)
+(cd "$record" && sha256sum --strict -c --quiet slot.sha256)
+python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --port 8766
+```
+
+In another terminal, open the sealed Markdown at `$record/session/operator-report.md`. Show the original symptom and selected reads, decisive evidence, accepted advisory and pending checks, followed by the separate controller recovery receipt. The replay shows recorded inference and issues zero new provider requests. [Final acceptance](DAY_1_26_ACCEPTANCE.md)
 
 ## Incident Console
 
@@ -17,7 +27,7 @@ For the Day 1.24 accepted S01 advisory, open the verified recording on a separat
 ```bash
 record="$HOME/.local/state/kube-incident-agent/day124-final/R1-S01-B1"
 (cd "$record" && sha256sum --strict -c --quiet diagnostic.sha256 && sha256sum --strict -c --quiet advisory.sha256)
-python3 -B scripts/defense-dashboard.py --session "$record/session" --port 8766
+python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --port 8766
 ```
 
 This monitor view reads the captured live S01 evidence, five Reader requests, one Sol Planner request, accepted scale advisory, pending checks and the separate verified baseline restoration. Use the same presentation sequence below. [Recorded session monitor](http://127.0.0.1:8766/)
@@ -27,7 +37,7 @@ For a secondary zero-inference demonstration, open the grounded S02 diagnosis an
 ```bash
 record="$HOME/.local/state/kube-incident-agent/day124b-final/handoff-R1-S02-B1"
 (cd "$record" && sha256sum --strict -c --quiet diagnostic.sha256 && sha256sum --strict -c --quiet advisory.sha256)
-python3 -B scripts/defense-dashboard.py --session "$record/session" --port 8767
+python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --port 8767
 ```
 
 | View | Presentation sequence |
@@ -39,7 +49,9 @@ python3 -B scripts/defense-dashboard.py --session "$record/session" --port 8767
 
 ### Authorized live demonstration
 
-Keep the replay open in one tab. Use the pinned Day 1.22 Reader, Day 1.24b Planner and current Day 1.24c verifier. The Reader and Planner were exercised live. The verifier correction was tested offline against all 27 sealed diagnostic journals. The following preflight assumes the Reader is already deployed in the dedicated lab and this checkout matches the current host freeze. Use a new directory for a separately authorized demonstration. The supervisor repeats runtime, RBAC and watchdog checks before injection. [Candidate, limits and verifier status](DAY_1_24_RELEASE.md#day-124c-verifier-correction)
+Keep the replay open in one tab. Use the pinned Day 1.22 Reader, Day 1.24b Planner with Policy Gate v4 and the corrected host verifier. The following procedure assumes the Reader is already deployed in the dedicated lab. Use a new directory for a separately authorized demonstration and confirm the provider access and request budget before injection. The supervisor repeats runtime, RBAC and watchdog checks. [Candidate and acceptance status](DAY_1_26_ACCEPTANCE.md)
+
+Day 1.26.1 exercised this S01 workflow on the frozen candidate. The live monitor showed tool progress before export. The Reader traced the incident to zero Backend replicas, the controller restored the lab, and the admitted historical export yielded a suitable scale advisory. The proposed verification checklist remained pending.
 
 ```bash
 set -euo pipefail
@@ -48,13 +60,16 @@ tag=kube-incident-investigator:day122
 image=sha256:b342599bd8f0903b77250146a34e5d83da261ed308772c335d0c29799514f03d
 reader=49ada4bbf0f1444770c732db46a4dd5a71bf2d20e18c02d09be9b0a7e115a336
 state="$HOME/.local/state/kube-incident-agent"
-frozen="$state/day124c-verifier"
+frozen="$HOME/projects/auk-thesis-agent/thesis-handoff-private/day126"
 sol_key="$state/openai-api-key"
 work=$(mktemp -d "$state/defense-day124.XXXXXX")
 (cd "$frozen" && sha256sum --strict -c --quiet freeze.sha256)
 sha256sum --strict -c --quiet "$frozen/host-source.sha256"
 cp "$frozen/host-source.sha256" "$work/host-source.sha256"
+bash scripts/cluster.sh check
 scripts/experiment check --json | jq -e '.ok and .state == "IDLE"'
+python3 -B tests/verify_reader_isolation.py --investigator --provider openai \
+  --openai-profile development-sol-medium-20k --image-ref "$tag" --expected-image-id "$image"
 python3 -B scripts/reader-config.py "$work/reader.kubeconfig"
 session="$work/session"
 python3 -B scripts/defense-dashboard.py --session "$session" --port 8766 &
@@ -86,6 +101,8 @@ sys.exit(not (estimate <= 12064 and body["max_completion_tokens"] == 3000))'
   --planner-openai-key-file "$sol_key" --planner-dispatch-limit 1 --format json --progress \
   --report-file "$session/operator-report.md" > "$work/recommendation.pending.json"
 mv "$work/recommendation.pending.json" "$session/recommendation.json"
+jq '.planning | {policyVersion,policyRevision,status,reason,physicalDispatches}' "$session/recommendation.json"
+less "$session/operator-report.md"
 ```
 
 Open **Recommendation** after the Planner exits and refresh the console. Present **Controller recovery** as a separate earlier action and the advisory checklist as pending.
@@ -95,10 +112,10 @@ For a zero-inference view of the Day 1.23.1 S01 receipts from the same custodian
 ```bash
 record="$HOME/.local/state/kube-incident-agent/day1231-live/S01"
 (cd "$record" && sha256sum --strict -c --quiet artifacts.sha256)
-python3 -B scripts/defense-dashboard.py --session "$record/session" --port 8766
+python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --port 8768
 ```
 
-The recorded session shows an admitted `Deployment/backend` diagnosis, a separate `PreconditionsUnverified` Policy Gate outcome and the bound controller recovery. The advisory parameters are withheld by the console. Switch back to the staged replay on port 8765 to show a historical accepted proposal and pending verification.
+The [historical rejection replay](http://127.0.0.1:8768/) shows an admitted `Deployment/backend` diagnosis, the original `PreconditionsUnverified` verdict and exact missing precondition. Show the unverified summary, then switch to the staged replay on port 8765 for a historical accepted proposal and pending verification. Use [the research index](research/THESIS_EVIDENCE_INDEX.md) for cohort results, limitations and comparisons.
 
 The browser controls are **Choose recorded session**, replay links, view navigation, evidence disclosure and **Refresh receipts**. Live scenario and provider settings belong to the supervisor. For validation, use the authorized S02, S03 and S04 procedures and the compatible C1 or alternative provider profiles documented for the CLI. Keep S09 out of live diagnosis until its separate controller pilot passes. The console does not start workflows, handle credentials or apply remediation.
 

@@ -6,6 +6,10 @@ For the Day 1.22 candidate, `--engineering-candidate` selects Sol Medium with th
 
 For the Day 1.24b host candidate, select `--final-candidate`. Preview with `--format request` before a paid dispatch. The compact wire context retains the original view references and Policy Gate evaluates the complete admitted packet with revision `acquisition-v1`. The Markdown report and Console verify the recorded policy revision before displaying an accepted advisory. `--release-candidate` selects the first Day 1.24 context format for replay. [Day 1.24 validation](DAY_1_24_RELEASE.md)
 
+Markdown and the Console show a rejected v4 change intent under **Unverified proposal — requires manual review** when the original structured reply can be matched to the recorded attempt. The section describes the action class, in-scope target and visible target evidence through report aliases. The original verdict and exact refusal reason stay visible. The display excludes rejected parameters, raw Planner prose, and executable material. The private receipt retains the original reply and intent for audit. CLI progress adds the same warning label on stderr. The machine-readable result is unchanged.
+
+An accepted advisory requires a fresh read of the target identity, resource version, current state and supporting observations, plus separate operator authorization. Its verification checks are proposed steps. An independently verified controller reset is a separate receipt. A genuine NoAction, unavailable Planner result or invalid reply without a usable change intent retains its own outcome. The action catalogue covers scale, Service selector, readiness probe and upstream configuration. Service target-port changes remain outside the catalogue.
+
 ## Diagnose and review
 
 Run the read-only CLI with an explicitly configured provider, model, profile and dispatch allowance. The incident document contains a UUID, namespace `incident-lab`, `schemaVersion: 1` and a neutral `symptom`. In an operational session the operator supplies the observed symptom. Research faults and controller ground truth belong to the separate supervised procedure.

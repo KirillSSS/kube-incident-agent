@@ -1,10 +1,11 @@
 """Rendering and custody regressions for the read-only dashboard."""
 from pathlib import Path
+import json
 import runpy
 import tempfile
 import unittest
 
-from recommendation import inputs, planner
+from recommendation import inputs, operator_report, planner
 
 dashboard = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/defense-dashboard.py'))
 
@@ -62,6 +63,37 @@ class DefenseDashboardTests(unittest.TestCase):
         self.assertIn('NoAction', html)
         self.assertIn('Missing observed precondition', html)
         self.assertNotIn('Proposed verification', html)
+        self.assertNotIn(operator_report.UNVERIFIED_LABEL, html)
+
+    def test_rejected_intent_has_display_only_summary_in_both_surfaces(self):
+        packet, meta = inputs.load('diagnosed')
+        meta['exportSha256'] = 'fixture'
+        intent = dict(diagnosisRef=packet['diagnosisRef'], action='ScaleDeployment', targetName='backend',
+                      parameters={'replicas': 'unsafePatchValue'}, rationale='<script>sk-private-test-token</script>',
+                      risk='kubectl patch deployment backend')
+        envelope = {'intent': intent}
+
+        def render(reply):
+            result = planner.replay(packet, [reply], policy_version=4)
+            receipt = dict(input=packet, admission=meta, planning=result)
+            self.assertIsNone(result['proposal'])
+            return (result, operator_report.markdown(packet, meta, result), dashboard['advisory'](packet, meta, receipt))
+
+        result, *reports = render(json.dumps(envelope))
+        self.assertEqual('InvalidProposal', result['status'])
+        self.assertEqual(intent, result['intent'])
+        for report in reports:
+            for expected in (operator_report.UNVERIFIED_LABEL, operator_report.UNVERIFIED_WARNING,
+                             'ScaleDeployment', 'Deployment/backend', result['reason']):
+                self.assertIn(expected, report)
+            for excluded in ('unsafePatchValue', 'sk-private-test-token', 'kubectl patch',
+                             'Proposed recovery verification'):
+                self.assertNotIn(excluded, report)
+
+        for malformed in (json.dumps(dict(envelope, extra=True)), 'not JSON', '{"intent":{"action":"ScaleDeployment"}}'):
+            _, *reports = render(malformed)
+            for report in reports:
+                self.assertNotIn(operator_report.UNVERIFIED_LABEL, report)
 
     def test_observed_http_error_is_distinct_from_tool_success(self):
         view = dict(viewId='evidence/0', evidenceId='evidence', source={'tool':'probe_http', 'target':'api'},

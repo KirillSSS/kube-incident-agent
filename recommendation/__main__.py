@@ -130,7 +130,10 @@ def main():
             if proposal['action'] == 'ScaleDeployment':
                 change = f" | replicas {proposal['precondition']['current']['replicas']} → {proposal['parameters']['replicas']}"
             print(f"[PLANNER] {proposal['action']}{change}", file=sys.stderr)
+        from .operator_report import UNVERIFIED_LABEL, unverified_proposal
         review = ' | Operator review required' if accepted else ''
+        if unverified_proposal(packet, result):
+            review = f' | {UNVERIFIED_LABEL}'
         print(f"[POLICY] v{result['policyVersion']} | {result['status']}{review}", file=sys.stderr)
     rendered = None
     if with_metrics:

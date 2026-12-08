@@ -1,6 +1,6 @@
 # Thesis evidence index
 
-The thesis uses two distinct populations. The [formal RQ1–RQ3 evaluation](formal-evaluation/FINAL_REPORT.md) is frozen. The [post-evaluation engineering validation](post-evaluation/REPORT.md) reuses the four lab scenarios and historical recommendation evidence under a later candidate. Report each population with its own denominators. The staged defense demonstration is supplementary.
+The [formal RQ1–RQ3 evaluation](formal-evaluation/FINAL_REPORT.md) is frozen. The [post-evaluation study](post-evaluation/REPORT.md), extended Day 1.24 engineering validation and Day 1.26 acceptance roster each have separate denominators. Screening and staged defense examples are supplementary. Use the [thesis writing guide](THESIS_WRITING_GUIDE.md) for the architecture narrative, cohort table, quantitative findings, exhibit sources and claim boundaries.
 
 | Evidence | Start here |
 | --- | --- |
@@ -19,5 +19,8 @@ The thesis uses two distinct populations. The [formal RQ1–RQ3 evaluation](form
 | Day 1.23 release preflight | [Candidate identity, scenario dispositions, defense rehearsal and private checkpoint](../DAY_1_23_VALIDATION.md). This engineering preflight adds zero experimental trials. |
 | Day 1.23.1 live engineering validation | [Authorized deployment, live engineering evidence and custody](../DAY_1_23_VALIDATION.md#day-1231-authorized-deployment). Report these scenario results separately from the frozen formal and post-evaluation cohorts. |
 | Day 1.24 stabilization and final validation | [Defect reproducers, scope audit, live outcomes and release decision](../DAY_1_24_RELEASE.md), [sanitized 27-slot ledger](day124-execution.csv), [private blinded handoff](../DAY_1_24_RELEASE.md#final-evidence-and-release-disposition). Live semantic judgments are provisional engineering assessments. |
+| Final candidate and limitations | [Day 1.26.1 live engineering acceptance of the Day 1.26 freeze](../DAY_1_26_ACCEPTANCE.md), [separate assignment and execution ledger](day126-execution.csv), [scenario-independence audit](DAY_1_26_SCENARIO_INDEPENDENCE.md). Live semantic judgments are unblinded engineering corroborations. |
+
+Use the formal `FINAL_REPORT.md` and post-evaluation `REPORT.md` for final analyses of their respective freezes. The earlier technical execution summaries and research findings describe intermediate engineering states. Use the current defense runbook for demo commands, and its archived blocks for historically pinned versions. The private handoff is `~/projects/auk-thesis-agent/thesis-handoff-private/` on the custodian host. Its README and checksums reference the original persistent custody and review package.
 
 The most defensible current configuration is Sol Medium B1 for diagnosis and Sol Medium with deterministic preparation and Policy Gate v4 for advisory planning. The experimental claims are about the frozen candidate and observed packets. Four familiar scenarios, repeated incident mechanisms, candidate changes, and AI assessment in the same evaluator configuration limit inference. The seven targeted second assessments support sensitivity analysis. The post-evaluation report distinguishes grounded diagnosis, advisory contract acceptance, complete semantic correctness, and verified controller restoration.
