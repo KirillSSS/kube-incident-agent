@@ -393,16 +393,16 @@ def research():
                 + '<p class=muted>Denominators are eligible assignments. The staged defense result is supplementary.</p>'))
 
 
-def recorded_progress(session):
+def recorded_progress(session, waiting='Waiting for Reader progress or a terminal export.'):
     try:
         log = read(session / 'reader.stderr').decode('utf-8', errors='replace')
-    except FileNotFoundError:
-        return '<p>Waiting for Reader progress or a terminal export.</p>'
+    except (OSError, ValueError):
+        return f'<p>{waiting}</p>'
     # Match the Reader's sanitized progress channel. Terminal results come from
     # export admission, so exclude unverified result lines here.
     lines = [safe(line) for line in log.splitlines() if len(line) <= 360 and line.startswith(
         ('[INFO] Investigation started | ', '[STEP] iteration ', '[TOOL] ', '[PROVIDER] iteration '))]
-    return listed(lines[-50:], ordered=True) if lines else '<p>Waiting for Reader progress or a terminal export.</p>'
+    return listed(lines[-50:], ordered=True) if lines else f'<p>{waiting}</p>'
 
 
 SUPERVISED = """<p>The console monitors one trusted supervisor directory. Start and recover the laboratory in the authorized terminal.</p>
@@ -421,19 +421,34 @@ def title(name, description=''):
     return f'<h1>{safe(name)}</h1>' + (f'<p class=subtitle>{safe(description)}</p>' if description else '')
 
 
+def live_progress(session):
+    for artifact, label in (
+        ('export.sha256', 'The supervisor recorded an export.'),
+        ('reader-process.json', 'Reader exited. The supervisor is checking quiescence and exporting evidence.'),
+        ('diagnostic-reservation.json', 'Reader requests reserved. Waiting for Reader output.'),
+        ('injection.json', 'Fault recorded. Verifying scenario evidence before Reader launch.'),
+        ('inject-reservation.json', 'The controller is establishing the authorized scenario.'),
+        ('rehearsal.json', 'Watchdog checks passed. Verifying the Reader baseline.'),
+        ('baseline.json', 'Baseline verified. Checking Reader isolation, access and watchdog.'),
+    ):
+        if (session / artifact).is_file():
+            return f'<p>{label}</p>' + recorded_progress(session, 'No Reader progress lines recorded yet.')
+    return '<p>Preparing scoped Reader access and checking the laboratory baseline.</p>'
+
+
 def render(state, session, view='overview', slot=None, *, recorded=False, operator=None):
     prefix = f'/replay/{slot}' if slot else ''
     staged = slot in (None, 'defense')
     external = session and slot is None
     mode = ('Live' if operator else 'External session monitor') if external and not recorded else 'Offline replay'
-    controls = operator.panel() if operator and view == 'overview' and external else ''
-    working = bool(operator and operator.running and external)
+    working = bool(operator and external and operator.running)
+    controls = operator.panel(working, view) if operator and external else ''
     if view == 'history':
         return page(mode, title('Session History', 'Open a preserved diagnosis or the staged defense replay.')
-                    + historical(state), view, prefix, monitor_return=bool(session and slot))
+                    + controls + historical(state), view, prefix, refresh=working, monitor_return=bool(session and slot))
     if view == 'research':
         return page(mode, title('Research', 'Frozen experiment cohorts and independently assessed outcomes.')
-                    + research(), view, prefix, monitor_return=bool(session and slot))
+                    + controls + research(), view, prefix, refresh=working, monitor_return=bool(session and slot))
 
     result = recovery = launch = planner_elapsed = None
     if session and not slot:
@@ -447,12 +462,11 @@ def render(state, session, view='overview', slot=None, *, recorded=False, operat
                 status = 'Reader host timeout'
             elif process.get('exit'):
                 status = f"Reader exited with code {process['exit']}"
-            body = ('<p class=muted>Progress recorded by the supervisor. Final evidence appears after export verification.</p>'
-                    + recorded_progress(session))
             if operator and not working and status == 'Terminal export pending':
                 status = 'Defense demonstration' if not session.exists() else 'Investigation export unavailable'
-            return page(mode, title(status) + controls + section('Supervisor progress', body)
-                        + (section('Supervised investigation', SUPERVISED) if not operator else ''),
+            body = controls if operator else (
+                section('Supervisor progress', recorded_progress(session)) + section('Supervised investigation', SUPERVISED))
+            return page(mode, title(status) + body,
                         view, prefix, refresh=working if operator else not recorded)
         result = optional(session / 'recommendation.json')
         if result:
@@ -494,7 +508,8 @@ def render(state, session, view='overview', slot=None, *, recorded=False, operat
                  and recovery.get('runId') and recovery['runId'] == launch.get('runId')
                  and launch.get('incidentId') == incident['incidentId'])
     is_replay = mode == 'Offline replay'
-    source = ('Recorded supervisor session' if external and recorded else
+    source = ('Live operator session' if operator and external else
+              'Recorded supervisor session' if external and recorded else
               'Staged S01 replay · Day 1.19.1' if is_replay and staged else slot or 'Trusted supervisor session')
     reset = ('Verified by the Experiment Controller in this session.' if recovered
              else 'Bound controller recovery receipt unavailable.')
@@ -502,7 +517,7 @@ def render(state, session, view='overview', slot=None, *, recorded=False, operat
     planner_display = ('<p>This replay contains diagnostic evidence. The staged defense replay includes Planning and Policy Gate.</p>'
                        if diagnostic_only else None)
     if view == 'investigation':
-        body = (title('Investigation', source) + section('Model inference', diagnosis_view(packet, meta, prefix))
+        body = (title('Investigation', source) + controls + section('Model inference', diagnosis_view(packet, meta, prefix))
                 + timeline(records, packet['views']))
     elif view == 'recommendation':
         planner_note = ''
@@ -521,7 +536,7 @@ def render(state, session, view='overview', slot=None, *, recorded=False, operat
                 ('Provider duration', f'{planner_elapsed:.2f} s' if planner_elapsed is not None else 'Unavailable'),
                 ('Reported tokens', f'{sum(totals):,}' if totals and all(type(n) is int for n in totals) else 'Unavailable'),
                 ('Estimated USD', cost))))
-        body = title('Recommendation', source) + section('Operational advisory', (planner_display or advisory(packet, meta, result))
+        body = title('Recommendation', source) + controls + section('Operational advisory', (planner_display or advisory(packet, meta, result))
                                                          + planner_note) + section('Controller recovery', f'<p>{reset}</p>')
     else:
         symptom = incident['symptom']
@@ -540,29 +555,33 @@ def render(state, session, view='overview', slot=None, *, recorded=False, operat
                 + action('/history', 'Choose recorded session') + '</div>')
         if is_replay:
             note = 'Replay of preserved receipts · zero new provider requests'
-        else:
+        elif not operator:
             note = 'Recorded supervisor artifacts · refresh to check for Planner and recovery receipts'
-        body += (f'<p class=muted>{safe(note)} · {safe(metrics.get("started") or "Start unavailable")}</p>'
+        else:
+            note = 'Verified supervisor export'
+        body += controls + (f'<p class=muted>{safe(note)} · {safe(metrics.get("started") or "Start unavailable")}</p>'
                  '<dl class=metrics>' + ''.join(f'<div><dt>{safe(k)}</dt><dd>{safe(v)}</dd></div>'
                                                 for k, v in accounting(metrics, records)) + '</dl>')
-        verdict, _, _, planning = verified_advisory(packet, meta, result)
-        if diagnostic_only:
-            verdict = 'Unavailable'
-        stages = (('Investigation', meta['status']), ('Planner', 'Receipt recorded' if planning else 'Unavailable' if diagnostic_only else 'Awaiting receipt'),
-                  ('Policy Gate', verdict), ('Controller recovery', 'Verified' if recovered else 'Unavailable'))
-        body += ('<ol class=pipeline aria-label="Recorded component states">' +
-                 ''.join(f'<li><strong>{name}</strong>{badge(status, "info" if status == "Receipt recorded" else outcome_tone(status))}</li>'
-                         for name, status in stages) + '</ol>')
+        if not operator:
+            verdict, _, _, planning = verified_advisory(packet, meta, result)
+            if diagnostic_only:
+                verdict = 'Unavailable'
+            stages = (('Investigation', meta['status']),
+                      ('Planner', 'Receipt recorded' if planning else 'Unavailable' if diagnostic_only else 'Awaiting receipt'),
+                      ('Policy Gate', verdict), ('Controller recovery', 'Verified' if recovered else 'Unavailable'))
+            body += ('<ol class=pipeline aria-label="Recorded component states">' +
+                     ''.join(f'<li><strong>{name}</strong>{badge(status, "info" if status == "Receipt recorded" else outcome_tone(status))}</li>'
+                             for name, status in stages) + '</ol>')
         body += ('<div class="grid workspace">' + section('Model inference', '<p class=eyebrow>Requires independent corroboration</p>'
                 + diagnosis_view(packet, meta, prefix, True)
                 + '<div class=actions>' + action(url(prefix, 'investigation'), 'Inspect investigation', True) + '</div>')
                 + section('Recommendation', (planner_display or advisory(packet, meta, result, True)) + '<div class=actions>'
                           + action(url(prefix, 'recommendation'), 'Review advisory') + '</div><hr><small>' + reset
                           + (' The staged Planner followed controller reset.' if is_replay and staged else '') + '</small>')
-                + '</div>' + (controls if operator else section('Supervised investigation',
+                + '</div>' + ('' if operator else section('Supervised investigation',
                     details('Launch and recovery instructions', SUPERVISED)))
                 + '<p><small>Sol cost estimates use frozen rates of $5 per million input tokens and $10 per million completion tokens.</small></p>')
-        if not is_replay:
+        if not is_replay and not operator:
             body += '<div class=actions>' + action('/', 'Refresh receipts') + '</div>'
     return page(mode, body, view, prefix, refresh=working, monitor_return=bool(session and slot))
 
@@ -572,6 +591,15 @@ def optional(path):
         return inputs.parse_json(read(path))
     except FileNotFoundError:
         return None
+
+
+def checkpoint(path):
+    # Supervisor receipt files can be absent or still being written while polling.
+    try:
+        value = optional(path)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def page(mode, body, view='overview', prefix='', refresh=False, monitor_return=False):
@@ -612,6 +640,8 @@ class Operator:
         self.readiness = READINESS
         self.token = secrets.token_urlsafe(32)
         self.job = None
+        self.active_action = None
+        self.failed_action = None
         self.status = ''
 
     @property
@@ -621,6 +651,8 @@ class Operator:
                 return True
             message, _ = self.job.communicate()
             self.status = message.strip() or 'Action finished. Review the session receipts.'
+            self.failed_action = self.active_action if self.job.returncode else None
+            self.active_action = None
             self.job = None
         # Also monitor a CLI action running against this session.
         try:
@@ -632,21 +664,62 @@ class Operator:
             pass
         return False
 
-    def available(self):
-        readiness = optional(self.work / 'readiness.json') or {}
-        started = self.session.exists()
-        planner_ready = ((self.work / 'investigation-complete.json').is_file()
-                         and (optional(self.session / 'admission.json') or {}).get('status') == 'Admitted'
-                         and (optional(self.session / 'recovery-verified.json') or {}).get('verified') is True
-                         and readiness.get('Planner credential') is True
-                         and not any((self.session / name).exists() for name in
-                                     ('planner', 'operator-report.md', 'recommendation.json', 'corroboration.json')))
-        return {
-            'investigate': not started and all(readiness.get(label) is True for label in self.readiness),
-            'reset': (self.session / 'injection.json').is_file() and
-            not (self.session / 'reset-reservation.json').exists(),
-            'recommend': planner_ready,
+    def workflow(self, readiness, running, *, allow_planning=True):
+        from demo import DemoError, fault_observation
+
+        session = self.session
+        complete = (self.work / 'investigation-complete.json').is_file()
+        admission = checkpoint(session / 'admission.json')
+        try:
+            run_id, fault = fault_observation(self.work)
+        except (DemoError, OSError, ValueError, TypeError, KeyError):
+            run_id, fault = None, None
+        recovered = run_id and checkpoint(session / 'recovery-verified.json') == {'runId': run_id, 'verified': True}
+        final = checkpoint(session / 'final-status.json')
+        data = final.get('data') or {}
+        reset_ready = bool(run_id and not recovered and not (session / 'reset-reservation.json').exists())
+        reservation = session / 'diagnostic-reservation.json'
+        if reset_ready and reservation.exists():
+            launch = checkpoint(reservation)
+            archive = checkpoint(session / 'archive.json')
+            quiet = checkpoint(session / 'quiescent.json')
+            invocation = launch.get('invocation')
+            reset_ready = (bool(invocation) and run_id == launch.get('runId') == archive.get('runId')
+                           and invocation == quiet.get('invocation') == archive.get('invocation')
+                           and (session / 'evidence.tar').is_file())
+        pending_plan = any((session / name).exists() for name in ('planner', 'operator-report.md', 'corroboration.json'))
+        result = checkpoint(session / 'recommendation.json')
+        ready = {
+            'investigate': not session.exists() and all(readiness.get(label) is True for label in self.readiness),
+            'reset': reset_ready,
+            'recommend': bool(allow_planning and not pending_plan and not (session / 'recommendation.json').exists()
+                              and complete and admission.get('status') == 'Admitted' and recovered
+                              and (session / 'export.json').is_file() and (session / 'export.sha256').is_file()
+                              and fault.is_file() and (session / 'accessible-evidence.txt').is_file()
+                              and final.get('ok') is True and final.get('state') == 'IDLE'
+                              and data.get('target') == 'reachable' and data.get('recoveryRequired') is False
+                              and readiness.get('Planner credential') is True),
         }
+        stages = {
+            stage: 'Ready' if can_start else 'Blocked' for stage, can_start in ready.items()
+        }
+        if (session / 'diagnosis-failure.json').exists():
+            stages['investigate'] = 'Failed'
+        if (session / 'reset-reservation.json').exists():
+            stages['reset'] = 'Failed'
+        if pending_plan or (session / 'recommendation.json').exists():
+            stages['recommend'] = 'Failed'
+        if self.failed_action:
+            stages[self.failed_action] = 'Failed'
+        if complete:
+            stages['investigate'] = 'Completed'
+        if recovered:
+            stages['reset'] = 'Completed'
+        if result and (result.get('planning') or {}).get('status') not in (None, 'PlanningFailed'):
+            stages['recommend'] = 'Completed'
+        if running and self.active_action:
+            stages[self.active_action] = 'Running'
+        return ready, stages, fault
 
     def submit(self, path, body):
         name = path.removeprefix('/actions/')
@@ -669,7 +742,10 @@ class Operator:
         if (fields['confirm'] != 'yes' or name == 'investigate' and fields['scenario'] not in self.scenarios
                 or name == 'recommend' and fields['corroborated'] != 'yes'):
             return 400
-        if self.running or not self.available()[name]:
+        if self.running:
+            return 409
+        ready, _, _ = self.workflow(checkpoint(self.work / 'readiness.json'), False)
+        if not ready[name]:
             return 409
         argv = [sys.executable, '-B', 'scripts/demo.py', name, '--work', str(self.work), '--confirm']
         if name == 'investigate':
@@ -678,18 +754,25 @@ class Operator:
             argv += ['--corroborated']
         self.job = subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, start_new_session=True, text=True, errors='replace')
+        self.active_action = name
+        self.failed_action = None
         self.status = {'investigate': 'Investigation running', 'reset': 'Controller recovery running',
                        'recommend': 'Planner running'}[name]
         return 303
 
-    def panel(self):
-        running = self.running
-        available = self.available() if not running else {}
-        readiness = optional(self.work / 'readiness.json') or {}
+    def panel(self, running, view, *, allow_planning=True):
+        readiness = checkpoint(self.work / 'readiness.json')
+        ready, stages, fault = self.workflow(readiness, running, allow_planning=allow_planning)
+        available = {stage for stage, can_start in ready.items() if not running and can_start}
         indicators = ''.join(badge(f"{label} · {'verified' if passed else 'unavailable'}", 'good' if passed else 'warn')
                              for label, passed in readiness.items())
         content = (f'<p class="row">{indicators}</p>'
                    '<small>Readiness reflects the last preflight. Actions recheck their own prerequisites.</small>')
+        tones = {'Completed': 'good', 'Failed': 'bad', 'Ready': 'info', 'Running': 'info', 'Blocked': 'warn'}
+        labels = {'investigate': 'Investigation', 'reset': 'Controller recovery', 'recommend': 'Planner'}
+        content += ('<ol class="pipeline demo-pipeline" aria-label="Live workflow">' + ''.join(
+            f'<li><strong>{labels[stage]}</strong>{badge(state, tones[state])}</li>' for stage, state in stages.items())
+            + '</ol>')
         status = 'CLI action running' if running and self.job is None else self.status
         if status:
             content += f'<p class=callout role=status>{safe(status)}</p>'
@@ -700,49 +783,53 @@ class Operator:
                     f'<label><input type=checkbox name=confirm value=yes required> {confirmation}</label>'
                     f'<button type=submit class="button primary">{label}</button></form>')
 
-        if available.get('investigate'):
+        if 'investigate' in available:
             options = ''.join(f'<option value="{key}">{key} · {safe(label)}</option>'
                               for key, label in self.scenarios.items())
             content += form('investigate', 'Start Investigation',
                             'Authorize one scenario injection and up to five paid Reader requests in the dedicated lab.',
                             f'<label>Scenario <select name=scenario>{options}</select></label>')
-        elif available.get('reset') or available.get('recommend'):
-            from demo import fault_observation
-
-            if (self.work / 'investigation-complete.json').is_file():
-                run_id, fault = fault_observation(self.work)
-                shot = optional(fault)
+        elif 'reset' in available or 'recommend' in available:
+            if 'reset' in available:
+                content += form('reset', 'Reset Laboratory',
+                                'Authorize the guarded controller reset for this session.')
+            if fault and (self.work / 'investigation-complete.json').is_file():
+                shot = checkpoint(fault)
                 observation = '<p>Compare these controller observations with the model diagnosis and historical target state.</p>'
-                if shot and shot.get('runId') == run_id:
-                    workloads = shot['workloads']
-                    backend = workloads['backend']
-                    upstream = (workloads['api'].get('upstream') or {}).get('value', '')
+                workloads = shot.get('workloads') or {}
+                if shot.get('runId') == fault.parent.parent.name and 'api' in workloads and 'backend' in workloads:
+                    api, backend = workloads['api'], workloads['backend']
+                    upstream = (api.get('upstream') or {}).get('value') or ''
                     observation += facts((
-                        ('API item lookup HTTP', shot['http'].get('status')),
-                        ('API replicas ready / desired', f"{workloads['api']['ready']} / {workloads['api']['desired']}"),
-                        ('Backend replicas ready / desired', f"{backend['ready']} / {backend['desired']}"),
+                        ('API item lookup HTTP', (shot.get('http') or {}).get('status')),
+                        ('API replicas ready / desired', f"{api.get('ready')} / {api.get('desired')}"),
+                        ('Backend replicas ready / desired', f"{backend.get('ready')} / {backend.get('desired')}"),
                         ('Backend readiness path', backend.get('readinessPath')),
                         ('Backend Service selector', shot.get('backendSelector')),
                         ('Backend endpoint count', shot.get('backendEndpointCount')),
-                        ('API upstream hostname', urlsplit(upstream).hostname),
+                        ('API upstream hostname', urlsplit(upstream).hostname if isinstance(upstream, str) else None),
                     ))
                 observation += f'<p>Full controller capture on the custodian host</p><pre>{safe(fault)}</pre>'
                 observation += action('/investigation', 'Inspect investigation')
                 content += details('Independent fault observations', observation)
-            if available['reset']:
-                content += form('reset', 'Reset Laboratory',
-                                'Authorize the guarded controller reset for this session.')
-            if available['recommend']:
+            if 'recommend' in available:
                 content += form('recommend', 'Run Recommendation', 'Authorize one paid Planner request.',
                                 '<label><input type=checkbox name=corroborated value=yes required> '
                                 'I independently corroborated this diagnosis and historical target state '
                                 'against the controller fault observations.</label>')
         elif not running and not self.session.exists():
             content += '<p>Live setup is blocked. Check the printed preflight log or open a recorded demonstration.</p>'
-        elif not running and not (self.session / 'recovery-verified.json').is_file():
+        elif not running and stages['reset'] != 'Completed':
             content += ('<p>Use the guarded reset and controller interruption procedure in '
                         '<code>docs/DEFENSE_RUNBOOK.md</code> to reconcile this session.</p>')
-        return section('Demo controls', content + '<div class=actions>' + action('/history', 'Offline Replay') + '</div>')
+        elif not running and stages['recommend'] == 'Blocked':
+            content += '<p>Planning requires verified recovery, technical admission, independent evidence and a Planner credential.</p>'
+        if running and (self.active_action == 'investigate' or stages['investigate'] == 'Blocked'):
+            content += section('Supervisor progress', live_progress(self.session))
+        elif (self.session / 'reader.stderr').is_file():
+            content += details('Reader progress', recorded_progress(self.session))
+        return section('Demo controls', content + '<div class=actions>'
+                       + action(url('', view), 'Refresh status') + action('/history', 'Offline Replay') + '</div>')
 
 
 def main():
@@ -812,9 +899,12 @@ def main():
                 status = 200
             except (OSError, ValueError, TypeError, KeyError, RecursionError):
                 mode = ('Live' if operator else 'External session monitor') if (operator or args.session) and not slot else 'Offline replay'
-                payload = page(mode, title('Artifact unavailable') + section('Receipt custody',
+                working = bool(operator and not slot and operator.running)
+                controls = operator.panel(working, view, allow_planning=False) if operator and not slot else ''
+                payload = page(mode, title('Artifact unavailable') + controls + section('Receipt custody',
                                '<p>The required receipt is missing, incomplete or failed integrity verification.</p>'
-                               + action('/history', 'Open Session History')), view, f'/replay/{slot}' if slot else '')
+                               + action('/history', 'Open Session History')), view, f'/replay/{slot}' if slot else '',
+                               refresh=working)
                 status = 503
             self.send_response(status)
             self.send_header('Content-Type', 'text/html; charset=utf-8')

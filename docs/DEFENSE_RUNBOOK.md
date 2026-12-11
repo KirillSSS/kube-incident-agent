@@ -31,7 +31,7 @@ python3 scripts/demo.py reset --work "$work" --confirm
 python3 scripts/demo.py recommend --work "$work" --corroborated --confirm
 ```
 
-Run each command with the same authorization and evidence requirements as its browser control. Read `"$work/session/operator-report.md"` after planning. To reopen the dashboard, run `python3 scripts/demo.py --work "$work"`. Use `--port 8766` if port 8765 is already in use. If source verification reports changes, start a new demo for a fresh manifest. If a fault or reset may have been interrupted, preserve the session and follow [Guarded reset](#guarded-reset) and the [controller interruption procedure](CONTROLLER_OPERATIONS.md#interruption-and-recovery) with the custodian.
+Run each command with the same authorization and evidence requirements as its browser control. Read `"$work/session/operator-report.md"` after planning. To reopen the dashboard, run `python3 scripts/demo.py --work "$work"`. Use `--port 8766` if port 8765 is already in use. If source verification reports changes, preserve the original manifest. Close any active run using [Guarded reset](#guarded-reset), verify the lab is idle and healthy, then start a new demo for a fresh manifest. If a fault or reset may have been interrupted, preserve the session and follow the [controller interruption procedure](CONTROLLER_OPERATIONS.md#interruption-and-recovery) with the custodian.
 
 ## Accepted Day 1.26.1 recording
 

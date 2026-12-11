@@ -1,5 +1,7 @@
 """Offline regression tests for the defense operator controls."""
 from contextlib import redirect_stderr, redirect_stdout
+import gzip
+from hashlib import sha256
 import io
 import json
 import os
@@ -204,20 +206,6 @@ class DemoTests(unittest.TestCase):
             self.assertIn(b'investigation failed', request('/'))
             self.assertIn(b'Offline replay', request('/replay/defense'))
             self.assertEqual(1, launch.call_count)
-            self.session.mkdir()
-            run_id = 'a' * 32
-            self.json_file(self.session / 'injection.json', {'runId': run_id})
-            self.assertIn(b'Reset Laboratory', request('/'))
-            planning = {'csrf': operator.token, 'confirm': 'yes', 'corroborated': 'yes'}
-            self.assertIn(b'409', request('/actions/recommend', planning).splitlines()[0])
-            self.json_file(self.work / 'investigation-complete.json', {'scenario': 'S01'})
-            self.json_file(self.session / 'admission.json', {'status': 'Admitted'})
-            self.json_file(self.session / 'reset-reservation.json', {'runId': run_id})
-            self.json_file(self.session / 'recovery-verified.json', {'runId': run_id, 'verified': True})
-            self.assertIn(b'Run Recommendation', request('/'))
-            self.assertIn(b'303', request('/actions/recommend', planning).splitlines()[0])
-            self.assertEqual(2, launch.call_count)
-            self.assertIn('--corroborated', launch.call_args.args[0])
 
         child = Mock()
         child.poll.return_value = None
@@ -230,3 +218,88 @@ class DemoTests(unittest.TestCase):
             constructor = globals_['HTTPServer']
             main()
         self.assertEqual(('127.0.0.1', 8765), constructor.call_args.args[0])
+
+    def test_live_controls_persist_across_verified_export_recovery_and_planning(self):
+        readiness = dict.fromkeys((*demo.READINESS, 'Planner credential'), True)
+        self.json_file(self.work / 'readiness.json', readiness)
+        operator = dashboard['Operator'](self.work)
+
+        def render(view='overview'):
+            return dashboard['render'](self.state, self.session, view, operator=operator)
+
+        def submit(action, **fields):
+            return operator.submit('/actions/' + action, urlencode(
+                dict(csrf=operator.token, confirm='yes', **fields)).encode())
+
+        child = Mock(returncode=0)
+        child.communicate.return_value = ('Action complete', None)
+        run_id = 'a' * 32
+        invocation = 'test-invocation'
+        export = gzip.decompress((ROOT / 'tests/fixtures/recommendation/diagnosed.json.gz').read_bytes())
+        pin = sha256(export).hexdigest()
+
+        with patch.object(subprocess, 'Popen', return_value=child) as launch:
+            child.poll.return_value = None
+            self.assertEqual(303, submit('investigate', scenario='S01'))
+            self.assertIn(b'Preparing scoped Reader access', render())
+            self.session.mkdir()
+            self.json_file(self.session / 'injection.json', {'runId': run_id})
+            self.assertIn(b'Verifying scenario evidence', render())
+            self.json_file(self.session / 'diagnostic-reservation.json',
+                           {'runId': run_id, 'invocation': invocation,
+                            'incidentId': json.loads(export)['incident']['incidentId']})
+            (self.session / 'reader.stderr').write_text('[TOOL] probe_http(api) started\n')
+            self.assertIn(b'probe_http(api) started', render('investigation'))
+            self.assertNotIn(b'>Reset Laboratory<', render())
+
+            (self.session / 'export.json').write_bytes(export)
+            (self.session / 'export.sha256').write_text(pin)
+            packet, admission = demo.load_export(self.session / 'export.json', pin)
+            self.json_file(self.session / 'admission.json', admission)
+            self.json_file(self.work / 'investigation-complete.json', {'scenario': 'S01'})
+            child.poll.return_value = 0
+            self.assertNotIn(b'>Reset Laboratory<', render())  # No durable archive or quiescence yet.
+            self.json_file(self.session / 'quiescent.json', {'invocation': invocation})
+            self.json_file(self.session / 'archive.json', {'runId': run_id, 'invocation': invocation})
+            for name in ('evidence.tar', 'accessible-evidence.txt'):
+                (self.session / name).touch()
+            fault = self.state / 'experiments' / 'runs' / run_id / 'evidence' / 'fault.json'
+            fault.parent.mkdir(parents=True)
+            self.json_file(fault, {'runId': run_id})
+            for view in ('overview', 'investigation', 'recommendation'):
+                html = render(view)
+                self.assertIn(b'>Reset Laboratory<', html)
+                self.assertIn(b'Completed', html)
+                self.assertNotIn(b'>Run Recommendation<', html)
+            self.assertLess(render().index(b'>Reset Laboratory<'), render().index(b'<h2>Model inference'))
+
+            child.poll.return_value = None
+            self.assertEqual(303, submit('reset'))
+            self.assertIn(b'Controller recovery running', render('investigation'))
+            self.assertIn(b'http-equiv="refresh"', render())
+            self.assertNotIn(b'>Run Recommendation<', render())
+            self.json_file(self.session / 'reset-reservation.json', {'runId': run_id})
+            self.json_file(self.session / 'final-status.json', {'ok': True, 'state': 'IDLE',
+                           'data': {'target': 'reachable', 'recoveryRequired': False}})
+            self.json_file(self.session / 'recovery-verified.json', {'runId': 'b' * 32, 'verified': True})
+            child.poll.return_value = 0
+            self.assertNotIn(b'>Run Recommendation<', render())
+            self.json_file(self.session / 'recovery-verified.json', {'runId': run_id, 'verified': True})
+            self.assertIn(b'>Run Recommendation<', render('investigation'))
+            self.assertNotIn(b'http-equiv="refresh"', render())
+            self.assertEqual(400, submit('recommend'))
+
+            child.poll.return_value = None
+            self.assertEqual(303, submit('recommend', corroborated='yes'))
+            self.assertIn(b'Planner running', render('recommendation'))
+            self.json_file(self.session / 'recommendation.json', dict(input=packet, admission=admission, planning={
+                'policyVersion': 4, 'diagnosisRef': packet['diagnosisRef'], 'status': 'DeniedByPolicy',
+                'reason': 'Regression fixture refusal', 'proposal': None, 'model': 'gpt-6.2-sol',
+                'mode': 'Offline planning replay',
+            }))
+            child.poll.return_value = 0
+            html = render('recommendation')
+            self.assertIn(b'Demo controls', html)
+            self.assertIn(b'Regression fixture refusal', html)
+            self.assertNotIn(b'>Run Recommendation<', html)
+            self.assertEqual(3, launch.call_count)
