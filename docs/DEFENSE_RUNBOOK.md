@@ -1,6 +1,41 @@
 # Thesis defense runbook
 
-Use the accepted Day 1.26.1 S01 recording as the primary zero-inference demonstration, with S02 for the readiness and ownership boundary. Keep the sealed Day 1.19.1 console as the fallback. The [Day 1.23.1 session](DAY_1_23_VALIDATION.md#s01-fresh-integrated-demonstration) provides a genuine refusal example.
+## Start the demo
+
+From the repository root on the lab custodian host, run:
+
+```bash
+python3 scripts/demo.py
+```
+
+Open [Incident Console](http://127.0.0.1:8765/). Startup prints a unique private session path, checks the dedicated kind cluster and workload baseline, verifies the deployed Day 1.22 Reader image and assembly, checks existing credentials without sending provider requests, and hashes the current checkout. The live demo requires the accepted `day122` Reader build. A blocked preflight gives a private log path and leaves Session History available. See [Recovery and fallback](#recovery-and-fallback) to resolve lab or custody issues.
+
+1. Select S01, S02, S03 or S04. For the primary demo, choose **S01 · Backend replicas**. Check the authorization for one injection and up to five paid Reader requests, then click **Start Investigation**. The launcher creates the 15-minute Reader kubeconfig immediately before the supervisor call and removes it when the call exits.
+2. Follow the live progress. After export, review **Investigation** and compare the diagnosis and historical target state with **Independent fault observations** in the overview. The controller's full fault capture path is in that disclosure.
+3. Explicitly authorize **Reset Laboratory**. The supervisor checks lab ownership, quiescence and durable artifact custody before recovery. Proceed only after the separate controller recovery receipt says **Verified**.
+4. Attest to independent corroboration and authorize one paid POST with **Run Recommendation**. Planning requires an admitted export and an idle, healthy lab after verified recovery. Inspect the proposal and Policy Gate verdict under **Recommendation**. The proposed checks remain pending operator review. The controller reset and the Planner advisory are separate.
+
+Use **Offline Replay** to open Session History and choose an available verified recording. To start directly in the sealed Day 1.19.1 replay with no lab preflight, run `python3 scripts/demo.py --offline`. Use the Day 1.26.1 replay procedure below to show the accepted S01 and S02 recordings. The recorded paths require the corresponding private custody artifacts.
+
+### CLI fallback
+
+Use the private directory printed by startup. Run the same workflows in a second terminal and keep the dashboard open for progress. Only one action can run per session. A session supports one investigation and one Planner reservation.
+
+```bash
+work=/absolute/path/printed/by/demo
+python3 scripts/demo.py check --work "$work"
+python3 scripts/demo.py investigate --work "$work" --scenario S01 --confirm
+# Review "$work/session/reader.stdout", "$work/session/injection.json" and the controller
+# run's evidence/fault.json before independently corroborating the historical diagnosis.
+python3 scripts/demo.py reset --work "$work" --confirm
+python3 scripts/demo.py recommend --work "$work" --corroborated --confirm
+```
+
+Run each command with the same authorization and evidence requirements as its browser control. Read `"$work/session/operator-report.md"` after planning. To reopen the dashboard, run `python3 scripts/demo.py --work "$work"`. Use `--port 8766` if port 8765 is already in use. If source verification reports changes, start a new demo for a fresh manifest. If a fault or reset may have been interrupted, preserve the session and follow [Guarded reset](#guarded-reset) and the [controller interruption procedure](CONTROLLER_OPERATIONS.md#interruption-and-recovery) with the custodian.
+
+## Accepted Day 1.26.1 recording
+
+Use S01 as the primary zero-inference demonstration and S02 for the readiness and ownership boundary. Keep the sealed Day 1.19.1 console as the fallback. The [Day 1.23.1 session](DAY_1_23_VALIDATION.md#s01-fresh-integrated-demonstration) provides a genuine refusal example.
 
 ```bash
 root="$HOME/projects/auk-thesis-agent/thesis-handoff-private/day126"
@@ -47,7 +82,7 @@ python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --por
 | Recommendation | Show the observed and proposed replica counts, v4 verdict, risk and pending operator checks. The separate Experiment Controller receipt records restoration of the lab before the staged Planner call. Use browser print for the advisory view, or the original Markdown report in the sealed artifacts. |
 | Session History and Research | If asked for another case, select a sealed diagnostic export or return to **Open staged replay**. Research tables keep screening, formal results and Day 1.19–1.21 engineering outcomes in separate cohorts. Use the [v4 fixture](#day-119-evidence-and-v4-rejection) to demonstrate denial with zero provider requests. |
 
-### Authorized live demonstration
+### Preserved manual Day 1.26 live procedure
 
 Keep the replay open in one tab. Use the pinned Day 1.22 Reader, Day 1.24b Planner with Policy Gate v4 and the corrected host verifier. The following procedure assumes the Reader is already deployed in the dedicated lab. Use a new directory for a separately authorized demonstration and confirm the provider access and request budget before injection. The supervisor repeats runtime, RBAC and watchdog checks. [Candidate and acceptance status](DAY_1_26_ACCEPTANCE.md)
 
@@ -117,7 +152,7 @@ python3 -B scripts/defense-dashboard.py --replay-session "$record/session" --por
 
 The [historical rejection replay](http://127.0.0.1:8768/) shows an admitted `Deployment/backend` diagnosis, the original `PreconditionsUnverified` verdict and exact missing precondition. Show the unverified summary, then switch to the staged replay on port 8765 for a historical accepted proposal and pending verification. Use [the research index](research/THESIS_EVIDENCE_INDEX.md) for cohort results, limitations and comparisons.
 
-The browser controls are **Choose recorded session**, replay links, view navigation, evidence disclosure and **Refresh receipts**. Live scenario and provider settings belong to the supervisor. For validation, use the authorized S02, S03 and S04 procedures and the compatible C1 or alternative provider profiles documented for the CLI. Keep S09 out of live diagnosis until its separate controller pilot passes. The console does not start workflows, handle credentials or apply remediation.
+The standalone monitor in this manual procedure provides **Choose recorded session**, replay links, view navigation, evidence disclosure and **Refresh receipts**. For the streamlined operator controls, use [Start the demo](#start-the-demo). C1 and alternative provider profiles remain available through their documented supervisor procedures. Keep S09 out of the live demo.
 
 ### Recovery and fallback
 

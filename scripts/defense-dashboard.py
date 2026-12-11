@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only local view of a verified investigation export and advisory receipt."""
+"""Local view of verified receipts with optional supervised demo controls."""
 import argparse
 import base64
 import csv
+import fcntl
 from hashlib import sha256
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -10,8 +11,11 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
+import subprocess
 import sys
+from urllib.parse import parse_qsl, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -417,11 +421,13 @@ def title(name, description=''):
     return f'<h1>{safe(name)}</h1>' + (f'<p class=subtitle>{safe(description)}</p>' if description else '')
 
 
-def render(state, session, view='overview', slot=None, *, recorded=False):
+def render(state, session, view='overview', slot=None, *, recorded=False, operator=None):
     prefix = f'/replay/{slot}' if slot else ''
     staged = slot in (None, 'defense')
     external = session and slot is None
-    mode = 'External session monitor' if external and not recorded else 'Offline replay'
+    mode = ('Live' if operator else 'External session monitor') if external and not recorded else 'Offline replay'
+    controls = operator.panel() if operator and view == 'overview' and external else ''
+    working = bool(operator and operator.running and external)
     if view == 'history':
         return page(mode, title('Session History', 'Open a preserved diagnosis or the staged defense replay.')
                     + historical(state), view, prefix, monitor_return=bool(session and slot))
@@ -443,8 +449,11 @@ def render(state, session, view='overview', slot=None, *, recorded=False):
                 status = f"Reader exited with code {process['exit']}"
             body = ('<p class=muted>Progress recorded by the supervisor. Final evidence appears after export verification.</p>'
                     + recorded_progress(session))
-            return page(mode, title(status) + section('Supervisor progress', body)
-                        + section('Supervised investigation', SUPERVISED), view, prefix, refresh=not recorded)
+            if operator and not working and status == 'Terminal export pending':
+                status = 'Defense demonstration' if not session.exists() else 'Investigation export unavailable'
+            return page(mode, title(status) + controls + section('Supervisor progress', body)
+                        + (section('Supervised investigation', SUPERVISED) if not operator else ''),
+                        view, prefix, refresh=working if operator else not recorded)
         result = optional(session / 'recommendation.json')
         if result:
             elapsed_receipt = result['planning'].get('providerElapsedSeconds')
@@ -550,12 +559,12 @@ def render(state, session, view='overview', slot=None, *, recorded=False):
                 + section('Recommendation', (planner_display or advisory(packet, meta, result, True)) + '<div class=actions>'
                           + action(url(prefix, 'recommendation'), 'Review advisory') + '</div><hr><small>' + reset
                           + (' The staged Planner followed controller reset.' if is_replay and staged else '') + '</small>')
-                + '</div><section class=panel id=supervised><h2>Supervised investigation</h2>'
-                + details('Launch and recovery instructions', SUPERVISED) + '</section>'
+                + '</div>' + (controls if operator else section('Supervised investigation',
+                    details('Launch and recovery instructions', SUPERVISED)))
                 + '<p><small>Sol cost estimates use frozen rates of $5 per million input tokens and $10 per million completion tokens.</small></p>')
         if not is_replay:
             body += '<div class=actions>' + action('/', 'Refresh receipts') + '</div>'
-    return page(mode, body, view, prefix, monitor_return=bool(session and slot))
+    return page(mode, body, view, prefix, refresh=working, monitor_return=bool(session and slot))
 
 
 def optional(path):
@@ -592,19 +601,205 @@ def route(path):
     return None
 
 
+class Operator:
+    def __init__(self, work):
+        # The standalone replay remains usable with no live operator configuration.
+        from demo import READINESS, SCENARIOS, private_work
+
+        self.work = private_work(work)
+        self.session = self.work / 'session'
+        self.scenarios = SCENARIOS
+        self.readiness = READINESS
+        self.token = secrets.token_urlsafe(32)
+        self.job = None
+        self.status = ''
+
+    @property
+    def running(self):
+        if self.job is not None:
+            if self.job.poll() is None:
+                return True
+            message, _ = self.job.communicate()
+            self.status = message.strip() or 'Action finished. Review the session receipts.'
+            self.job = None
+        # Also monitor a CLI action running against this session.
+        try:
+            with (self.work / 'operator.lock').open('rb') as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        except FileNotFoundError:
+            pass
+        return False
+
+    def available(self):
+        readiness = optional(self.work / 'readiness.json') or {}
+        started = self.session.exists()
+        planner_ready = ((self.work / 'investigation-complete.json').is_file()
+                         and (optional(self.session / 'admission.json') or {}).get('status') == 'Admitted'
+                         and (optional(self.session / 'recovery-verified.json') or {}).get('verified') is True
+                         and readiness.get('Planner credential') is True
+                         and not any((self.session / name).exists() for name in
+                                     ('planner', 'operator-report.md', 'recommendation.json', 'corroboration.json')))
+        return {
+            'investigate': not started and all(readiness.get(label) is True for label in self.readiness),
+            'reset': (self.session / 'injection.json').is_file() and
+            not (self.session / 'reset-reservation.json').exists(),
+            'recommend': planner_ready,
+        }
+
+    def submit(self, path, body):
+        name = path.removeprefix('/actions/')
+        if path != f'/actions/{name}' or name not in ('investigate', 'reset', 'recommend'):
+            return 404
+        required = {'csrf', 'confirm'}
+        if name == 'investigate':
+            required.add('scenario')
+        elif name == 'recommend':
+            required.add('corroborated')
+        try:
+            pairs = parse_qsl(body.decode('ascii'), strict_parsing=True, errors='strict', max_num_fields=4)
+        except ValueError:
+            return 400
+        fields = dict(pairs)
+        if len(pairs) != len(required) or fields.keys() != required:
+            return 400
+        if not secrets.compare_digest(fields['csrf'].encode(), self.token.encode()):
+            return 403
+        if (fields['confirm'] != 'yes' or name == 'investigate' and fields['scenario'] not in self.scenarios
+                or name == 'recommend' and fields['corroborated'] != 'yes'):
+            return 400
+        if self.running or not self.available()[name]:
+            return 409
+        argv = [sys.executable, '-B', 'scripts/demo.py', name, '--work', str(self.work), '--confirm']
+        if name == 'investigate':
+            argv += ['--scenario', fields['scenario']]
+        elif name == 'recommend':
+            argv += ['--corroborated']
+        self.job = subprocess.Popen(argv, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, start_new_session=True, text=True, errors='replace')
+        self.status = {'investigate': 'Investigation running', 'reset': 'Controller recovery running',
+                       'recommend': 'Planner running'}[name]
+        return 303
+
+    def panel(self):
+        running = self.running
+        available = self.available() if not running else {}
+        readiness = optional(self.work / 'readiness.json') or {}
+        indicators = ''.join(badge(f"{label} · {'verified' if passed else 'unavailable'}", 'good' if passed else 'warn')
+                             for label, passed in readiness.items())
+        content = (f'<p class="row">{indicators}</p>'
+                   '<small>Readiness reflects the last preflight. Actions recheck their own prerequisites.</small>')
+        status = 'CLI action running' if running and self.job is None else self.status
+        if status:
+            content += f'<p class=callout role=status>{safe(status)}</p>'
+
+        def form(name, label, confirmation, fields=''):
+            return (f'<form method=post action="/actions/{name}" class=operator-form>'
+                    f'<input type=hidden name=csrf value="{self.token}">{fields}'
+                    f'<label><input type=checkbox name=confirm value=yes required> {confirmation}</label>'
+                    f'<button type=submit class="button primary">{label}</button></form>')
+
+        if available.get('investigate'):
+            options = ''.join(f'<option value="{key}">{key} · {safe(label)}</option>'
+                              for key, label in self.scenarios.items())
+            content += form('investigate', 'Start Investigation',
+                            'Authorize one scenario injection and up to five paid Reader requests in the dedicated lab.',
+                            f'<label>Scenario <select name=scenario>{options}</select></label>')
+        elif available.get('reset') or available.get('recommend'):
+            from demo import fault_observation
+
+            if (self.work / 'investigation-complete.json').is_file():
+                run_id, fault = fault_observation(self.work)
+                shot = optional(fault)
+                observation = '<p>Compare these controller observations with the model diagnosis and historical target state.</p>'
+                if shot and shot.get('runId') == run_id:
+                    workloads = shot['workloads']
+                    backend = workloads['backend']
+                    upstream = (workloads['api'].get('upstream') or {}).get('value', '')
+                    observation += facts((
+                        ('API item lookup HTTP', shot['http'].get('status')),
+                        ('API replicas ready / desired', f"{workloads['api']['ready']} / {workloads['api']['desired']}"),
+                        ('Backend replicas ready / desired', f"{backend['ready']} / {backend['desired']}"),
+                        ('Backend readiness path', backend.get('readinessPath')),
+                        ('Backend Service selector', shot.get('backendSelector')),
+                        ('Backend endpoint count', shot.get('backendEndpointCount')),
+                        ('API upstream hostname', urlsplit(upstream).hostname),
+                    ))
+                observation += f'<p>Full controller capture on the custodian host</p><pre>{safe(fault)}</pre>'
+                observation += action('/investigation', 'Inspect investigation')
+                content += details('Independent fault observations', observation)
+            if available['reset']:
+                content += form('reset', 'Reset Laboratory',
+                                'Authorize the guarded controller reset for this session.')
+            if available['recommend']:
+                content += form('recommend', 'Run Recommendation', 'Authorize one paid Planner request.',
+                                '<label><input type=checkbox name=corroborated value=yes required> '
+                                'I independently corroborated this diagnosis and historical target state '
+                                'against the controller fault observations.</label>')
+        elif not running and not self.session.exists():
+            content += '<p>Live setup is blocked. Check the printed preflight log or open a recorded demonstration.</p>'
+        elif not running and not (self.session / 'recovery-verified.json').is_file():
+            content += ('<p>Use the guarded reset and controller interruption procedure in '
+                        '<code>docs/DEFENSE_RUNBOOK.md</code> to reconcile this session.</p>')
+        return section('Demo controls', content + '<div class=actions>' + action('/history', 'Offline Replay') + '</div>')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--state', type=Path, default=STATE, help='Custodian Day 1.19 directory')
     source.add_argument('--session', type=Path, help='Trusted supervisor session directory to poll')
     source.add_argument('--replay-session', type=Path, help='Display an externally verified recorded session as replay')
+    source.add_argument('--demo-work', type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
-    session_path = args.session or args.replay_session
+    if not 0 <= args.port <= 65535:
+        parser.error('Choose a TCP port from 0 to 65535.')
+    operator = Operator(args.demo_work) if args.demo_work else None
+    session_path = operator.session if operator else args.session or args.replay_session
     state, session = args.state.absolute(), session_path.absolute() if session_path else None
+
     class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(4)
+
+        def valid_host(self):
+            return self.headers.get_all('Host') in ([f'127.0.0.1:{server.server_port}'],
+                                                   [f'localhost:{server.server_port}'])
+
+        def do_POST(self):
+            if operator is None:
+                self.send_error(404)
+                return
+            if not self.valid_host() or self.headers.get_all('Origin') != [f"http://{self.headers['Host']}"]:
+                self.send_error(403)
+                return
+            lengths = self.headers.get_all('Content-Length', [])
+            if (len(lengths) != 1 or not re.fullmatch('[0-9]{1,3}', lengths[0]) or not 1 <= int(lengths[0]) <= 512
+                    or self.headers.get_all('Content-Type') != ['application/x-www-form-urlencoded']
+                    or self.headers.get('Transfer-Encoding') is not None):
+                self.send_error(400)
+                return
+            try:
+                length = int(lengths[0])
+                body = self.rfile.read(length)
+                status = operator.submit(self.path, body) if len(body) == length else 400
+            except (OSError, ValueError, TypeError, KeyError):
+                self.send_error(503, 'Action unavailable. Review the session files and CLI fallback.')
+                return
+            if status != 303:
+                self.send_error(status, 'Action busy or prerequisites incomplete.' if status == 409 else None)
+                return
+            self.send_response(303)
+            self.send_header('Location', '/')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
         def do_GET(self):
-            if self.headers.get('Host') not in (f'127.0.0.1:{server.server_port}', f'localhost:{server.server_port}'):
+            if not self.valid_host():
                 self.send_error(403)
                 return
             page_route = route(self.path)
@@ -613,10 +808,10 @@ def main():
                 return
             view, slot = page_route
             try:
-                payload = render(state, session, view, slot, recorded=bool(args.replay_session))
+                payload = render(state, session, view, slot, recorded=bool(args.replay_session), operator=operator)
                 status = 200
             except (OSError, ValueError, TypeError, KeyError, RecursionError):
-                mode = 'External session monitor' if args.session and not slot else 'Offline replay'
+                mode = ('Live' if operator else 'External session monitor') if (operator or args.session) and not slot else 'Offline replay'
                 payload = page(mode, title('Artifact unavailable') + section('Receipt custody',
                                '<p>The required receipt is missing, incomplete or failed integrity verification.</p>'
                                + action('/history', 'Open Session History')), view, f'/replay/{slot}' if slot else '')
@@ -625,12 +820,18 @@ def main():
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy',
+                             "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; "
+                             "form-action 'self'; base-uri 'none'")
             self.send_header('Content-Length', str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
 
-    with HTTPServer(('127.0.0.1', args.port), Handler) as server:
+    try:
+        listener = HTTPServer(('127.0.0.1', args.port), Handler)
+    except OSError as exc:
+        parser.exit(1, f'Could not start the loopback dashboard on port {args.port}. {exc}\n')
+    with listener as server:
         print(f'http://127.0.0.1:{server.server_port}/', flush=True)
         try:
             server.serve_forever()
